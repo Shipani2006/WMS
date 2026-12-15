@@ -41,7 +41,7 @@ export default function UserMasterPage() {
   const columns = [
     { key: 'userName', header: 'UserName' },
     { key: 'locationName', header: 'LocationName' },
-    { key: 'password', header: 'Password', sortable: false, text: () => '••••••', },
+    { key: 'password', header: 'Password' },
     { key: 'status', header: 'Status' },
     { key: 'edit', header: 'Edit', sortable: false, render: (row, { reload }) => <EditUser row={row} locations={locations} onDone={reload} /> },
     { key: 'delete', header: 'Delete', sortable: false, render: (row, { reload }) => <DeleteUser row={row} onDone={reload} /> },
