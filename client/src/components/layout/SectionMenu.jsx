@@ -1,6 +1,6 @@
 /**
  * The menu of a main tab that has more than one page (WMS Trans: Setting, Masters, Reports, ...).
- * It sits on the left of the page, next to the content, and is built from config/menu.js:
+ * It is shown in the left sidebar in place of the 3 main tabs, and is built from config/menu.js:
  * entries with a `group` become a collapsible heading, the others are plain links.
  */
 import { useState } from 'react';
@@ -12,7 +12,7 @@ import './SectionMenu.css';
 
 const linkClass = ({ isActive }) => ['section-menu__link', isActive && 'section-menu__link--active'].filter(Boolean).join(' ');
 
-export default function SectionMenu() {
+export default function SectionMenu({ onNavigate }) {
   const { user } = useAuth();
   const { pathname } = useLocation();
   const section = sectionOfPath(pathname);
@@ -24,11 +24,11 @@ export default function SectionMenu() {
   const tree = getSectionTree(user?.role, section);
 
   return (
-    <nav className="section-menu" aria-label="Pages in this section">
+    <div className="section-menu">
       <ul className="section-menu__list">
         {tree.map((node) => {
           if (node.type === 'item') {
-            return <li key={node.item.key}><NavLink to={node.item.path} className={linkClass}>{node.item.label}</NavLink></li>;
+            return <li key={node.item.key}><NavLink to={node.item.path} onClick={onNavigate} className={linkClass}>{node.item.label}</NavLink></li>;
           }
           const open = node.items.some((i) => pathname === i.path) || !closed.includes(node.label);
           return (
@@ -39,13 +39,13 @@ export default function SectionMenu() {
               </button>
               {open && (
                 <ul className="section-menu__list section-menu__list--nested">
-                  {node.items.map((i) => <li key={i.key}><NavLink to={i.path} className={linkClass}>{i.label}</NavLink></li>)}
+                  {node.items.map((i) => <li key={i.key}><NavLink to={i.path} onClick={onNavigate} className={linkClass}>{i.label}</NavLink></li>)}
                 </ul>
               )}
             </li>
           );
         })}
       </ul>
-    </nav>
+    </div>
   );
 }
