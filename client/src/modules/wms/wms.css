@@ -97,3 +97,45 @@
 .wbc__link:disabled { color: #999; cursor: not-allowed; }
 .wbc__link--blue { color: #1d4fa0; }
 .wbc__btn--darkgreen { background: #1f7a3a; }
+
+/* ---- Sheet screens (Load Sheet, Van, Stock) ---- */
+.wsx__filters { flex-direction: row; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.wsx__field { display: flex; flex-direction: column; gap: 3px; font-size: 12px; min-width: 150px; }
+.wsx__field label { font-weight: 600; color: #444; }
+.wsx__field input, .wsx__field select { padding: 5px 7px; border: 1px solid #b9b2a6; background: #fff; font: inherit; }
+.wsx__field input[readonly] { background: #efeae0; }
+.wsx__field input[type=checkbox] { width: 18px; height: 18px; align-self: flex-start; }
+.wsx__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 14px; }
+.wsx__title { font-weight: 700; font-size: 13px; }
+.wsx__tools, .wsx__pager { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 12px; margin: 4px 0; }
+.wsx__wrap { max-height: 56vh; overflow: auto; }
+.wsx__table tfoot th { position: sticky; bottom: 0; background: #ece6db; border-top: 2px solid #cfc6b8; }
+.wbc__link--blue { color: #1d4fa0; }
+.wsx__req { color: #c62828; margin-left: 2px; }
+.wsx__inline { display: flex; align-items: center; gap: 6px; }
+.wsx__inline input[type=checkbox] { width: 16px; height: 16px; }
+.wsx__inline select, .wsx__inline input:not([type=checkbox]) { flex: 1; min-width: 0; }
+.wsx__checks { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 4px 0; }
+.wsx__checks label { display: flex; align-items: center; gap: 4px; font-weight: 400; }
+.wsx__fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.wsx__rowhead { display: flex; justify-content: space-between; align-items: center; }
+.wsx__grid--gap { margin-top: 4px; }
+.wsx__overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); display: flex; align-items: center; justify-content: center; z-index: 60; padding: 12px; }
+.wsx__dialog { background: #faf7f2; border: 1px solid #b9b2a6; padding: 14px; width: min(720px, 100%); max-height: 90vh; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
+.wsx__field textarea { padding: 5px 7px; border: 1px solid #b9b2a6; font: inherit; background: #fff; }
+.wsx__rephead { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.wsx__sub td { font-weight: 700; background: #f3eee5; }
+.wsx__field select[multiple] { min-width: 210px; }
+@media print { .wms-print__page { page-break-after: always; } .wms-print__page:last-child { page-break-after: auto; } }
+.wsx__ms { position: relative; min-width: 200px; }
+.wsx__ms-btn { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid #c9c2b4; border-radius: 4px; background: #fff; font: inherit; cursor: pointer; text-align: left; }
+.wsx__ms-btn--empty span:first-child { color: #8a8478; }
+.wsx__ms-pop { position: absolute; z-index: 30; top: 100%; left: 0; min-width: 100%; margin-top: 2px; background: #fff; border: 1px solid #c9c2b4; border-radius: 4px; box-shadow: 0 6px 18px rgba(0,0,0,.18); }
+.wsx__ms-search { width: calc(100% - 12px); margin: 6px; padding: 5px 8px; border: 1px solid #c9c2b4; border-radius: 3px; }
+.wsx__ms-pop ul { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow: auto; }
+.wsx__ms-pop li label { display: flex; gap: 8px; align-items: center; padding: 6px 10px; cursor: pointer; white-space: nowrap; }
+.wsx__ms-pop li:hover, .wsx__ms-pop li.is-on { background: #e8eefc; }
+.wsx__ms-none { padding: 6px 10px; color: #8a8478; }
+.wsx__err { color: #c62828; font-size: 13px; margin-top: 4px; }
+.wsx__wrap table.wbc__table td, .wsx__wrap table.wbc__table th { border: 1px solid #555; }
+.wsx__merged { vertical-align: top; font-weight: 600; } .wsx__center { vertical-align: middle; text-align: center; }
