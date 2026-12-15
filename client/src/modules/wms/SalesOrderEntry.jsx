@@ -1,0 +1,306 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { wmsService } from './wmsService';
+import './wms.css';
+
+const EMPTY = { saleOrderId: '', vehicleNumber: '', weighType: '', weighbridge: 'Weighment One', materialId: '', weight: 0, ewayBillNo: '', remarks: '' };
+
+const fmt = (n) => Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('en-GB').replaceAll('/', '-') : '');
+const fmtDateTime = (d) => (d ? new Date(d).toLocaleString('en-GB') : '');
+
+export default function SalesOrderEntry() {
+  const [orders, setOrders] = useState([]);
+  const [bridges, setBridges] = useState([]);
+  const [materials, setMaterials] = useState([]);
+  const [form, setForm] = useState(EMPTY);
+  const [gross, setGross] = useState(0);
+  const [tare, setTare] = useState(0);
+  const [items, setItems] = useState([]);
+  const [history, setHistory] = useState([]);
+  const [saved, setSaved] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const [printing, setPrinting] = useState(false);
+
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const fail = (text) => setMsg({ type: 'error', text });
+  const loadHistory = useCallback(() => wmsService.list('', 'sale').then(setHistory).catch(() => {}), []);
+  const loadOrders = useCallback(() => wmsService.saleOrders().then(setOrders).catch(() => fail('Could not load the sale orders.')), []);
+
+  useEffect(() => {
+    wmsService.options().then((o) => { setBridges(o.bridges); setMaterials(o.materials); }).catch(() => fail('Could not load the lists.'));
+    loadOrders();
+    loadHistory();
+  }, [loadOrders, loadHistory]);
+
+  const order = useMemo(() => orders.find((o) => String(o.id) === String(form.saleOrderId)), [orders, form.saleOrderId]);
+  const orderMaterials = useMemo(() => (order ? order.items.filter((i) => i.materialId) : []), [order]);
+  const materialWeight = gross > 0 && tare > 0 && gross > tare ? gross - tare : 0;
+  const locked = Boolean(saved);
+  const confirmed = saved?.status === 'confirmed';
+
+  const clear = () => { setForm(EMPTY); setGross(0); setTare(0); setItems([]); setSaved(null); setMsg(null); };
+
+  const getWeight = async () => {
+    setMsg(null);
+    if (!form.weighbridge) return fail('Select a weighbridge.');
+    if (!form.weighType) return fail('Select Load or Empty first.');
+    try {
+      const r = await wmsService.reading(form.weighbridge, form.weighType === 'Empty' ? gross : 0);
+      setForm((f) => ({ ...f, weight: r.weight }));
+      if (form.weighType === 'Load') setGross(r.weight); else setTare(r.weight);
+    } catch (e) {
+      fail(e.response?.data?.message || 'Could not read the weighbridge.');
+    }
+  };
+
+  const addItem = () => {
+    setMsg(null);
+    if (!order) return fail('Select the sale order first.');
+    const m = materials.find((x) => String(x.id) === String(form.materialId));
+    if (!m) return fail('Select a material.');
+    if (!materialWeight) return fail('Get both the Load and the Empty weight before adding a material.');
+    setItems((list) => [...list, {
+      materialId: m.id, materialType: m.materialType, materialName: m.name, weighbridge: form.weighbridge,
+      grossWeight: gross, materialWeight, rate: 0, rateAdjust: 0, moisture: 0,
+    }]);
+    setForm((f) => ({ ...f, materialId: '' }));
+  };
+
+  const editItem = (i, value) => setItems((list) => list.map((it, idx) => (idx === i ? { ...it, moisture: value } : it)));
+
+  const finish = async () => {
+    setMsg(null);
+    if (!order) return fail('Select the sale order.');
+    if (!form.vehicleNumber.trim()) return fail('Enter the vehicle number.');
+    if (!gross || !tare) return fail('Get both the Load (gross) and Empty (tare) weights.');
+    if (items.length === 0) return fail('Add at least one material.');
+    setBusy(true);
+    try {
+      const w = await wmsService.create({
+        saleOrderId: order.id, vehicleNumber: form.vehicleNumber, weighbridge: form.weighbridge,
+        grossWeight: gross, tareWeight: tare, remarks: form.remarks, ewayBillNo: form.ewayBillNo,
+        items: items.map((it) => ({ ...it, moisture: Number(it.moisture) || 0 })),
+      });
+      setSaved(w);
+      setItems(w.items);
+      setMsg({ type: 'ok', text: `Saved. Invoice number ${w.billNo}. Press Confirm to confirm the bill.` });
+      loadHistory();
+    } catch (e) {
+      fail(e.response?.data?.message || 'Could not save the weighment.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const confirmBill = async () => {
+    if (!saved) return fail('Finish the weighment first.');
+    try {
+      const w = await wmsService.confirm(saved.id);
+      setSaved(w);
+      setMsg({ type: 'ok', text: `Bill ${w.billNo} confirmed.` });
+      loadHistory();
+    } catch (e) {
+      fail(e.response?.data?.message || 'Could not confirm the bill.');
+    }
+  };
+
+  const print = () => {
+    if (!saved) return fail('Finish the weighment first.');
+    setPrinting(true);
+    document.body.classList.add('wms-printing');
+    setTimeout(() => {
+      window.print();
+      document.body.classList.remove('wms-printing');
+      setPrinting(false);
+    }, 50);
+  };
+
+  const openRow = async (row) => {
+    try {
+      const w = await wmsService.get(row.id);
+      setSaved(w);
+      setItems(w.items);
+      setGross(Number(w.grossWeight));
+      setTare(Number(w.tareWeight));
+      setForm({ ...EMPTY, saleOrderId: w.saleOrderId || '', vehicleNumber: w.vehicleNumber, weighbridge: w.weighbridge, ewayBillNo: w.ewayBillNo || '', remarks: w.remarks || '', weight: Number(w.tareWeight) });
+      setMsg(null);
+    } catch {
+      fail('Could not open that entry.');
+    }
+  };
+
+  const removeRow = async (row, e) => {
+    e.stopPropagation();
+    if (!window.confirm(`Delete invoice ${row.billNo}?`)) return;
+    try {
+      await wmsService.remove(row.id);
+      if (saved?.id === row.id) clear();
+      setMsg({ type: 'ok', text: `Invoice ${row.billNo} deleted.` });
+      loadHistory();
+    } catch (err) {
+      fail(err.response?.data?.message || 'Could not delete the entry.');
+    }
+  };
+
+  return (
+    <div className="wbc">
+      <div className="wbc__crumb">Weighment &gt; Sales Order To Sales&gt;</div>
+      {msg && <div className={`wbc__msg wbc__msg--${msg.type}`} role="status">{msg.text}</div>}
+
+      <div className="wbc__grid wbc__grid--so">
+        {/* ---------- Entry ---------- */}
+        <fieldset className="wbc__panel" disabled={locked}>
+          <legend>Entry</legend>
+          <div className="wbc__row">
+            <label htmlFor="so-no">Sale Order No</label>
+            <select id="so-no" value={form.saleOrderId} onChange={(e) => setForm((f) => ({ ...f, saleOrderId: e.target.value, materialId: '' }))}>
+              <option value="">--Select--</option>
+              {orders.map((o) => <option key={o.id} value={o.id}>{o.orderNo}{'   '}{fmtDate(o.orderDate)}</option>)}
+            </select>
+          </div>
+          <div className="wbc__row">
+            <label htmlFor="so-veh">Vehicle No</label>
+            <input id="so-veh" value={form.vehicleNumber} onChange={set('vehicleNumber')} maxLength={20} />
+          </div>
+          <div className="wbc__row"><label>Type</label><input value="Sales" readOnly /></div>
+          <div className="wbc__row"><label>Customer Name</label><input value={order?.customerName || ''} readOnly /></div>
+          <div className="wbc__row">
+            <label htmlFor="so-wt">Type</label>
+            <select id="so-wt" value={form.weighType} onChange={set('weighType')}>
+              <option value="" />
+              <option>Load</option>
+              <option>Empty</option>
+            </select>
+          </div>
+          <div className="wbc__row">
+            <label htmlFor="so-br">Weighment</label>
+            <select id="so-br" value={form.weighbridge} onChange={set('weighbridge')}>
+              <option value="">--Select Weighment Bridge --</option>
+              {bridges.map((b) => <option key={b}>{b}</option>)}
+            </select>
+          </div>
+          <div className="wbc__row">
+            <label htmlFor="so-mat">Material</label>
+            <select id="so-mat" value={form.materialId} onChange={set('materialId')} disabled={!order}>
+              <option value="" />
+              {orderMaterials.map((m) => <option key={m.materialId} value={m.materialId}>{m.itemName}</option>)}
+            </select>
+          </div>
+          <div className="wbc__row"><label>Weight</label><output className="wbc__big">{form.weight ? fmt(form.weight) : ''}</output></div>
+          <div className="wbc__btns">
+            <button type="button" className="wbc__btn wbc__btn--blue" onClick={clear}>Clear</button>
+            <button type="button" className="wbc__btn wbc__btn--lime" onClick={getWeight}>Get Weight</button>
+            <button type="button" className="wbc__btn wbc__btn--blue" onClick={addItem}>Add</button>
+          </div>
+        </fieldset>
+
+        {/* ---------- Bill ---------- */}
+        <div className="wbc__panel">
+          <div className="wbc__billfields">
+            <div className="wbc__row"><label>Bill No</label><input value={saved?.billNo || ''} readOnly /></div>
+            <div className="wbc__row"><label>No of Items</label><input value={items.length} readOnly /></div>
+            <div className="wbc__row">
+              <label htmlFor="so-eway">Eway Bill No</label>
+              <input id="so-eway" value={form.ewayBillNo} onChange={set('ewayBillNo')} maxLength={30} disabled={locked} />
+            </div>
+            <div className="wbc__row"><label>Material Weight</label><output className="wbc__big">{fmt(saved ? saved.materialWeight : materialWeight)}</output></div>
+            <div className="wbc__row"><label>Gross Weight</label><output className="wbc__big">{fmt(gross)}</output></div>
+            <div className="wbc__row"><label>Tar Weight</label><output className="wbc__big">{tare ? fmt(tare) : ''}</output></div>
+          </div>
+          <div className="wbc__btns">
+            <button type="button" className="wbc__btn wbc__btn--blue" onClick={print}>Weighment Print</button>
+            <button type="button" className="wbc__btn wbc__btn--blue" disabled={!saved || confirmed} onClick={confirmBill}>Confirm</button>
+            <button type="button" className="wbc__btn wbc__btn--red" disabled={locked || busy} onClick={finish}>{busy ? 'Saving…' : 'Finish'}</button>
+          </div>
+        </div>
+
+        {/* ---------- Sale order item list ---------- */}
+        <div className="wbc__panel">
+          <div className="wbc__legend">Sale order Item List</div>
+          <div className="wbc__tablewrap wbc__tablewrap--tall">
+            <table className="wbc__table">
+              <thead><tr><th>ItemName</th><th>Qty</th></tr></thead>
+              <tbody>
+                {order?.items.map((it, i) => <tr key={i}><td>{it.itemName}</td><td>{fmt(it.qty)}</td></tr>)}
+                {!order && <tr><td colSpan={2} className="wbc__empty">Select a sale order.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* ---------- Search ---------- */}
+        <div className="wbc__panel wbc__search">
+          <div className="wbc__searchhead">
+            <span className="wbc__legend">Search</span>
+            <button type="button" className="wbc__btn wbc__btn--navy wbc__btn--sm" onClick={() => { loadHistory(); loadOrders(); }}>Refresh</button>
+          </div>
+          <div className="wbc__tablewrap">
+            <table className="wbc__table">
+              <thead><tr><th>VehicleNo</th><th>InvoiceNo</th><th>InvoiceDate</th><th>Delete</th></tr></thead>
+              <tbody>
+                {history.map((h) => (
+                  <tr key={h.id} className={saved?.id === h.id ? 'is-active' : ''} onClick={() => openRow(h)}>
+                    <td>{h.vehicleNumber}</td><td>{h.billNo}</td><td>{fmtDate(h.createdAt)}</td>
+                    <td><button type="button" className="wbc__link" disabled={h.status === 'confirmed'} onClick={(e) => removeRow(h, e)}>Delete</button></td>
+                  </tr>
+                ))}
+                {history.length === 0 && <tr><td colSpan={4} className="wbc__empty">No entries yet.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+          <div className="wbc__remarks">
+            <label htmlFor="so-rem">Remarks</label>
+            <textarea id="so-rem" value={form.remarks} onChange={set('remarks')} maxLength={500} disabled={locked} />
+          </div>
+        </div>
+      </div>
+
+      {/* ---------- Details ---------- */}
+      <div className="wbc__details">
+        <div className="wbc__legend">Details</div>
+        <div className="wbc__tablewrap">
+          <table className="wbc__table">
+            <thead>
+              <tr><th>Sno</th><th>Material Name</th><th>Material Type</th><th>Weighment Name</th><th>Gross Weight</th><th>Material Weight</th><th>Moisture</th><th>Print</th><th>Delete</th></tr>
+            </thead>
+            <tbody>
+              {items.map((it, i) => (
+                <tr key={it.id || i}>
+                  <td>{i + 1}</td><td>{it.materialName}</td><td>{it.materialType}</td><td>{it.weighbridge}</td>
+                  <td>{fmt(it.grossWeight)}</td><td>{fmt(it.materialWeight)}</td>
+                  <td>{locked ? fmt(it.moisture) : <input type="number" min="0" max="100" value={it.moisture} aria-label="Moisture" onChange={(e) => editItem(i, e.target.value)} />}</td>
+                  <td><button type="button" className="wbc__link wbc__link--blue" disabled={!saved} onClick={print}>Print</button></td>
+                  <td>{!locked && <button type="button" className="wbc__link" onClick={() => setItems((l) => l.filter((_, idx) => idx !== i))}>Delete</button>}</td>
+                </tr>
+              ))}
+              {items.length === 0 && <tr><td colSpan={9} className="wbc__empty">No materials added.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {printing && saved && (
+        <div className="wms-print">
+          <h2>Weighment Slip - Sales Order</h2>
+          <p className="wms-print__sub">Weight Bridge Management &middot; Bhosari, Pune</p>
+          <table className="wms-print__meta"><tbody>
+            <tr><th>Invoice No</th><td>{saved.billNo}</td><th>Date</th><td>{fmtDateTime(saved.createdAt)}</td></tr>
+            <tr><th>Sale Order</th><td>{order?.orderNo || '-'}</td><th>Vehicle</th><td>{saved.vehicleNumber}</td></tr>
+            <tr><th>Customer</th><td>{saved.partyName}</td><th>Eway Bill</th><td>{saved.ewayBillNo || '-'}</td></tr>
+          </tbody></table>
+          <table className="wms-print__items">
+            <thead><tr><th>#</th><th>Material</th><th>Gross (kg)</th><th>Net (kg)</th><th>Moisture</th></tr></thead>
+            <tbody>
+              {saved.items.map((it, i) => (
+                <tr key={it.id}><td>{i + 1}</td><td>{it.materialName}</td><td>{fmt(it.grossWeight)}</td><td>{fmt(it.materialWeight)}</td><td>{fmt(it.moisture)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+          <p>Gross {fmt(saved.grossWeight)} kg &minus; Tare {fmt(saved.tareWeight)} kg = <strong>Net {fmt(saved.materialWeight)} kg</strong></p>
+          {saved.remarks && <p>Remarks: {saved.remarks}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
