@@ -1,5 +1,6 @@
 /** WMS Trans > Reports: bill-level reports (Summary, Detail, Vehicle Transaction) over wms_trans_bills. */
 import { pool } from '../../config/db.js';
+import ExcelJS from 'exceljs';
 import { AppError } from '../../utils/AppError.js';
 
 const text = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
@@ -26,4 +27,30 @@ export async function listBills(q) {
   const truncated = rows.length > MAX_ROWS;
   const items = (truncated ? rows.slice(0, MAX_ROWS) : rows).map((r) => ({ ...r, loadWeight: Number(r.loadWeight), emptyWeight: Number(r.emptyWeight), netWeight: Number(r.netWeight) }));
   return { items, truncated };
+}
+
+const ddmmyyyy = (iso) => iso.split('-').reverse().join('.');
+
+/**
+ * The Vehicle Transaction download: one sheet per date (named dd.mm.yyyy) with the columns of the old report.
+ * In Time / Out Time are not recorded yet, so they stay empty.
+ */
+export async function vehicleTransactionWorkbook(q) {
+  const { items, truncated } = await listBills(q);
+  if (truncated) throw new AppError('Too many bills. Choose fewer dates or one location.', 400);
+  if (!items.length) throw new AppError('No bills found for these filters.', 404);
+  const wb = new ExcelJS.Workbook();
+  const byDate = new Map();
+  for (const r of items) { if (!byDate.has(r.billDate)) byDate.set(r.billDate, []); byDate.get(r.billDate).push(r); }
+  for (const [date, rows] of byDate) {
+    const ws = wb.addWorksheet(ddmmyyyy(date));
+    ws.columns = [
+      { header: 'sno', key: 'sno', width: 8 }, { header: 'BillNo', key: 'billNo', width: 20 }, { header: 'VendorName', key: 'party', width: 38 },
+      { header: 'InvoiceDate', key: 'date', width: 14 }, { header: 'VehicleNumber', key: 'vehicle', width: 18 }, { header: 'In Time', key: 'inTime', width: 12 },
+      { header: 'Out Time', key: 'outTime', width: 12 }, { header: 'GrossWeight', key: 'gross', width: 13 }, { header: 'TARWeight', key: 'tare', width: 13 }, { header: 'NetWeight', key: 'net', width: 13 },
+    ];
+    ws.getRow(1).font = { bold: true };
+    rows.forEach((r, i) => ws.addRow({ sno: i + 1, billNo: r.billNo, party: r.partyName, date: ddmmyyyy(r.billDate).replace(/\./g, '/'), vehicle: r.vehicleNo, inTime: '', outTime: '', gross: r.loadWeight, tare: r.emptyWeight, net: r.netWeight }));
+  }
+  return { buffer: Buffer.from(await wb.xlsx.writeBuffer()), name: `Vehicle Transcation${ddmmyyyy(q.to)}.xlsx` };
 }

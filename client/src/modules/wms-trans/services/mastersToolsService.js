@@ -22,3 +22,19 @@ export const reportService = {
   /** Bills of a date range: { items, truncated }. */
   async bills(params) { return (await api.get('/wms-trans/reports/bills', { params })).data.data; },
 };
+
+/** Downloads an Excel file from the server and saves it with the name the server gives. */
+export async function downloadFile(url, params) {
+  const res = await api.get(url, { params, responseType: 'blob' });
+  const name = /filename="?([^";]+)"?/.exec(res.headers['content-disposition'] || '')?.[1] || 'download.xlsx';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(res.data);
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+/** The server answers a failed download with JSON inside a blob; this reads its message. */
+export async function blobErrorMessage(e, fallback) {
+  try { return JSON.parse(await e.response.data.text()).message || fallback; } catch { return fallback; }
+}

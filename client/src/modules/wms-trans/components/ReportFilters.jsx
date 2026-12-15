@@ -6,7 +6,7 @@ import { mastersToolsService } from '../services/mastersToolsService';
 const today = () => new Date().toISOString().slice(0, 10);
 const daysAgo = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
 
-export default function ReportFilters({ onSearch, loading, vehicleFirst = false }) {
+export default function ReportFilters({ onSearch, loading, vehicleFirst = false, downloadOnly = false }) {
   const [locations, setLocations] = useState([]);
   const [form, setForm] = useState({ from: daysAgo(3), to: today(), locationId: '', billNo: '', vehicleNo: '' });
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -22,7 +22,7 @@ export default function ReportFilters({ onSearch, loading, vehicleFirst = false 
         <Select label="Location" value={form.locationId} onChange={set('locationId')} placeholder="All" options={locations.map((l) => ({ value: String(l.id), label: l.name }))} />
         {vehicleFirst ? [veh, bill] : [bill, veh]}
       </div>
-      <div><Button type="submit" loading={loading}>Search</Button></div>
+      <div><Button type="submit" loading={loading}>{downloadOnly ? 'Download' : 'Search'}</Button></div>
     </form>
   );
 }

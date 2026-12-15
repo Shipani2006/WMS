@@ -109,5 +109,11 @@ router.put('/bills/:id/bill-no', canChange, asyncHandler(async (req, res) => sen
 
 // ---- Reports (any signed-in user) ----
 router.get('/reports/bills', asyncHandler(async (req, res) => sendSuccess(res, { data: await billReport.listBills(req.query) })));
+router.get('/reports/vehicle-transaction/download', asyncHandler(async (req, res) => {
+  const { buffer, name } = await billReport.vehicleTransactionWorkbook(req.query);
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
+  res.send(buffer);
+}));
 
 export default router;
