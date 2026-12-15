@@ -11,7 +11,8 @@
     "db:seed": "node database/seed.js",
     "db:seed:wms-trans": "node database/seed-wms-trans.js",
     "db:seed:user-master": "node database/seed-user-master.js",
-    "db:setup": "npm run db:migrate && npm run db:seed && npm run db:seed:wms-trans && npm run db:seed:user-master"
+    "db:seed:groups": "node database/seed-groups.js",
+    "db:setup": "npm run db:migrate && npm run db:seed && npm run db:seed:wms-trans && npm run db:seed:user-master && npm run db:seed:groups"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
