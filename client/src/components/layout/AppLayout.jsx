@@ -4,6 +4,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
+import SectionMenu from './SectionMenu';
 import Sidebar from './Sidebar';
 import Topbar from './Topbar';
 import './AppLayout.css';
@@ -53,7 +54,12 @@ export default function AppLayout() {
       <div className="app-layout__main">
         <Topbar onMenuClick={openDrawer} menuOpen={drawerOpen} />
         <main id="main-content" className="app-layout__content" tabIndex={-1}>
-          <Outlet />
+          <div className="app-layout__body">
+            <SectionMenu />
+            <div className="app-layout__page">
+              <Outlet />
+            </div>
+          </div>
         </main>
       </div>
     </div>
