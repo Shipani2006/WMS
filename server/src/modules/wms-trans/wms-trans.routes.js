@@ -2,6 +2,7 @@
  * WMS Trans API (/api/wms-trans). Every screen of WMS Trans adds its routes here.
  *   Setting > WMS Configuration   GET/PUT/DELETE /api/wms-trans/configuration
  *   Masters > Group Master        GET/POST/PUT/DELETE /api/wms-trans/groups
+ *   Masters > Group Item Mapping  GET/POST/PUT/DELETE /api/wms-trans/group-items, GET /api/wms-trans/items
  *   Setting > User Master         GET/POST/PUT/DELETE /api/wms-trans/user-master, GET /api/wms-trans/locations
  */
 import { Router } from 'express';
@@ -12,6 +13,7 @@ import { sendSuccess } from '../../utils/response.js';
 import * as configuration from './configuration.service.js';
 import * as userMaster from './user-master.service.js';
 import * as groupMaster from './group-master.service.js';
+import * as groupItem from './group-item.service.js';
 
 const router = Router();
 router.use(authenticate);
@@ -43,6 +45,16 @@ router.put('/groups/:id', canChange, asyncHandler(async (req, res) => sendSucces
 router.delete('/groups/:id', canChange, asyncHandler(async (req, res) => {
   await groupMaster.deleteGroup(req, req.params.id);
   return sendSuccess(res, { message: 'Group deleted.' });
+}));
+
+// ---- Masters > Group Item Mapping (everyone can read; Administrator and Head office can change) ---
+router.get('/items', asyncHandler(async (_req, res) => sendSuccess(res, { data: { items: await groupItem.listItems() } })));
+router.get('/group-items', asyncHandler(async (_req, res) => sendSuccess(res, { data: { items: await groupItem.listMappings() } })));
+router.post('/group-items', canChange, asyncHandler(async (req, res) => sendSuccess(res, { status: 201, message: 'Mapping created.', data: { item: await groupItem.createMapping(req, req.body) } })));
+router.put('/group-items/:id', canChange, asyncHandler(async (req, res) => sendSuccess(res, { message: 'Mapping updated.', data: { item: await groupItem.updateMapping(req, req.params.id, req.body) } })));
+router.delete('/group-items/:id', canChange, asyncHandler(async (req, res) => {
+  await groupItem.deleteMapping(req, req.params.id);
+  return sendSuccess(res, { message: 'Mapping deleted.' });
 }));
 
 export default router;

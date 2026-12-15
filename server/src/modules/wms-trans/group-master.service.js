@@ -56,6 +56,11 @@ export async function updateGroup(req, id, body) {
 
 export async function deleteGroup(req, id) {
   const before = await get(id);
-  await pool.query('DELETE FROM wms_groups WHERE id = ?', [before.id]);
+  try {
+    await pool.query('DELETE FROM wms_groups WHERE id = ?', [before.id]);
+  } catch (e) {
+    if (e.code === 'ER_ROW_IS_REFERENCED_2') throw new AppError('This group still has items mapped to it. Remove those in Group Item Mapping first.', 409);
+    throw e;
+  }
   await audit(req, 'deleted', `Deleted group ${before.name}`, before, { name: before.name }, null);
 }
