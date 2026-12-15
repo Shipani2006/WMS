@@ -3,7 +3,6 @@
  *
  * Two sources are read together:
  *   - audit_logs           append-only table written by recordAudit() (sign-ins, transporters, ...)
- *   - requirement_history  timeline written by the Requirements module (read only here)
  *
  * Other modules write entries with:
  *   import { recordAudit } from '../audit-logs/audit-logs.service.js';
@@ -15,12 +14,10 @@
  */
 import { pool } from '../../config/db.js';
 import { AppError } from '../../utils/AppError.js';
-import { STAGES } from '../requirements/requirements.stages.js';
 
 const MAX_PAGE_SIZE = 100;
 const MAX_EXPORT_ROWS = 10000;
 
-const STAGE_LABELS = Object.fromEntries(STAGES.map((s) => [s.no, s.label]));
 
 // ---------------------------------------------------------------------------
 // Writing
@@ -169,28 +166,6 @@ const UNIFIED_SOURCE = `
     FROM audit_logs a
     LEFT JOIN users u ON u.id = a.user_id
     LEFT JOIN roles r ON r.id = u.role_id
-  UNION ALL
-  SELECT CONCAT('r-', h.id) ${C},
-         'requirement_history' ${C},
-         h.created_at,
-         h.created_by,
-         u.name ${C},
-         r.code ${C},
-         'requirements' ${C},
-         h.action ${C},
-         h.message ${C},
-         'requirements' ${C},
-         COALESCE(q.requirement_no, CAST(h.requirement_id AS CHAR)) ${C},
-         q.requirement_no ${C},
-         NULL,
-         NULL,
-         h.stage,
-         NULL,
-         h.id
-    FROM requirement_history h
-    LEFT JOIN requirements q ON q.id = h.requirement_id
-    LEFT JOIN users u ON u.id = h.created_by
-    LEFT JOIN roles r ON r.id = u.role_id
 `;
 
 function parseDate(value, name) {
@@ -248,7 +223,6 @@ function parseJson(value) {
 }
 
 function toEntry(row) {
-  const stage = row.stage ? Number(row.stage) : null;
   return {
     id: row.uid,
     source: row.source,
@@ -264,7 +238,7 @@ function toEntry(row) {
     recordType: row.record_type,
     recordId: row.record_id,
     recordLabel: row.record_label,
-    stage: stage ? { no: stage, label: STAGE_LABELS[stage] || `Stage ${stage}` } : null,
+    stage: null,
     oldValues: parseJson(row.old_values),
     newValues: parseJson(row.new_values),
     ip: row.ip_address,

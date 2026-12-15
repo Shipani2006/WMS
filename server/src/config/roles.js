@@ -4,7 +4,6 @@
  */
 export const ROLES = Object.freeze({
   ADMIN: 'admin', // Administrator - full access
-  MD: 'md', // Managing Director - view only: Agent workflow and Success rate
   HEAD: 'head', // WMS Head office - all godowns, corrections and approvals
   SUPERVISOR: 'supervisor', // WMS godown supervisor
   GODOWN: 'godown', // WMS godown person - weighbridge entry
@@ -12,7 +11,6 @@ export const ROLES = Object.freeze({
 
 export const ROLE_NAMES = Object.freeze({
   [ROLES.ADMIN]: 'Administrator',
-  [ROLES.MD]: 'Managing Director',
   [ROLES.HEAD]: 'Head Office',
   [ROLES.SUPERVISOR]: 'Supervisor',
   [ROLES.GODOWN]: 'Godown Person',

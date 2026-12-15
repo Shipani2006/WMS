@@ -43,7 +43,6 @@ export const env = {
 
   seed: {
     adminPassword: process.env.SEED_ADMIN_PASSWORD || 'Admin@123',
-    mdPassword: process.env.SEED_MD_PASSWORD || 'Md@12345',
   },
 };
 

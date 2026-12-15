@@ -3,7 +3,6 @@
  */
 export const ROLES = Object.freeze({
   ADMIN: 'admin',
-  MD: 'md',
   HEAD: 'head',
   SUPERVISOR: 'supervisor',
   GODOWN: 'godown',
@@ -12,7 +11,6 @@ export const ROLES = Object.freeze({
 /** Label shown in the topbar under the user's name. */
 export const ROLE_LABELS = Object.freeze({
   [ROLES.ADMIN]: 'Administrator',
-  [ROLES.MD]: 'Managing director',
   [ROLES.HEAD]: 'Head office',
   [ROLES.SUPERVISOR]: 'Supervisor',
   [ROLES.GODOWN]: 'Godown person',
@@ -21,7 +19,6 @@ export const ROLE_LABELS = Object.freeze({
 /** Where each role lands after sign-in, or when it opens a page it can't access. */
 export const ROLE_HOME = Object.freeze({
   [ROLES.ADMIN]: '/dashboard',
-  [ROLES.MD]: '/dashboard',
   [ROLES.HEAD]: '/dashboard',
   [ROLES.SUPERVISOR]: '/dashboard',
   [ROLES.GODOWN]: '/dashboard',

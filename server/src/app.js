@@ -8,17 +8,9 @@ import helmet from 'helmet';
 import morgan from 'morgan';
 import { env, isProduction } from './config/env.js';
 import { errorHandler, notFound } from './middleware/errorHandler.js';
-import agentRoutes, { mountAgent } from './modules/agent/agent.routes.js';
-import agentWorkflowRoutes from './modules/agent-workflow/agent-workflow.routes.js';
 import auditLogRoutes from './modules/audit-logs/audit-logs.routes.js';
 import authRoutes from './modules/auth/auth.routes.js';
-import dashboardRoutes from './modules/dashboard/dashboard.routes.js';
 import healthRoutes from './modules/health/health.routes.js';
-import requirementRoutes from './modules/requirements/requirements.routes.js';
-import settingsRoutes from './modules/settings/settings.routes.js';
-import successRateRoutes from './modules/success-rate/success-rate.routes.js';
-import transporterRoutes from './modules/transporters/transporters.routes.js';
-import wmsRoutes from './modules/wms/wms.routes.js';
 
 const app = express();
 
@@ -29,22 +21,13 @@ if (process.env.TRUST_PROXY) {
 }
 app.use(helmet());
 app.use(cors({ origin: env.clientUrl }));
-mountAgent(app); // AI agent: WhatsApp webhook (needs the raw body, so before express.json) + background worker
 app.use(express.json({ limit: '1mb' }));
 app.use(morgan(isProduction ? 'combined' : 'dev'));
 
 // ---- Routes ---------------------------------------------------------------
 app.use('/api/health', healthRoutes);
 app.use('/api/auth', authRoutes);
-app.use('/api/requirements', requirementRoutes);
-app.use('/api/transporters', transporterRoutes);
 app.use('/api/audit-logs', auditLogRoutes);
-app.use('/api/settings', settingsRoutes);
-app.use('/api/success-rate', successRateRoutes);
-app.use('/api/dashboard', dashboardRoutes);
-app.use('/api/agent', agentRoutes);
-app.use('/api/agent-workflow', agentWorkflowRoutes);
-app.use('/api/wms', wmsRoutes); // WMS: weighbridge entries, stock, reports
 
 // ---- Errors (keep last) ---------------------------------------------------
 app.use(notFound);

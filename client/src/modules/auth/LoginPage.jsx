@@ -70,11 +70,10 @@ export default function LoginPage() {
 
         <Logo size="lg" className="login__logo" />
         <div className="login__pitch">
-          <p className="login__eyebrow">Transport management platform</p>
-          <h1 className="login__headline">Every load, every transporter, one accountable workflow.</h1>
+          <p className="login__eyebrow">Warehouse management platform</p>
+          <h1 className="login__headline">One platform for WMS and WMS Trans.</h1>
           <p className="login__tagline">
-            Source transporters, approve rates, track each trip to delivery and settle payments with confidence –
-            with a complete audit trail and approvals at every step.
+            Sign in to continue.
           </p>
         </div>
         <p className="login__footnote">
@@ -86,7 +85,7 @@ export default function LoginPage() {
         <div className="login__card">
           <header className="login__header">
             <h2 className="login__title">Sign in</h2>
-            <p className="login__subtitle">Use your Claritas Transport account to continue</p>
+            <p className="login__subtitle">Use your Claritas account to continue</p>
           </header>
 
           <form className="login__form" onSubmit={handleSubmit} noValidate>

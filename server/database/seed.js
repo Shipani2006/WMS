@@ -13,7 +13,6 @@ import { ROLES, ROLE_NAMES } from '../src/config/roles.js';
 
 const SEED_USERS = [
   { name: 'Administrator', username: 'admin', role: ROLES.ADMIN, password: env.seed.adminPassword },
-  { name: 'Managing Director', username: 'md', role: ROLES.MD, password: env.seed.mdPassword },
 ];
 
 async function seedRoles() {

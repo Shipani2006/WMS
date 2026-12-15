@@ -15,12 +15,12 @@ const INVALID_CREDENTIALS = 'Username or password is wrong.';
 const DUMMY_HASH = bcrypt.hashSync('claritas-dummy-password', 10);
 
 const USER_COLUMNS = `
-  u.id, u.name, u.username, u.email, u.is_active, u.last_login_at, u.godown_id, r.code AS role
+  u.id, u.name, u.username, u.email, u.is_active, u.last_login_at, r.code AS role
 `;
 
 /** Shape returned to the client - never includes password_hash. */
 function toPublicUser(row) {
-  return { id: row.id, name: row.name, username: row.username, role: row.role, godownId: row.godown_id ?? null };
+  return { id: row.id, name: row.name, username: row.username, role: row.role };
 }
 
 function signToken(user) {

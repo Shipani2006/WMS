@@ -1,5 +1,5 @@
 {
-  "name": "claritas-transport-server",
+  "name": "claritas-wms-server",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -9,11 +9,9 @@
     "start": "node src/server.js",
     "db:migrate": "node database/migrate.js",
     "db:seed": "node database/seed.js",
-    "db:seed:wms": "node database/seed-wms.js",
-    "db:setup": "npm run db:migrate && npm run db:seed && npm run db:seed:wms"
+    "db:setup": "npm run db:migrate && npm run db:seed"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.14.0",
     "bcryptjs": "^2.4.3",
     "claritas-transport": "file:..",
     "cors": "^2.8.5",

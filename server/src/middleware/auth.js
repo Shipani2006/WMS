@@ -2,7 +2,7 @@
  * Authentication and authorization middleware.
  *
  *   router.get('/', authenticate, authorize(ROLES.ADMIN), handler);
- *   router.get('/', authenticate, authorize(ROLES.ADMIN, ROLES.MD), handler);
+ *   router.get('/', authenticate, authorize(ROLES.ADMIN, ROLES.HEAD), handler);
  */
 import jwt from 'jsonwebtoken';
 import { pool } from '../config/db.js';
@@ -18,13 +18,13 @@ async function loadUser(id) {
   const hit = userCache.get(id);
   if (hit && Date.now() - hit.at < USER_CACHE_MS) return hit.user;
   const [rows] = await pool.query(
-    `SELECT u.id, u.username, u.is_active, u.godown_id, r.code AS role
+    `SELECT u.id, u.username, u.is_active, r.code AS role
        FROM users u JOIN roles r ON r.id = u.role_id
       WHERE u.id = ? LIMIT 1`,
     [id]
   );
   const row = rows[0];
-  const user = row && row.is_active ? { id: row.id, role: row.role, username: row.username, godownId: row.godown_id ?? null } : null;
+  const user = row && row.is_active ? { id: row.id, role: row.role, username: row.username } : null;
   userCache.set(id, { at: Date.now(), user });
   if (userCache.size > 5000) userCache.clear();
   return user;

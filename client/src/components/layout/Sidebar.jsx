@@ -54,7 +54,6 @@ export default function Sidebar({ open, onClose }) {
         </ul>
       </nav>
 
-      <p className="sidebar__tagline">AI agents for every trip, people for every decision.</p>
     </aside>
   );
 }
