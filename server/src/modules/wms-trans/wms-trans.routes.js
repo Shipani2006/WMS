@@ -20,6 +20,9 @@ import * as groupItem from './group-item.service.js';
 import * as baleUser from './bale-user.service.js';
 import * as netEntry from './net-entry.service.js';
 import * as businessPartner from './business-partner.service.js';
+import * as refresh from './refresh.service.js';
+import * as materialRate from './material-rate.service.js';
+import * as bills from './bill.service.js';
 
 const router = Router();
 router.use(authenticate);
@@ -89,5 +92,18 @@ router.delete('/business-partners/:id', canChange, asyncHandler(async (req, res)
   await businessPartner.deleteParty(req, req.params.id);
   return sendSuccess(res, { message: 'Business partner deleted.' });
 }));
+
+// ---- Masters > Refresh, Material Rate Update, Update Bill Status, Update Bill No (Administrator and Head office only) ----
+router.get('/refresh', canChange, asyncHandler(async (_req, res) => sendSuccess(res, { data: { last: await refresh.lastRefresh() } })));
+router.post('/refresh', canChange, asyncHandler(async (req, res) => sendSuccess(res, { message: 'Refresh success.', data: { last: await refresh.refreshMasters(req) } })));
+
+router.get('/material-rates/partners', canChange, asyncHandler(async (req, res) => sendSuccess(res, { data: { items: await materialRate.lookupPartners(req.query) } })));
+router.get('/material-rates', canChange, asyncHandler(async (req, res) => sendSuccess(res, { data: { items: await materialRate.getRates(req.query) } })));
+router.put('/material-rates', canChange, asyncHandler(async (req, res) => sendSuccess(res, { message: 'Rates saved.', data: await materialRate.saveRates(req, req.body) })));
+router.post('/material-rates/copy', canChange, asyncHandler(async (req, res) => sendSuccess(res, { message: 'Rates copied.', data: await materialRate.copyRates(req, req.body) })));
+
+router.get('/bills', canChange, asyncHandler(async (req, res) => sendSuccess(res, { data: { items: await bills.searchBills(req.query) } })));
+router.post('/bills/revoke', canChange, asyncHandler(async (req, res) => sendSuccess(res, { message: 'Bills revoked.', data: await bills.revokeBills(req, req.body.ids) })));
+router.put('/bills/:id/bill-no', canChange, asyncHandler(async (req, res) => sendSuccess(res, { message: 'Bill no updated.', data: { item: await bills.updateBillNo(req, req.params.id, req.body) } })));
 
 export default router;

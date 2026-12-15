@@ -1,0 +1,19 @@
+/** API calls for Masters > Refresh, Material Rate Update, Update Bill Status and Update Bill No. */
+import { api } from '../../../services/api';
+
+export const BILLS_ENDPOINT = '/wms-trans/bills';
+
+export const mastersToolsService = {
+  async locations() { return (await api.get('/wms-trans/locations')).data.data.items; },
+
+  async lastRefresh() { return (await api.get('/wms-trans/refresh')).data.data.last; },
+  async refresh() { return (await api.post('/wms-trans/refresh')).data.data.last; },
+
+  async partners(params) { return (await api.get('/wms-trans/material-rates/partners', { params })).data.data.items; },
+  async rates(params) { return (await api.get('/wms-trans/material-rates', { params })).data.data.items; },
+  async saveRates(payload) { return (await api.put('/wms-trans/material-rates', payload)).data.data; },
+  async copyRates(payload) { return (await api.post('/wms-trans/material-rates/copy', payload)).data.data; },
+
+  async revokeBills(ids) { return (await api.post(`${BILLS_ENDPOINT}/revoke`, { ids })).data.data; },
+  async updateBillNo(id, billNo) { return (await api.put(`${BILLS_ENDPOINT}/${id}/bill-no`, { billNo })).data.data.item; },
+};

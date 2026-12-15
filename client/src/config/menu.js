@@ -11,6 +11,10 @@ import { ROLES } from './roles';
 import DashboardPage from '../modules/dashboard/DashboardPage';
 import WmsPage from '../modules/wms/WmsPage';
 import BusinessPartnerPage from '../modules/wms-trans/pages/BusinessPartnerPage';
+import MaterialRateUpdatePage from '../modules/wms-trans/pages/MaterialRateUpdatePage';
+import RefreshPage from '../modules/wms-trans/pages/RefreshPage';
+import UpdateBillStatusPage from '../modules/wms-trans/pages/UpdateBillStatusPage';
+import UpdateBillNoPage from '../modules/wms-trans/pages/UpdateBillNoPage';
 import NetEntryMappingPage from '../modules/wms-trans/pages/NetEntryMappingPage';
 import BaleUserMappingPage from '../modules/wms-trans/pages/BaleUserMappingPage';
 import GroupItemMappingPage from '../modules/wms-trans/pages/GroupItemMappingPage';
@@ -37,10 +41,10 @@ export const MENU = [
   { key: 'wms-configuration', section: 'trans', group: 'Setting', label: 'WMS Configuration', path: '/wms-trans/setting/wms-configuration', roles: EVERYONE, component: WmsConfigurationPage },
   { key: 'user-master', section: 'trans', group: 'Setting', label: 'User Master', path: '/wms-trans/setting/user-master', roles: [ROLES.ADMIN, ROLES.HEAD], component: UserMasterPage },
   { key: 'business-partner', section: 'trans', group: 'Masters', label: 'Business Partner', path: '/wms-trans/masters/business-partner', roles: [ROLES.ADMIN, ROLES.HEAD], component: BusinessPartnerPage },
-  { key: 'material-rate-update', section: 'trans', group: 'Masters', label: 'Material Rate Update', path: '/wms-trans/masters/material-rate-update', roles: EVERYONE, component: emptyTab('Material Rate Update') },
-  { key: 'refresh', section: 'trans', group: 'Masters', label: 'Refresh', path: '/wms-trans/masters/refresh', roles: EVERYONE, component: emptyTab('Refresh') },
-  { key: 'update-bill-status', section: 'trans', group: 'Masters', label: 'Update Bill Status', path: '/wms-trans/masters/update-bill-status', roles: EVERYONE, component: emptyTab('Update Bill Status') },
-  { key: 'update-bill-no', section: 'trans', group: 'Masters', label: 'Update Bill No', path: '/wms-trans/masters/update-bill-no', roles: EVERYONE, component: emptyTab('Update Bill No') },
+  { key: 'material-rate-update', section: 'trans', group: 'Masters', label: 'Material Rate Update', path: '/wms-trans/masters/material-rate-update', roles: [ROLES.ADMIN, ROLES.HEAD], component: MaterialRateUpdatePage },
+  { key: 'refresh', section: 'trans', group: 'Masters', label: 'Refresh', path: '/wms-trans/masters/refresh', roles: [ROLES.ADMIN, ROLES.HEAD], component: RefreshPage },
+  { key: 'update-bill-status', section: 'trans', group: 'Masters', label: 'Update Bill Status', path: '/wms-trans/masters/update-bill-status', roles: [ROLES.ADMIN, ROLES.HEAD], component: UpdateBillStatusPage },
+  { key: 'update-bill-no', section: 'trans', group: 'Masters', label: 'Update Bill No', path: '/wms-trans/masters/update-bill-no', roles: [ROLES.ADMIN, ROLES.HEAD], component: UpdateBillNoPage },
   { key: 'group-master', section: 'trans', group: 'Masters', label: 'Group Master', path: '/wms-trans/masters/group-master', roles: EVERYONE, component: GroupMasterPage },
   { key: 'group-item-mapping', section: 'trans', group: 'Masters', label: 'Group Item Mapping', path: '/wms-trans/masters/group-item-mapping', roles: EVERYONE, component: GroupItemMappingPage },
   { key: 'bale-user-mapping', section: 'trans', group: 'Masters', label: 'Bale User Mapping', path: '/wms-trans/masters/bale-user-mapping', roles: EVERYONE, component: BaleUserMappingPage },
