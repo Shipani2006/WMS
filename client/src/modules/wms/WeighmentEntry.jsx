@@ -1,0 +1,313 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Pencil } from 'lucide-react';
+import { wmsService } from './wmsService';
+import './wms.css';
+
+const EMPTY = {
+  vehicleNumber: '', transactionType: '', locationType: '', partyId: '', weighType: '',
+  weighbridge: 'Weighment One', materialId: '', weight: 0, supervisorName: '', remarks: '',
+};
+
+const fmt = (n) => Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('en-GB') : '');
+const fmtDateTime = (d) => (d ? new Date(d).toLocaleString('en-GB') : '');
+
+/** Prints the slip/invoice block. It is visible only while printing (see wms.css). */
+function printDoc(setPrintMode, mode) {
+  setPrintMode(mode);
+  document.body.classList.add('wms-printing');
+  setTimeout(() => {
+    window.print();
+    document.body.classList.remove('wms-printing');
+    setPrintMode(null);
+  }, 50);
+}
+
+export default function WeighmentEntry() {
+  const [opts, setOpts] = useState({ parties: [], materials: [], supervisors: [], bridges: [], locationTypes: [] });
+  const [form, setForm] = useState(EMPTY);
+  const [gross, setGross] = useState(0);
+  const [tare, setTare] = useState(0);
+  const [items, setItems] = useState([]);
+  const [history, setHistory] = useState([]);
+  const [saved, setSaved] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const [printMode, setPrintMode] = useState(null);
+
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const fail = (text) => setMsg({ type: 'error', text });
+  const loadHistory = useCallback(() => wmsService.list('').then(setHistory).catch(() => {}), []);
+
+  useEffect(() => {
+    wmsService.options().then(setOpts).catch(() => setMsg({ type: 'error', text: 'Could not load the lists.' }));
+    loadHistory();
+  }, [loadHistory]);
+
+  const direction = form.transactionType === 'Purchase' ? 'IN' : form.transactionType === 'Sales' ? 'OUT' : 'OUT';
+  const partyKind = form.transactionType === 'Purchase' ? 'vendor' : 'customer';
+  const parties = useMemo(() => opts.parties.filter((p) => p.kind === partyKind), [opts.parties, partyKind]);
+  const materialWeight = gross > 0 && tare > 0 && gross > tare ? gross - tare : 0;
+  const locked = Boolean(saved);
+
+  const clear = () => { setForm(EMPTY); setGross(0); setTare(0); setItems([]); setSaved(null); setMsg(null); };
+
+  const getWeight = async () => {
+    setMsg(null);
+    if (!form.weighbridge) return fail('Select a weighbridge.');
+    if (!form.weighType) return fail('Select Load or Empty in the second Type box first.');
+    try {
+      const r = await wmsService.reading(form.weighbridge, form.weighType === 'Empty' ? gross : 0);
+      setForm((f) => ({ ...f, weight: r.weight }));
+      if (form.weighType === 'Load') setGross(r.weight); else setTare(r.weight);
+    } catch (e) {
+      fail(e.response?.data?.message || 'Could not read the weighbridge.');
+    }
+  };
+
+  const addItem = () => {
+    setMsg(null);
+    const m = opts.materials.find((x) => String(x.id) === String(form.materialId));
+    if (!m) return fail('Select a material.');
+    if (!materialWeight) return fail('Get both the Load and the Empty weight before adding a material.');
+    setItems((list) => [...list, {
+      materialId: m.id, materialType: m.materialType, materialName: m.name, weighbridge: form.weighbridge,
+      grossWeight: gross, materialWeight, rate: 0, rateAdjust: 0, moisture: 0,
+    }]);
+    setForm((f) => ({ ...f, materialId: '' }));
+  };
+
+  const editItem = (i, key, value) => setItems((list) => list.map((it, idx) => (idx === i ? { ...it, [key]: value } : it)));
+
+  const finish = async () => {
+    setMsg(null);
+    if (!form.vehicleNumber.trim()) return fail('Enter the vehicle number.');
+    if (!form.transactionType) return fail('Select the transaction type.');
+    if (!form.locationType) return fail('Select the type.');
+    if (!form.partyId) return fail(`Select the ${partyKind === 'vendor' ? 'vendor' : 'customer'}.`);
+    if (!gross || !tare) return fail('Get both the Load (gross) and Empty (tare) weights.');
+    if (items.length === 0) return fail('Add at least one material.');
+    setBusy(true);
+    try {
+      const w = await wmsService.create({
+        vehicleNumber: form.vehicleNumber, transactionType: form.transactionType, locationType: form.locationType,
+        partyId: Number(form.partyId), supervisorName: form.supervisorName, weighbridge: form.weighbridge,
+        grossWeight: gross, tareWeight: tare, remarks: form.remarks,
+        items: items.map((it) => ({ ...it, rate: Number(it.rate) || 0, rateAdjust: Number(it.rateAdjust) || 0, moisture: Number(it.moisture) || 0 })),
+      });
+      setSaved(w);
+      setItems(w.items);
+      setMsg({ type: 'ok', text: `Saved. Bill number ${w.billNo}.` });
+      loadHistory();
+    } catch (e) {
+      fail(e.response?.data?.message || 'Could not save the weighment.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const printIf = (mode) => () => (saved ? printDoc(setPrintMode, mode) : fail('Open or finish a weighment first.'));
+
+  const openRow = async (row) => {
+    try {
+      const w = await wmsService.get(row.id);
+      setSaved(w);
+      setItems(w.items);
+      setGross(Number(w.grossWeight));
+      setTare(Number(w.tareWeight));
+      setForm({
+        ...EMPTY, vehicleNumber: w.vehicleNumber, transactionType: w.transactionType, locationType: w.locationType,
+        partyId: w.partyId || '', weighbridge: w.weighbridge, supervisorName: w.supervisorName || '',
+        remarks: w.remarks || '', weight: Number(w.tareWeight),
+      });
+      setMsg(null);
+    } catch {
+      fail('Could not open that entry.');
+    }
+  };
+
+  return (
+    <div className="wbc">
+      <div className="wbc__crumb">Weighment &gt; Weighment Entry&gt;</div>
+      {msg && <div className={`wbc__msg wbc__msg--${msg.type}`} role="status">{msg.text}</div>}
+
+      <div className="wbc__grid">
+        {/* ---------- Entry ---------- */}
+        <fieldset className="wbc__panel" disabled={locked}>
+          <legend>Entry</legend>
+          <div className="wbc__row">
+            <label htmlFor="wb-veh">Vehicle Number</label>
+            <div className="wbc__vehicle">
+              <input id="wb-veh" value={form.vehicleNumber} onChange={set('vehicleNumber')} maxLength={20} />
+              <button type="button" aria-label="Edit vehicle number" onClick={() => document.getElementById('wb-veh')?.focus()}><Pencil size={16} /></button>
+            </div>
+          </div>
+          <div className="wbc__row">
+            <label htmlFor="wb-tt">Transaction Type</label>
+            <select id="wb-tt" value={form.transactionType} onChange={(e) => setForm((f) => ({ ...f, transactionType: e.target.value, partyId: '' }))}>
+              <option value="">--Select Transaction Type --</option>
+              <option>Purchase</option>
+              <option>Sales</option>
+            </select>
+          </div>
+          <div className="wbc__row">
+            <label htmlFor="wb-lt">Type</label>
+            <select id="wb-lt" value={form.locationType} onChange={set('locationType')} disabled={!form.transactionType}>
+              <option value="" />
+              {opts.locationTypes.map((t) => <option key={t}>{t}</option>)}
+            </select>
+          </div>
+          <div className="wbc__row">
+            <label htmlFor="wb-party">{partyKind === 'vendor' ? 'Vendor Name' : 'Customer Name'}</label>
+            <select id="wb-party" value={form.partyId} onChange={set('partyId')} disabled={!form.transactionType}>
+              <option value="" />
+              {parties.map((p) => <option key={p.id} value={p.id}>{p.code ? `${p.code} ` : ''}{p.name}</option>)}
+            </select>
+          </div>
+          <div className="wbc__row">
+            <label htmlFor="wb-wt">Type</label>
+            <select id="wb-wt" value={form.weighType} onChange={set('weighType')}>
+              <option value="" />
+              <option>Load</option>
+              <option>Empty</option>
+            </select>
+          </div>
+          <div className="wbc__row">
+            <label htmlFor="wb-br">Weighment</label>
+            <select id="wb-br" value={form.weighbridge} onChange={set('weighbridge')}>
+              <option value="">--Select Weighment Bridge --</option>
+              {opts.bridges.map((b) => <option key={b}>{b}</option>)}
+            </select>
+          </div>
+          <div className="wbc__row">
+            <label htmlFor="wb-mat">Material</label>
+            <select id="wb-mat" value={form.materialId} onChange={set('materialId')}>
+              <option value="" />
+              {opts.materials.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+            </select>
+          </div>
+          <div className="wbc__row">
+            <label>Weight</label>
+            <output className="wbc__big">{fmt(form.weight)}</output>
+          </div>
+          <div className="wbc__btns">
+            <button type="button" className="wbc__btn wbc__btn--blue" onClick={clear}>Clear</button>
+            <button type="button" className="wbc__btn wbc__btn--green" onClick={getWeight}>Get Weight</button>
+            <button type="button" className="wbc__btn wbc__btn--blue" onClick={addItem}>Add</button>
+          </div>
+        </fieldset>
+
+        {/* ---------- Bill ---------- */}
+        <div className="wbc__panel wbc__bill">
+          <div className="wbc__billgrid">
+            <div className="wbc__billfields">
+              <div className="wbc__row"><label>Bill Number</label><input value={saved?.billNo || ''} readOnly /></div>
+              <div className="wbc__row">
+                <label htmlFor="wb-sup">Grd Supervisor Name</label>
+                <select id="wb-sup" value={form.supervisorName} onChange={set('supervisorName')} disabled={locked}>
+                  <option value="">--Select Supervisor--</option>
+                  {opts.supervisors.map((s) => <option key={s.id}>{s.name}</option>)}
+                </select>
+              </div>
+              <div className="wbc__row"><label>No Of Material</label><input value={items.length} readOnly /></div>
+              <div className="wbc__row"><label>Type</label><input value={direction} readOnly /></div>
+              <div className="wbc__row"><label>Material Weight</label><output className="wbc__big">{fmt(saved ? saved.materialWeight : materialWeight)}</output></div>
+              <div className="wbc__row"><label>Gross Weight</label><output className="wbc__big">{fmt(gross)}</output></div>
+              <div className="wbc__row"><label>Tare Weight</label><output className="wbc__big">{fmt(tare)}</output></div>
+            </div>
+            <div className="wbc__cams" aria-label="Vehicle cameras">
+              {[1, 2, 3, 4].map((n) => <div key={n} className="wbc__cam" />)}
+            </div>
+          </div>
+          <div className="wbc__btns">
+            <button type="button" className="wbc__btn wbc__btn--blue" onClick={printIf('weighment')}>Weighment Print</button>
+            <button type="button" className="wbc__btn wbc__btn--blue" onClick={printIf('invoice')}>Invoice Print</button>
+            <button type="button" className="wbc__btn wbc__btn--red" disabled={locked || busy} onClick={finish}>{busy ? 'Saving…' : 'Finish'}</button>
+          </div>
+        </div>
+
+        {/* ---------- Searching Entry ---------- */}
+        <div className="wbc__panel wbc__search">
+          <div className="wbc__searchhead">
+            <span className="wbc__legend">Searching Entry</span>
+            <button type="button" className="wbc__btn wbc__btn--blue wbc__btn--sm" onClick={loadHistory}>Refresh</button>
+          </div>
+          <div className="wbc__tablewrap">
+            <table className="wbc__table">
+              <thead><tr><th>Bill No</th><th>Vehicle Number</th><th>Transaction Type</th><th>Invoice Date</th><th>{partyKind === 'vendor' ? 'Vendor' : 'Party'} Name</th></tr></thead>
+              <tbody>
+                {history.map((h) => (
+                  <tr key={h.id} className={saved?.id === h.id ? 'is-active' : ''} onClick={() => openRow(h)}>
+                    <td>{h.billNo}</td><td>{h.vehicleNumber}</td><td>{h.transactionType}</td><td>{fmtDate(h.createdAt)}</td><td>{h.partyName}</td>
+                  </tr>
+                ))}
+                {history.length === 0 && <tr><td colSpan={5} className="wbc__empty">No entries yet.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+          <div className="wbc__remarks">
+            <label htmlFor="wb-rem">Remarks</label>
+            <textarea id="wb-rem" value={form.remarks} onChange={set('remarks')} maxLength={500} disabled={locked} />
+          </div>
+        </div>
+      </div>
+
+      {/* ---------- Details ---------- */}
+      <div className="wbc__details">
+        <div className="wbc__legend">Details</div>
+        <div className="wbc__tablewrap">
+          <table className="wbc__table">
+            <thead>
+              <tr>
+                <th>Sno</th><th>Material Type</th><th>Material Name</th><th>Weighment Name</th><th>Gross Weight</th>
+                <th>Material Weight</th><th>Rate (₹)</th><th>Rate Adjust (₹)</th><th>Final Rate (₹)</th><th>Moisture / Rust</th><th>Delete</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((it, i) => (
+                <tr key={it.id || i}>
+                  <td>{i + 1}</td><td>{it.materialType}</td><td>{it.materialName}</td><td>{it.weighbridge}</td>
+                  <td>{fmt(it.grossWeight)}</td><td>{fmt(it.materialWeight)}</td>
+                  <td>{locked ? fmt(it.rate) : <input type="number" min="0" value={it.rate} aria-label="Rate" onChange={(e) => editItem(i, 'rate', e.target.value)} />}</td>
+                  <td>{locked ? fmt(it.rateAdjust) : <input type="number" value={it.rateAdjust} aria-label="Rate adjust" onChange={(e) => editItem(i, 'rateAdjust', e.target.value)} />}</td>
+                  <td>{fmt(locked ? it.finalRate : (Number(it.rate) || 0) + (Number(it.rateAdjust) || 0))}</td>
+                  <td>{locked ? fmt(it.moisture) : <input type="number" min="0" max="100" value={it.moisture} aria-label="Moisture" onChange={(e) => editItem(i, 'moisture', e.target.value)} />}</td>
+                  <td>{!locked && <button type="button" className="wbc__link" onClick={() => setItems((l) => l.filter((_, idx) => idx !== i))}>Delete</button>}</td>
+                </tr>
+              ))}
+              {items.length === 0 && <tr><td colSpan={11} className="wbc__empty">No materials added.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {printMode && saved && (
+        <div className="wms-print">
+          <h2>{printMode === 'invoice' ? 'Invoice' : 'Weighment Slip'}</h2>
+          <p className="wms-print__sub">Weight Bridge Management &middot; Bhosari, Pune</p>
+          <table className="wms-print__meta"><tbody>
+            <tr><th>Bill No</th><td>{saved.billNo}</td><th>Date</th><td>{fmtDateTime(saved.createdAt)}</td></tr>
+            <tr><th>Vehicle</th><td>{saved.vehicleNumber}</td><th>Type</th><td>{saved.transactionType} ({saved.direction}) - {saved.locationType}</td></tr>
+            <tr><th>{saved.transactionType === 'Purchase' ? 'Vendor' : 'Customer'}</th><td>{saved.partyName}</td><th>Weighbridge</th><td>{saved.weighbridge}</td></tr>
+            <tr><th>Supervisor</th><td>{saved.supervisorName || '-'}</td><th>Eway Bill</th><td>{saved.ewayBillNo || '-'}</td></tr>
+          </tbody></table>
+          <table className="wms-print__items">
+            <thead><tr><th>#</th><th>Material</th><th>Gross (kg)</th><th>Net (kg)</th>
+              {printMode === 'invoice' && <><th>Rate</th><th>Moisture %</th><th>Amount</th></>}</tr></thead>
+            <tbody>
+              {saved.items.map((it, i) => (
+                <tr key={it.id}>
+                  <td>{i + 1}</td><td>{it.materialName}</td><td>{fmt(it.grossWeight)}</td><td>{fmt(it.materialWeight)}</td>
+                  {printMode === 'invoice' && <><td>{fmt(it.finalRate)}</td><td>{fmt(it.moisture)}</td>
+                    <td>{fmt(it.finalRate * it.materialWeight * (1 - Number(it.moisture || 0) / 100))}</td></>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p>Gross {fmt(saved.grossWeight)} kg &minus; Tare {fmt(saved.tareWeight)} kg = <strong>Net {fmt(saved.materialWeight)} kg</strong></p>
+          {saved.remarks && <p>Remarks: {saved.remarks}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
