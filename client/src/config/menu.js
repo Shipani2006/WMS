@@ -18,6 +18,9 @@ import UpdateBillNoPage from '../modules/wms-trans/pages/UpdateBillNoPage';
 import SummaryReportPage from '../modules/wms-trans/pages/SummaryReportPage';
 import DetailReportPage from '../modules/wms-trans/pages/DetailReportPage';
 import VehicleTransactionPage from '../modules/wms-trans/pages/VehicleTransactionPage';
+import StockReportPage from '../modules/wms-trans/pages/StockReportPage';
+import BaleConversionReportPage from '../modules/wms-trans/pages/BaleConversionReportPage';
+import BaleTransactionReportPage from '../modules/wms-trans/pages/BaleTransactionReportPage';
 import NetEntryMappingPage from '../modules/wms-trans/pages/NetEntryMappingPage';
 import BaleUserMappingPage from '../modules/wms-trans/pages/BaleUserMappingPage';
 import GroupItemMappingPage from '../modules/wms-trans/pages/GroupItemMappingPage';
@@ -55,10 +58,10 @@ export const MENU = [
   { key: 'report-summary', section: 'trans', group: 'Reports', label: 'Summary', path: '/wms-trans/reports/summary', roles: EVERYONE, component: SummaryReportPage },
   { key: 'report-detail', section: 'trans', group: 'Reports', label: 'Detail', path: '/wms-trans/reports/detail', roles: EVERYONE, component: DetailReportPage },
   { key: 'report-vehicle-transaction', section: 'trans', group: 'Reports', label: 'Vehicle Transaction', path: '/wms-trans/reports/vehicle-transaction', roles: EVERYONE, component: VehicleTransactionPage },
-  { key: 'report-stock', section: 'trans', group: 'Reports', label: 'Stock Report', path: '/wms-trans/reports/stock-report', roles: EVERYONE, component: emptyTab('Stock Report') },
-  { key: 'report-bale-conversion', section: 'trans', group: 'Reports', label: 'Bale Conversion Report', path: '/wms-trans/reports/bale-conversion-report', roles: EVERYONE, component: emptyTab('Bale Conversion Report') },
+  { key: 'report-stock', section: 'trans', group: 'Reports', label: 'Stock Report', path: '/wms-trans/reports/stock-report', roles: EVERYONE, component: StockReportPage },
+  { key: 'report-bale-conversion', section: 'trans', group: 'Reports', label: 'Bale Conversion Report', path: '/wms-trans/reports/bale-conversion-report', roles: EVERYONE, component: BaleConversionReportPage },
   { key: 'report-partywise-purchase', section: 'trans', group: 'Reports', label: 'PartyWise Purchase Report', path: '/wms-trans/reports/partywise-purchase-report', roles: EVERYONE, component: emptyTab('PartyWise Purchase Report') },
-  { key: 'report-bale-transaction', section: 'trans', group: 'Reports', label: 'Bale Transaction Report', path: '/wms-trans/reports/bale-transaction-report', roles: EVERYONE, component: emptyTab('Bale Transaction Report') },
+  { key: 'report-bale-transaction', section: 'trans', group: 'Reports', label: 'Bale Transaction Report', path: '/wms-trans/reports/bale-transaction-report', roles: EVERYONE, component: BaleTransactionReportPage },
   { key: 'report-delete-bale', section: 'trans', group: 'Reports', label: 'Delete Bale', path: '/wms-trans/reports/delete-bale', roles: EVERYONE, component: emptyTab('Delete Bale') },
   { key: 'report-activity-log', section: 'trans', group: 'Reports', label: 'Activity Log Report', path: '/wms-trans/reports/activity-log-report', roles: EVERYONE, component: emptyTab('Activity Log Report') },
   { key: 'print', section: 'trans', label: 'Print', path: '/wms-trans/print', roles: EVERYONE, component: emptyTab('Print') },

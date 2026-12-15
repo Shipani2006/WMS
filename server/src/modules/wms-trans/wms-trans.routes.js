@@ -24,6 +24,7 @@ import * as refresh from './refresh.service.js';
 import * as materialRate from './material-rate.service.js';
 import * as bills from './bill.service.js';
 import * as billReport from './bill-report.service.js';
+import * as baleReport from './bale-report.service.js';
 
 const router = Router();
 router.use(authenticate);
@@ -109,6 +110,11 @@ router.put('/bills/:id/bill-no', canChange, asyncHandler(async (req, res) => sen
 
 // ---- Reports (any signed-in user) ----
 router.get('/reports/bills', asyncHandler(async (req, res) => sendSuccess(res, { data: await billReport.listBills(req.query) })));
+router.get('/reports/stock', asyncHandler(async (req, res) => sendSuccess(res, { data: await baleReport.stockReport(req.query) })));
+router.get('/reports/stock/materials', asyncHandler(async (_req, res) => sendSuccess(res, { data: { items: await baleReport.stockMaterials() } })));
+router.get('/reports/bale-conversions', asyncHandler(async (req, res) => sendSuccess(res, { data: await baleReport.baleConversions(req.query) })));
+router.get('/reports/bales/filters', asyncHandler(async (_req, res) => sendSuccess(res, { data: await baleReport.baleFilters() })));
+router.get('/reports/bales', asyncHandler(async (req, res) => sendSuccess(res, { data: await baleReport.baleTransactions(req.query) })));
 router.get('/reports/vehicle-transaction/download', asyncHandler(async (req, res) => {
   const { buffer, name } = await billReport.vehicleTransactionWorkbook(req.query);
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
