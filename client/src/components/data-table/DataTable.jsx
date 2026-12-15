@@ -17,6 +17,9 @@
  * Column fields: key, header, text(row) -> string, render(row, { reload }) -> node,
  *                sortValue(row), sortable (default true), align ('left' | 'right' | 'center').
  * Filtering, sorting and paging happen in the browser, which suits lists up to a few thousand rows.
+ *
+ * For bigger lists add `serverSide`: the server then does the searching, sorting and paging. It gets
+ * ?page=1&pageSize=10&search=...&sort=<column key>&dir=asc|desc and answers { [dataKey]: [...one page], total }.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
@@ -41,31 +44,40 @@ function pageButtons(page, pages) {
   return [...set].filter((n) => n >= 1 && n <= pages).sort((a, b) => a - b);
 }
 
-export default function DataTable({ endpoint, dataKey = 'items', columns, defaultPageSize = 10, emptyMessage = 'No records to show.', rowKey = 'id', params }) {
+export default function DataTable({ endpoint, dataKey = 'items', columns, defaultPageSize = 10, emptyMessage = 'No records to show.', rowKey = 'id', params, serverSide = false }) {
   const [rows, setRows] = useState(null);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [pageSize, setPageSize] = useState(defaultPageSize);
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState({ key: null, dir: 'asc' });
+  const [total, setTotal] = useState(0); // serverSide: rows matching the search
+  const [query, setQuery] = useState(''); // serverSide: the search text, a moment after typing stops
+
+  useEffect(() => {
+    if (!serverSide) return undefined;
+    const t = setTimeout(() => { setQuery(search.trim()); setPage(1); }, 300);
+    return () => clearTimeout(t);
+  }, [search, serverSide]);
 
   const paramsKey = JSON.stringify(params || {});
   const reload = useCallback(() => {
     setError('');
+    const extra = serverSide ? { page, pageSize, search: query, sort: sort.key || undefined, dir: sort.dir } : {};
     return api
-      .get(endpoint, { params: JSON.parse(paramsKey) })
-      .then((res) => setRows(res.data.data[dataKey] || []))
+      .get(endpoint, { params: { ...JSON.parse(paramsKey), ...extra } })
+      .then((res) => { setRows(res.data.data[dataKey] || []); setTotal(res.data.data.total ?? 0); })
       .catch((err) => setError(getErrorMessage(err, "Couldn't load the data. Try again.")));
-  }, [endpoint, dataKey, paramsKey]);
+  }, [endpoint, dataKey, paramsKey, serverSide, page, pageSize, query, sort.key, sort.dir]);
 
   useEffect(() => {
-    setRows(null);
+    if (!serverSide) setRows(null);
     reload();
-  }, [reload]);
+  }, [reload, serverSide]);
 
   const searchable = useMemo(() => columns.filter((c) => c.sortable !== false || c.text), [columns]);
   const filtered = useMemo(() => {
-    if (!rows) return [];
+    if (!rows || serverSide) return [];
     const q = search.trim().toLowerCase();
     const list = q ? rows.filter((row) => searchable.some((c) => cellText(c, row).toLowerCase().includes(q))) : rows;
     const col = columns.find((c) => c.key === sort.key);
@@ -73,12 +85,13 @@ export default function DataTable({ endpoint, dataKey = 'items', columns, defaul
     const value = (row) => (col.sortValue ? col.sortValue(row) : cellText(col, row));
     const sorted = [...list].sort((a, b) => collator.compare(String(value(a)), String(value(b))));
     return sort.dir === 'desc' ? sorted.reverse() : sorted;
-  }, [rows, search, sort, columns, searchable]);
+  }, [rows, search, sort, columns, searchable, serverSide]);
 
-  const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const count = serverSide ? total : filtered.length;
+  const pages = Math.max(1, Math.ceil(count / pageSize));
   const current = Math.min(page, pages);
   const start = (current - 1) * pageSize;
-  const visible = filtered.slice(start, start + pageSize);
+  const visible = !rows ? [] : serverSide ? rows : filtered.slice(start, start + pageSize);
 
   const toggleSort = (key) => {
     setSort((s) => (s.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' }));
@@ -144,8 +157,8 @@ export default function DataTable({ endpoint, dataKey = 'items', columns, defaul
 
       <div className="data-table__footer">
         <p className="data-table__info">
-          {filtered.length === 0 ? 'Showing 0 entries' : `Showing ${start + 1} to ${start + visible.length} of ${filtered.length} entries`}
-          {filtered.length !== rows.length && ` (filtered from ${rows.length} total entries)`}
+          {count === 0 ? 'Showing 0 entries' : `Showing ${(start + 1).toLocaleString('en-IN')} to ${(start + visible.length).toLocaleString('en-IN')} of ${count.toLocaleString('en-IN')} entries`}
+          {!serverSide && filtered.length !== rows.length && ` (filtered from ${rows.length} total entries)`}
         </p>
         <nav className="data-table__pages" aria-label="Pages">
           <button type="button" disabled={current === 1} onClick={() => setPage(current - 1)}>Prev</button>

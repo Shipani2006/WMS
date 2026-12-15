@@ -2,6 +2,7 @@
  * WMS Trans API (/api/wms-trans). Every screen of WMS Trans adds its routes here.
  *   Setting > WMS Configuration   GET/PUT/DELETE /api/wms-trans/configuration
  *   Masters > Group Master        GET/POST/PUT/DELETE /api/wms-trans/groups
+ *   Masters > Business Partner    GET/POST/PUT/DELETE /api/wms-trans/business-partners (the GET is paged: ?page&pageSize&search&sort&dir)
  *   Masters > NetEntry Mapping    GET/POST/DELETE /api/wms-trans/net-entry-items
  *   Masters > Bale User Mapping   GET/POST/PUT/DELETE /api/wms-trans/bale-users
  *   Masters > Group Item Mapping  GET/POST/PUT/DELETE /api/wms-trans/group-items, GET /api/wms-trans/items
@@ -18,6 +19,7 @@ import * as groupMaster from './group-master.service.js';
 import * as groupItem from './group-item.service.js';
 import * as baleUser from './bale-user.service.js';
 import * as netEntry from './net-entry.service.js';
+import * as businessPartner from './business-partner.service.js';
 
 const router = Router();
 router.use(authenticate);
@@ -76,6 +78,16 @@ router.post('/net-entry-items', canChange, asyncHandler(async (req, res) => send
 router.delete('/net-entry-items/:id', canChange, asyncHandler(async (req, res) => {
   await netEntry.deleteNetEntryItem(req, req.params.id);
   return sendSuccess(res, { message: 'Item removed.' });
+}));
+
+// ---- Masters > Business Partner (Administrator and Head office only: it holds bank details) ---
+router.get('/business-partners', canChange, asyncHandler(async (req, res) => sendSuccess(res, { data: await businessPartner.listParties(req.query) })));
+router.get('/party-types', (_req, res) => sendSuccess(res, { data: { items: businessPartner.PARTY_TYPES } }));
+router.post('/business-partners', canChange, asyncHandler(async (req, res) => sendSuccess(res, { status: 201, message: 'Business partner created.', data: { item: await businessPartner.createParty(req, req.body) } })));
+router.put('/business-partners/:id', canChange, asyncHandler(async (req, res) => sendSuccess(res, { message: 'Business partner updated.', data: { item: await businessPartner.updateParty(req, req.params.id, req.body) } })));
+router.delete('/business-partners/:id', canChange, asyncHandler(async (req, res) => {
+  await businessPartner.deleteParty(req, req.params.id);
+  return sendSuccess(res, { message: 'Business partner deleted.' });
 }));
 
 export default router;

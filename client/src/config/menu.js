@@ -10,6 +10,7 @@ import { ROLES } from './roles';
 
 import DashboardPage from '../modules/dashboard/DashboardPage';
 import WmsPage from '../modules/wms/WmsPage';
+import BusinessPartnerPage from '../modules/wms-trans/pages/BusinessPartnerPage';
 import NetEntryMappingPage from '../modules/wms-trans/pages/NetEntryMappingPage';
 import BaleUserMappingPage from '../modules/wms-trans/pages/BaleUserMappingPage';
 import GroupItemMappingPage from '../modules/wms-trans/pages/GroupItemMappingPage';
@@ -35,7 +36,7 @@ export const MENU = [
   // `group` puts an entry under a collapsible heading in the sidebar. Entries without a group are plain tabs.
   { key: 'wms-configuration', section: 'trans', group: 'Setting', label: 'WMS Configuration', path: '/wms-trans/setting/wms-configuration', roles: EVERYONE, component: WmsConfigurationPage },
   { key: 'user-master', section: 'trans', group: 'Setting', label: 'User Master', path: '/wms-trans/setting/user-master', roles: [ROLES.ADMIN, ROLES.HEAD], component: UserMasterPage },
-  { key: 'business-partner', section: 'trans', group: 'Masters', label: 'Business Partner', path: '/wms-trans/masters/business-partner', roles: EVERYONE, component: emptyTab('Business Partner') },
+  { key: 'business-partner', section: 'trans', group: 'Masters', label: 'Business Partner', path: '/wms-trans/masters/business-partner', roles: [ROLES.ADMIN, ROLES.HEAD], component: BusinessPartnerPage },
   { key: 'material-rate-update', section: 'trans', group: 'Masters', label: 'Material Rate Update', path: '/wms-trans/masters/material-rate-update', roles: EVERYONE, component: emptyTab('Material Rate Update') },
   { key: 'refresh', section: 'trans', group: 'Masters', label: 'Refresh', path: '/wms-trans/masters/refresh', roles: EVERYONE, component: emptyTab('Refresh') },
   { key: 'update-bill-status', section: 'trans', group: 'Masters', label: 'Update Bill Status', path: '/wms-trans/masters/update-bill-status', roles: EVERYONE, component: emptyTab('Update Bill Status') },
