@@ -1,9 +1,11 @@
 /**
  * WMS Trans > Setting > User Master: people who use WMS at each location (tables wms_users, wms_locations).
- * Passwords are stored as bcrypt hashes and are never sent to the browser or written to the audit log.
+ * Passwords are shown to Administrator / Head office (as in the old system), so they are kept encrypted
+ * (AES, see utils/secretBox.js) next to a bcrypt hash. They are never written to the audit log.
  */
 import bcrypt from 'bcryptjs';
 import { pool } from '../../config/db.js';
+import { decrypt, encrypt } from '../../utils/secretBox.js';
 import { AppError } from '../../utils/AppError.js';
 import { diffValues, recordAudit } from '../audit-logs/audit-logs.service.js';
 
@@ -12,7 +14,7 @@ const STATUSES = ['Active', 'Inactive'];
 
 const SELECT = `
   SELECT u.id, u.user_name AS userName, u.location_id AS locationId, l.name AS locationName,
-         u.status, u.is_protected AS isProtected
+         u.status, u.is_protected AS isProtected, u.password_enc AS passwordEnc
     FROM wms_users u JOIN wms_locations l ON l.id = u.location_id`;
 
 const text = (v) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ') : '');
@@ -25,15 +27,17 @@ export async function listLocations() {
   return rows;
 }
 
+const shape = ({ passwordEnc, isProtected, ...r }) => ({ ...r, isProtected: Boolean(isProtected), password: decrypt(passwordEnc) });
+
 export async function listUsers() {
   const [rows] = await pool.query(`${SELECT} ORDER BY u.id`);
-  return rows.map((r) => ({ ...r, isProtected: Boolean(r.isProtected) }));
+  return rows.map(shape);
 }
 
 async function getUser(id) {
   const [rows] = await pool.query(`${SELECT} WHERE u.id = ?`, [Number(id)]);
   if (!rows[0]) throw new AppError('User not found.', 404);
-  return { ...rows[0], isProtected: Boolean(rows[0].isProtected) };
+  return shape(rows[0]);
 }
 
 async function checkLocation(locationId, errors) {
@@ -59,8 +63,8 @@ export async function createUser(req, body) {
 
   try {
     const [res] = await pool.query(
-      'INSERT INTO wms_users (user_name, location_id, password_hash, status) VALUES (?,?,?,?)',
-      [userName, Number(body.locationId), await bcrypt.hash(password, 10), status]
+      'INSERT INTO wms_users (user_name, location_id, password_hash, password_enc, status) VALUES (?,?,?,?,?)',
+      [userName, Number(body.locationId), await bcrypt.hash(password, 10), encrypt(password), status]
     );
     const created = await getUser(res.insertId);
     await audit(req, 'created', `Created user ${created.userName} (${created.locationName})`, created, null, { userName: created.userName, location: created.locationName, status: created.status });
@@ -74,7 +78,8 @@ export async function createUser(req, body) {
 export async function updateUser(req, id, body) {
   const before = await getUser(id);
   const status = body.status || before.status;
-  const newPassword = typeof body.password === 'string' ? body.password : '';
+  const given = typeof body.password === 'string' ? body.password : '';
+  const newPassword = given === before.password ? '' : given; // unchanged or empty = keep the current one
   const errors = {};
   if (!STATUSES.includes(status)) errors.status = 'Choose a status';
   if (newPassword && newPassword.length < MIN_PASSWORD) errors.password = `Use at least ${MIN_PASSWORD} characters`;
@@ -84,7 +89,7 @@ export async function updateUser(req, id, body) {
   const locationId = Number(body.locationId ?? before.locationId);
   try {
     await pool.query('UPDATE wms_users SET location_id = ?, status = ? WHERE id = ?', [locationId, status, before.id]);
-    if (newPassword) await pool.query('UPDATE wms_users SET password_hash = ? WHERE id = ?', [await bcrypt.hash(newPassword, 10), before.id]);
+    if (newPassword) await pool.query('UPDATE wms_users SET password_hash = ?, password_enc = ? WHERE id = ?', [await bcrypt.hash(newPassword, 10), encrypt(newPassword), before.id]);
   } catch (error) {
     if (error.code === 'ER_DUP_ENTRY') throw new AppError('Check the highlighted fields.', 409, { errors: { locationId: 'This user already exists at that location' } });
     throw error;

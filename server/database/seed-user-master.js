@@ -5,14 +5,15 @@
  *
  * Users come from database/data/user-master.local.json (NOT committed: it holds real passwords).
  * Copy user-master.example.json to user-master.local.json and fill it in. If the file is missing,
- * only the locations are loaded. Passwords are stored as bcrypt hashes. Safe to run again:
- * a (user name, location) pair that already exists is left as it is.
+ * only the locations are loaded. Passwords are stored encrypted plus a bcrypt hash. Safe to run again:
+ * a user that already exists gets the password from the file.
  * Delete the .local.json file once the users are loaded.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import bcrypt from 'bcryptjs';
+import { encrypt } from '../src/utils/secretBox.js';
 import { pool } from '../src/config/db.js';
 
 const FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'data', 'user-master.local.json');
@@ -42,12 +43,13 @@ async function run() {
       if (!locId[r.location]) throw new Error(`Unknown location "${r.location}" for user "${r.userName}"`);
       const hash = await bcrypt.hash(String(r.password), 10);
       const [res] = await pool.query(
-        'INSERT IGNORE INTO wms_users (user_name, location_id, password_hash, status, is_protected) VALUES (?,?,?,?,?)',
-        [r.userName, locId[r.location], hash, r.status === 'Inactive' ? 'Inactive' : 'Active', PROTECTED.has(r.userName.toLowerCase()) ? 1 : 0]
+        'INSERT INTO wms_users (user_name, location_id, password_hash, password_enc, status, is_protected) VALUES (?,?,?,?,?,?) ' +
+          'ON DUPLICATE KEY UPDATE password_hash = VALUES(password_hash), password_enc = VALUES(password_enc)',
+        [r.userName, locId[r.location], hash, encrypt(r.password), r.status === 'Inactive' ? 'Inactive' : 'Active', PROTECTED.has(r.userName.toLowerCase()) ? 1 : 0]
       );
-      added += res.affectedRows;
+      added += res.affectedRows === 1 ? 1 : 0;
     }
-    console.log(`[seed-user-master] ${added} user(s) added, ${rows.length - added} already there.`);
+    console.log(`[seed-user-master] ${added} user(s) added, ${rows.length - added} updated.`);
   } finally {
     await pool.end();
   }
