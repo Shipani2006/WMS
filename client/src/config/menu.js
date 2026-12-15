@@ -10,6 +10,7 @@ import { ROLES } from './roles';
 
 import DashboardPage from '../modules/dashboard/DashboardPage';
 import WmsPage from '../modules/wms/WmsPage';
+import UserMasterPage from '../modules/wms-trans/pages/UserMasterPage';
 import WmsConfigurationPage from '../modules/wms-trans/pages/WmsConfigurationPage';
 import { emptyTab } from '../modules/wms-trans/pages/EmptyTab';
 
@@ -29,7 +30,7 @@ export const MENU = [
   // ---- WMS Trans: the tabs of the old WMS Trans app, built one at a time ----------------------
   // `group` puts an entry under a collapsible heading in the sidebar. Entries without a group are plain tabs.
   { key: 'wms-configuration', section: 'trans', group: 'Setting', label: 'WMS Configuration', path: '/wms-trans/setting/wms-configuration', roles: EVERYONE, component: WmsConfigurationPage },
-  { key: 'user-master', section: 'trans', group: 'Setting', label: 'User Master', path: '/wms-trans/setting/user-master', roles: EVERYONE, component: emptyTab('User Master') },
+  { key: 'user-master', section: 'trans', group: 'Setting', label: 'User Master', path: '/wms-trans/setting/user-master', roles: [ROLES.ADMIN, ROLES.HEAD], component: UserMasterPage },
   { key: 'masters', section: 'trans', label: 'Masters', path: '/wms-trans/masters', roles: EVERYONE, component: emptyTab('Masters') },
   { key: 'reports', section: 'trans', label: 'Reports', path: '/wms-trans/reports', roles: EVERYONE, component: emptyTab('Reports') },
   { key: 'print', section: 'trans', label: 'Print', path: '/wms-trans/print', roles: EVERYONE, component: emptyTab('Print') },
