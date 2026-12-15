@@ -1,4 +1,4 @@
-/** WMS Trans > Masters > Business Partner: vendors / customers (table wms_parties). The list is paged by the server. */
+/** WMS Trans > Masters > Business Partner: vendors / customers (table wms_business_partners). The list is paged by the server. */
 import { pool } from '../../config/db.js';
 import { AppError } from '../../utils/AppError.js';
 import { recordAudit } from '../audit-logs/audit-logs.service.js';
@@ -11,7 +11,7 @@ const SELECT = `
          p.location_id AS locationId, l.name AS locationName, p.address, p.gstin, p.pan_no AS panNo,
          p.customer_name AS customerName, p.account_no AS accountNo, p.ifsc_code AS ifscCode,
          p.bank_name AS bankName, p.branch, p.status
-    FROM wms_parties p LEFT JOIN wms_locations l ON l.id = p.location_id`;
+    FROM wms_business_partners p LEFT JOIN wms_locations l ON l.id = p.location_id`;
 
 // What the table can be sorted by (the key of a column -> the SQL it sorts on).
 const SORTS = {
@@ -33,7 +33,7 @@ export async function listParties({ page, pageSize, search, sort, dir }) {
   const args = q ? Array(6).fill(`%${q.replace(/[\\%_]/g, '\\$&')}%`) : [];
   const order = `${SORTS[sort] || 'p.id'} ${dir === 'desc' ? 'DESC' : 'ASC'}, p.id`;
 
-  const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total FROM wms_parties p LEFT JOIN wms_locations l ON l.id = p.location_id ${where}`, args);
+  const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total FROM wms_business_partners p LEFT JOIN wms_locations l ON l.id = p.location_id ${where}`, args);
   const [rows] = await pool.query(`${SELECT} ${where} ORDER BY ${order} LIMIT ? OFFSET ?`, [...args, size, offset]);
   return { items: rows, total };
 }
@@ -74,13 +74,13 @@ const FIELDS = ['partyName', 'partyType', 'contactNo', 'locationName', 'address'
 const snapshot = (p) => Object.fromEntries(FIELDS.map((k) => [k, p[k] ?? null]));
 
 const audit = (req, action, summary, p, oldValues, newValues) =>
-  recordAudit({ req, module: 'wms-trans', action, summary, recordType: 'wms_parties', recordId: p.id, recordLabel: p.partyName, oldValues, newValues });
+  recordAudit({ req, module: 'wms-trans', action, summary, recordType: 'wms_business_partners', recordId: p.id, recordLabel: p.partyName, oldValues, newValues });
 
 const dup = (e) => { if (e.code === 'ER_DUP_ENTRY') throw fieldError({ partyName: 'This party already exists at this location' }, 409); throw e; };
 
 /** The database key cannot stop two parties with no location, so this checks it (ignoring one id when editing). */
 async function checkNotDuplicate(v, exceptId = 0) {
-  const [[hit]] = await pool.query('SELECT id FROM wms_parties WHERE party_name = ? AND location_id <=> ? AND id <> ? LIMIT 1', [v.partyName, v.locationId, exceptId]);
+  const [[hit]] = await pool.query('SELECT id FROM wms_business_partners WHERE party_name = ? AND location_id <=> ? AND id <> ? LIMIT 1', [v.partyName, v.locationId, exceptId]);
   if (hit) throw fieldError({ partyName: 'This party already exists at this location' }, 409);
 }
 
@@ -90,7 +90,7 @@ export async function createParty(req, body) {
   const v = await clean(body);
   await checkNotDuplicate(v);
   try {
-    const [res] = await pool.query(`INSERT INTO wms_parties (${COLUMNS}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`, values(v));
+    const [res] = await pool.query(`INSERT INTO wms_business_partners (${COLUMNS}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`, values(v));
     const p = await get(res.insertId);
     await audit(req, 'created', `Created business partner ${p.partyName}`, p, null, snapshot(p));
     return p;
@@ -103,7 +103,7 @@ export async function updateParty(req, id, body) {
   await checkNotDuplicate(v, before.id);
   try {
     await pool.query(
-      `UPDATE wms_parties SET party_name=?, party_type=?, contact_no=?, location_id=?, address=?, gstin=?, pan_no=?, customer_name=?, account_no=?, ifsc_code=?, bank_name=?, branch=?, status=? WHERE id=?`,
+      `UPDATE wms_business_partners SET party_name=?, party_type=?, contact_no=?, location_id=?, address=?, gstin=?, pan_no=?, customer_name=?, account_no=?, ifsc_code=?, bank_name=?, branch=?, status=? WHERE id=?`,
       [...values(v), before.id]
     );
   } catch (e) { return dup(e); }
@@ -118,6 +118,6 @@ export async function updateParty(req, id, body) {
 
 export async function deleteParty(req, id) {
   const before = await get(id);
-  await pool.query('DELETE FROM wms_parties WHERE id = ?', [before.id]);
+  await pool.query('DELETE FROM wms_business_partners WHERE id = ?', [before.id]);
   await audit(req, 'deleted', `Deleted business partner ${before.partyName}`, before, snapshot(before), null);
 }

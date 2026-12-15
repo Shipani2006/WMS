@@ -63,7 +63,7 @@ try {
   let added = 0;
   for (let i = 0; i < rows.length; i += 500) {
     const [res] = await pool.query(
-      'INSERT IGNORE INTO wms_parties (party_name, party_type, contact_no, location_id, address, gstin, pan_no, customer_name, account_no, ifsc_code, bank_name, branch, status) VALUES ?',
+      'INSERT IGNORE INTO wms_business_partners (party_name, party_type, contact_no, location_id, address, gstin, pan_no, customer_name, account_no, ifsc_code, bank_name, branch, status) VALUES ?',
       [rows.slice(i, i + 500)]
     );
     added += res.affectedRows;
