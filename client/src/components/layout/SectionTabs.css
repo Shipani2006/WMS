@@ -1,0 +1,4 @@
+.section-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 16px; border-bottom: 1px solid var(--color-border, #e5e7eb); }
+.section-tabs__tab { padding: 10px 14px; text-decoration: none; color: inherit; font-size: 0.9rem; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.section-tabs__tab:hover { background: rgba(0, 0, 0, 0.03); }
+.section-tabs__tab--active { border-bottom-color: var(--color-primary, #2563eb); font-weight: 600; }

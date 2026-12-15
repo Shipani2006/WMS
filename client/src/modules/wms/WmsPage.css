@@ -1,0 +1,12 @@
+.wms-page { display: flex; flex-direction: column; gap: 16px; }
+.wms-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--color-border, #e5e7eb); }
+.wms-tab { background: none; border: 0; padding: 10px 16px; cursor: pointer; font: inherit; color: inherit; border-bottom: 2px solid transparent; }
+.wms-tab.is-active { border-bottom-color: var(--color-primary, #2563eb); font-weight: 600; }
+.wms-form { display: flex; flex-direction: column; gap: 16px; }
+.wms-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.wms-line { display: grid; grid-template-columns: 2fr 1fr 1fr auto; gap: 8px; align-items: end; margin-bottom: 8px; }
+.wms-recon { margin: 8px 0 0; }
+.wms-filters { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 8px; }
+.wms-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.wms-actions { display: inline-flex; gap: 4px; }
+@media (max-width: 700px) { .wms-line, .wms-filters { grid-template-columns: 1fr; } }

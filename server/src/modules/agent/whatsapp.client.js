@@ -1,0 +1,207 @@
+/**
+ * WhatsApp Cloud API (Meta) - sending messages and checking webhook signatures.
+ * In test mode (no keys in server/.env) nothing is sent: the message is printed in the
+ * server console and a fake message id is returned, so the rest of the flow still works.
+ */
+import crypto from 'node:crypto';
+import { agentConfig, isWhatsAppTestMode } from './agent.config.js';
+
+export class WhatsAppError extends Error {
+  constructor(message, { retryable = false, code = null } = {}) {
+    super(message);
+    this.retryable = retryable;
+    this.code = code;
+  }
+}
+
+// Meta error codes: 131047 = more than 24 hours since the person last wrote (a template is needed),
+// 130429/131048/131056 = rate limits, 131000/131016/2 = temporary errors on Meta's side.
+const NEEDS_TEMPLATE = new Set([131047, 131026]);
+const TEMPLATE_MISSING = 132001; // "template name does not exist in <language>"
+const RETRYABLE_CODES = new Set([1, 2, 4, 80007, 130429, 131000, 131016, 131048, 131056]);
+
+/** '98400 12345' -> '919840012345' (adds the country code to 10-digit numbers). */
+export function toWhatsAppNumber(raw) {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (digits.length === 10) return `${agentConfig.whatsapp.countryCode}${digits}`;
+  return digits;
+}
+
+/** Last 10 digits: how incoming numbers are matched to transporters. */
+export const last10 = (raw) => String(raw || '').replace(/\D/g, '').slice(-10);
+
+async function post(payload) {
+  const { accessToken, phoneNumberId, apiVersion } = agentConfig.whatsapp;
+  let response;
+  try {
+    response = await fetch(`https://graph.facebook.com/${apiVersion}/${phoneNumberId}/messages`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', ...payload }),
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch (error) {
+    throw new WhatsAppError(`Could not reach WhatsApp: ${error.message}`, { retryable: true });
+  }
+
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok || body.error) {
+    const code = body.error?.code ?? null;
+    const detail = body.error?.error_data?.details || body.error?.message || `HTTP ${response.status}`;
+    throw new WhatsAppError(`WhatsApp: ${detail}`, {
+      code,
+      retryable: response.status >= 500 || response.status === 429 || RETRYABLE_CODES.has(code),
+    });
+  }
+  const id = body.messages?.[0]?.id;
+  if (!id) throw new WhatsAppError('WhatsApp did not return a message id.', { retryable: true });
+  return id;
+}
+
+/** Cuts a button or list title to WhatsApp's limit, counting characters (Tamil vowel signs count too). */
+const fit = (s, max) => {
+  const chars = [...String(s || '')];
+  return chars.length <= max ? chars.join('') : chars.slice(0, max).join('').trim();
+};
+
+/**
+ * The chat message itself: reply buttons (max 3), a list (max 10 rows), or plain text.
+ * `interactive` is { buttons: [{ id, title }] } or { list: { button, title, rows: [{ id, title, description }] } }.
+ */
+export function chatPayload(body, interactive) {
+  const text = String(body || '');
+  if (interactive?.buttons?.length) {
+    return {
+      type: 'interactive',
+      interactive: {
+        type: 'button',
+        body: { text: text.slice(0, 1024) },
+        action: {
+          buttons: interactive.buttons.slice(0, 3).map((b) => ({ type: 'reply', reply: { id: String(b.id).slice(0, 256), title: fit(b.title, 20) } })),
+        },
+      },
+    };
+  }
+  if (interactive?.list?.rows?.length) {
+    const { list } = interactive;
+    return {
+      type: 'interactive',
+      interactive: {
+        type: 'list',
+        body: { text: text.slice(0, 4096) },
+        action: {
+          button: fit(list.button, 20),
+          sections: [
+            {
+              title: fit(list.title || list.button, 24),
+              rows: list.rows.slice(0, 10).map((r) => ({
+                id: String(r.id).slice(0, 200),
+                title: fit(r.title, 24),
+                ...(r.description ? { description: fit(r.description, 72) } : {}),
+              })),
+            },
+          ],
+        },
+      },
+    };
+  }
+  return { type: 'text', text: { preview_url: false, body: text } };
+}
+
+/**
+ * Sends one message. Inside the 24-hour window (the transporter wrote to us recently) it goes as a chat
+ * message with its buttons or list; otherwise (or when Meta says the window has closed) as the approved
+ * template `templateKind` in the transporter's language (`lang`: 'ta' | 'en').
+ * Returns { id, testMode, usedTemplate, unconfirmed? }.
+ */
+export async function sendMessage({ to, body, kind, templateKind = kind, templateParams, withinWindow, interactive = null, lang = 'en' }) {
+  const number = toWhatsAppNumber(to);
+  if (!/^\d{11,15}$/.test(number)) throw new WhatsAppError(`"${to}" is not a valid WhatsApp number.`);
+
+  if (isWhatsAppTestMode()) {
+    const choices = (interactive?.buttons || interactive?.list?.rows || []).map((b) => `[${b.title}]`).join(' ');
+    console.log(`[agent:whatsapp:test] to ${number} (${kind}, ${lang})\n  ${body.replace(/\n/g, '\n  ')}${choices ? `\n  ${choices}` : ''}`);
+    return { id: `test-${crypto.randomUUID()}`, testMode: true, usedTemplate: false };
+  }
+
+  const template = templateKind ? agentConfig.whatsapp.templates[templateKind] : null;
+  // The bilingual language question is registered in English; everything else in the transporter's language.
+  const templateLanguage = templateKind === 'language' || lang !== 'ta' ? agentConfig.whatsapp.templateLanguage : 'ta';
+  const hasTemplate = Boolean(template && templateParams);
+  const sendTemplate = () =>
+    post({
+      to: number,
+      type: 'template',
+      template: {
+        name: template,
+        language: { code: templateLanguage },
+        components: templateParams.length
+          ? [{ type: 'body', parameters: templateParams.map((text) => ({ type: 'text', text: String(text) })) }]
+          : [],
+      },
+    });
+  const sendChat = () => post({ to: number, ...chatPayload(body, interactive) });
+
+  if (withinWindow || !hasTemplate) {
+    try {
+      const id = await sendChat();
+      return { id, testMode: false, usedTemplate: false };
+    } catch (error) {
+      if (!(error instanceof WhatsAppError) || !NEEDS_TEMPLATE.has(error.code) || !hasTemplate) throw error;
+    }
+  }
+  try {
+    const id = await sendTemplate();
+    return { id, testMode: false, usedTemplate: true };
+  } catch (error) {
+    // Template not created/approved yet (132001): send the chat message instead. It is delivered when the
+    // transporter wrote to the business number in the last 24 hours (the app may not know that while
+    // the webhook isn't connected); otherwise Meta reports the failure later on the webhook.
+    if (!(error instanceof WhatsAppError) || error.code !== TEMPLATE_MISSING) throw error;
+    console.warn(`[agent:whatsapp] Template "${template}" (${templateLanguage}) is not available yet; sending ${kind} as a chat message.`);
+    const id = await sendChat();
+    // Meta accepts the message even when it can't be delivered; only the webhook says whether it arrived.
+    return { id, testMode: false, usedTemplate: false, unconfirmed: true };
+  }
+}
+
+/**
+ * Downloads a photo/document a transporter sent (incoming message with a media id).
+ * Meta gives a short-lived URL first, then the file itself; both need the access token.
+ * Returns { buffer, mime }, or { buffer: null, tooLarge: true } when the file is bigger than `maxBytes`
+ * (checked from Meta's file_size and the Content-Length header before the file is read into memory).
+ */
+export async function downloadMedia(mediaId, { maxBytes = null } = {}) {
+  if (isWhatsAppTestMode()) throw new WhatsAppError('WhatsApp is in test mode: files cannot be downloaded.');
+  const { accessToken, apiVersion } = agentConfig.whatsapp;
+  const auth = { Authorization: `Bearer ${accessToken}` };
+  const metaRes = await fetch(`https://graph.facebook.com/${apiVersion}/${encodeURIComponent(mediaId)}`, {
+    headers: auth,
+    signal: AbortSignal.timeout(15000),
+  });
+  const meta = await metaRes.json().catch(() => ({}));
+  if (!metaRes.ok || !meta.url) {
+    throw new WhatsAppError(`WhatsApp media: ${meta.error?.message || `HTTP ${metaRes.status}`}`, { retryable: metaRes.status >= 500 });
+  }
+  if (maxBytes && Number(meta.file_size) > maxBytes) return { buffer: null, tooLarge: true, mime: String(meta.mime_type || '') };
+  const fileRes = await fetch(meta.url, { headers: auth, signal: AbortSignal.timeout(60000) });
+  if (!fileRes.ok) throw new WhatsAppError(`WhatsApp media download: HTTP ${fileRes.status}`, { retryable: fileRes.status >= 500 });
+  if (maxBytes && Number(fileRes.headers.get('content-length')) > maxBytes) {
+    await fileRes.body?.cancel().catch(() => {});
+    return { buffer: null, tooLarge: true, mime: String(meta.mime_type || '') };
+  }
+  const buffer = Buffer.from(await fileRes.arrayBuffer());
+  return { buffer, mime: String(meta.mime_type || fileRes.headers.get('content-type') || '').split(';')[0].trim() };
+}
+
+/** True when the webhook call really comes from Meta (X-Hub-Signature-256 over the raw body). */
+export function isValidSignature(rawBody, signatureHeader) {
+  const secret = agentConfig.whatsapp.appSecret;
+  // Without the app secret, unsigned calls are accepted only in WhatsApp test mode (no live keys) outside
+  // production. With live WhatsApp keys an unsigned call could fake transporter replies, so it is refused.
+  if (!secret) return process.env.NODE_ENV !== 'production' && isWhatsAppTestMode();
+  if (!rawBody || !signatureHeader?.startsWith('sha256=')) return false;
+  const expected = Buffer.from(`sha256=${crypto.createHmac('sha256', secret).update(rawBody).digest('hex')}`);
+  const given = Buffer.from(signatureHeader);
+  return expected.length === given.length && crypto.timingSafeEqual(expected, given);
+}

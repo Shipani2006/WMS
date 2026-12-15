@@ -1,0 +1,56 @@
+.logo {
+  --logo-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  height: var(--logo-height);
+}
+
+.logo--sm {
+  --logo-height: 28px;
+}
+.logo--md {
+  --logo-height: 36px;
+}
+.logo--lg {
+  --logo-height: 52px;
+}
+
+.logo__img {
+  height: 100%;
+  width: auto;
+  max-width: none;
+  /* The official artwork has a black background. "lighten" lets the dark panel behind it
+     show through instead, while the white letters and orange emblem keep their colours.
+     The image file itself is not modified. */
+  mix-blend-mode: lighten;
+  /* "RECYCLERS" and "WASTE MANAGEMENT COMPANY" are light grey in the artwork; extra contrast
+     turns them white. Black stays black, so the blend above still hides the background. */
+  filter: contrast(1.25) brightness(1.1);
+}
+
+/* ---- Text fallback (shown until the logo file is added) ---------------- */
+.logo--fallback {
+  gap: var(--space-2);
+  color: var(--color-on-secondary);
+}
+
+.logo__fallback-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--logo-height);
+  height: var(--logo-height);
+  border-radius: var(--radius-sm);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-weight: var(--font-weight-bold);
+  font-size: calc(var(--logo-height) * 0.5);
+}
+
+.logo__fallback-text {
+  font-weight: var(--font-weight-bold);
+  font-size: calc(var(--logo-height) * 0.5);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
