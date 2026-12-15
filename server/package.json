@@ -9,7 +9,8 @@
     "start": "node src/server.js",
     "db:migrate": "node database/migrate.js",
     "db:seed": "node database/seed.js",
-    "db:setup": "npm run db:migrate && npm run db:seed"
+    "db:seed:wms-trans": "node database/seed-wms-trans.js",
+    "db:setup": "npm run db:migrate && npm run db:seed && npm run db:seed:wms-trans"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

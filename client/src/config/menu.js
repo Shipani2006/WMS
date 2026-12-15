@@ -3,14 +3,15 @@
  * The sidebar and the routes are both built from this file, so adding a page means adding
  * ONE entry to MENU (plus its page component).
  *
- * Fields: key, section ('dashboard' | 'wms' | 'trans'), label, path, roles, component.
+ * Fields: key, section ('dashboard' | 'wms' | 'trans'), group (optional sidebar heading), label, path, roles, component.
  */
 import { LayoutDashboard, Truck, Warehouse } from 'lucide-react';
 import { ROLES } from './roles';
 
 import DashboardPage from '../modules/dashboard/DashboardPage';
 import WmsPage from '../modules/wms/WmsPage';
-import WmsTransPage from '../modules/wms-trans/WmsTransPage';
+import WmsConfigurationPage from '../modules/wms-trans/pages/WmsConfigurationPage';
+import { emptyTab } from '../modules/wms-trans/pages/EmptyTab';
 
 const EVERYONE = Object.values(ROLES);
 
@@ -24,7 +25,17 @@ export const SECTIONS = [
 export const MENU = [
   { key: 'dashboard', section: 'dashboard', label: 'Dashboard', path: '/dashboard', roles: EVERYONE, component: DashboardPage },
   { key: 'wms', section: 'wms', label: 'WMS', path: '/wms', roles: EVERYONE, component: WmsPage },
-  { key: 'wms-trans', section: 'trans', label: 'WMS Trans', path: '/wms-trans', roles: EVERYONE, component: WmsTransPage },
+
+  // ---- WMS Trans: the tabs of the old WMS Trans app, built one at a time ----------------------
+  // `group` puts an entry under a collapsible heading in the sidebar. Entries without a group are plain tabs.
+  { key: 'wms-configuration', section: 'trans', group: 'Setting', label: 'WMS Configuration', path: '/wms-trans/setting/wms-configuration', roles: EVERYONE, component: WmsConfigurationPage },
+  { key: 'user-master', section: 'trans', group: 'Setting', label: 'User Master', path: '/wms-trans/setting/user-master', roles: EVERYONE, component: emptyTab('User Master') },
+  { key: 'masters', section: 'trans', label: 'Masters', path: '/wms-trans/masters', roles: EVERYONE, component: emptyTab('Masters') },
+  { key: 'reports', section: 'trans', label: 'Reports', path: '/wms-trans/reports', roles: EVERYONE, component: emptyTab('Reports') },
+  { key: 'print', section: 'trans', label: 'Print', path: '/wms-trans/print', roles: EVERYONE, component: emptyTab('Print') },
+  { key: 'load-sheet', section: 'trans', label: 'Load Sheet', path: '/wms-trans/load-sheet', roles: EVERYONE, component: emptyTab('Load Sheet') },
+  { key: 'van', section: 'trans', label: 'Van', path: '/wms-trans/van', roles: EVERYONE, component: emptyTab('Van') },
+  { key: 'stock-available-for-sale', section: 'trans', label: 'Stock Available For Sale', path: '/wms-trans/stock-available-for-sale', roles: EVERYONE, component: emptyTab('Stock Available For Sale') },
 ];
 
 /** Pages the given role may open. */
@@ -35,6 +46,27 @@ export function getMenuForRole(role) {
 /** Pages of one sidebar tab that the role may open. */
 export function getSectionPages(role, section) {
   return getMenuForRole(role).filter((item) => item.section === section);
+}
+
+/**
+ * The sub-menu of a sidebar tab: plain tabs and groups, in menu order.
+ * [{ type: 'item', item } | { type: 'group', label, items: [item, ...] }]
+ */
+export function getSectionTree(role, section) {
+  const tree = [];
+  for (const item of getSectionPages(role, section)) {
+    if (!item.group) {
+      tree.push({ type: 'item', item });
+      continue;
+    }
+    let group = tree.find((n) => n.type === 'group' && n.label === item.group);
+    if (!group) {
+      group = { type: 'group', label: item.group, items: [] };
+      tree.push(group);
+    }
+    group.items.push(item);
+  }
+  return tree;
 }
 
 /** Sidebar tabs the role can use, each pointing at its first page. */
