@@ -23,6 +23,7 @@ import * as businessPartner from './business-partner.service.js';
 import * as refresh from './refresh.service.js';
 import * as materialRate from './material-rate.service.js';
 import * as bills from './bill.service.js';
+import * as billReport from './bill-report.service.js';
 
 const router = Router();
 router.use(authenticate);
@@ -105,5 +106,8 @@ router.post('/material-rates/copy', canChange, asyncHandler(async (req, res) => 
 router.get('/bills', canChange, asyncHandler(async (req, res) => sendSuccess(res, { data: { items: await bills.searchBills(req.query) } })));
 router.post('/bills/revoke', canChange, asyncHandler(async (req, res) => sendSuccess(res, { message: 'Bills revoked.', data: await bills.revokeBills(req, req.body.ids) })));
 router.put('/bills/:id/bill-no', canChange, asyncHandler(async (req, res) => sendSuccess(res, { message: 'Bill no updated.', data: { item: await bills.updateBillNo(req, req.params.id, req.body) } })));
+
+// ---- Reports (any signed-in user) ----
+router.get('/reports/bills', asyncHandler(async (req, res) => sendSuccess(res, { data: await billReport.listBills(req.query) })));
 
 export default router;

@@ -17,3 +17,8 @@ export const mastersToolsService = {
   async revokeBills(ids) { return (await api.post(`${BILLS_ENDPOINT}/revoke`, { ids })).data.data; },
   async updateBillNo(id, billNo) { return (await api.put(`${BILLS_ENDPOINT}/${id}/bill-no`, { billNo })).data.data.item; },
 };
+
+export const reportService = {
+  /** Bills of a date range: { items, truncated }. */
+  async bills(params) { return (await api.get('/wms-trans/reports/bills', { params })).data.data; },
+};
