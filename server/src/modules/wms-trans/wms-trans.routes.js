@@ -2,6 +2,7 @@
  * WMS Trans API (/api/wms-trans). Every screen of WMS Trans adds its routes here.
  *   Setting > WMS Configuration   GET/PUT/DELETE /api/wms-trans/configuration
  *   Masters > Group Master        GET/POST/PUT/DELETE /api/wms-trans/groups
+ *   Masters > NetEntry Mapping    GET/POST/DELETE /api/wms-trans/net-entry-items
  *   Masters > Bale User Mapping   GET/POST/PUT/DELETE /api/wms-trans/bale-users
  *   Masters > Group Item Mapping  GET/POST/PUT/DELETE /api/wms-trans/group-items, GET /api/wms-trans/items
  *   Setting > User Master         GET/POST/PUT/DELETE /api/wms-trans/user-master, GET /api/wms-trans/locations
@@ -16,6 +17,7 @@ import * as userMaster from './user-master.service.js';
 import * as groupMaster from './group-master.service.js';
 import * as groupItem from './group-item.service.js';
 import * as baleUser from './bale-user.service.js';
+import * as netEntry from './net-entry.service.js';
 
 const router = Router();
 router.use(authenticate);
@@ -66,6 +68,14 @@ router.put('/bale-users/:id', canChange, asyncHandler(async (req, res) => sendSu
 router.delete('/bale-users/:id', canChange, asyncHandler(async (req, res) => {
   await baleUser.deleteBaleUser(req, req.params.id);
   return sendSuccess(res, { message: 'Bale user deleted.' });
+}));
+
+// ---- Masters > NetEntry Mapping (everyone can read; Administrator and Head office can change) ----
+router.get('/net-entry-items', asyncHandler(async (_req, res) => sendSuccess(res, { data: { items: await netEntry.listNetEntryItems() } })));
+router.post('/net-entry-items', canChange, asyncHandler(async (req, res) => sendSuccess(res, { status: 201, message: 'Item added.', data: { item: await netEntry.createNetEntryItem(req, req.body) } })));
+router.delete('/net-entry-items/:id', canChange, asyncHandler(async (req, res) => {
+  await netEntry.deleteNetEntryItem(req, req.params.id);
+  return sendSuccess(res, { message: 'Item removed.' });
 }));
 
 export default router;

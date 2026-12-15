@@ -10,6 +10,7 @@ import { ROLES } from './roles';
 
 import DashboardPage from '../modules/dashboard/DashboardPage';
 import WmsPage from '../modules/wms/WmsPage';
+import NetEntryMappingPage from '../modules/wms-trans/pages/NetEntryMappingPage';
 import BaleUserMappingPage from '../modules/wms-trans/pages/BaleUserMappingPage';
 import GroupItemMappingPage from '../modules/wms-trans/pages/GroupItemMappingPage';
 import GroupMasterPage from '../modules/wms-trans/pages/GroupMasterPage';
@@ -42,7 +43,7 @@ export const MENU = [
   { key: 'group-master', section: 'trans', group: 'Masters', label: 'Group Master', path: '/wms-trans/masters/group-master', roles: EVERYONE, component: GroupMasterPage },
   { key: 'group-item-mapping', section: 'trans', group: 'Masters', label: 'Group Item Mapping', path: '/wms-trans/masters/group-item-mapping', roles: EVERYONE, component: GroupItemMappingPage },
   { key: 'bale-user-mapping', section: 'trans', group: 'Masters', label: 'Bale User Mapping', path: '/wms-trans/masters/bale-user-mapping', roles: EVERYONE, component: BaleUserMappingPage },
-  { key: 'net-entry-mapping', section: 'trans', group: 'Masters', label: 'NetEntry Mapping', path: '/wms-trans/masters/net-entry-mapping', roles: EVERYONE, component: emptyTab('NetEntry Mapping') },
+  { key: 'net-entry-mapping', section: 'trans', group: 'Masters', label: 'NetEntry Mapping', path: '/wms-trans/masters/net-entry-mapping', roles: EVERYONE, component: NetEntryMappingPage },
   { key: 'reports', section: 'trans', label: 'Reports', path: '/wms-trans/reports', roles: EVERYONE, component: emptyTab('Reports') },
   { key: 'print', section: 'trans', label: 'Print', path: '/wms-trans/print', roles: EVERYONE, component: emptyTab('Print') },
   { key: 'load-sheet', section: 'trans', label: 'Load Sheet', path: '/wms-trans/load-sheet', roles: EVERYONE, component: emptyTab('Load Sheet') },
