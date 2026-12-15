@@ -12,6 +12,7 @@ import auditLogRoutes from './modules/audit-logs/audit-logs.routes.js';
 import authRoutes from './modules/auth/auth.routes.js';
 import healthRoutes from './modules/health/health.routes.js';
 import wmsRoutes from './modules/wms/wms.routes.js';
+import wmsTransRoutes from './modules/wms-trans/wms-trans.routes.js';
 
 const app = express();
 
@@ -28,6 +29,7 @@ app.use(morgan(isProduction ? 'combined' : 'dev'));
 // ---- Routes ---------------------------------------------------------------
 app.use('/api/health', healthRoutes);
 app.use('/api/auth', authRoutes);
+app.use('/api/wms-trans', wmsTransRoutes); // WMS Trans
 app.use('/api/audit-logs', auditLogRoutes);
 app.use('/api/wms', wmsRoutes);
 

@@ -25,3 +25,6 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 .idea/
+
+# Local-only data files (real credentials etc.). Never commit.
+server/database/data/*.local.json

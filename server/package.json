@@ -9,7 +9,13 @@
     "start": "node src/server.js",
     "db:migrate": "node database/migrate.js",
     "db:seed": "node database/seed.js",
-    "db:setup": "npm run db:migrate && npm run db:seed"
+    "db:seed:wms-trans": "node database/seed-wms-trans.js",
+    "db:seed:user-master": "node database/seed-user-master.js",
+    "db:seed:groups": "node database/seed-groups.js",
+    "db:seed:group-items": "node database/seed-group-items.js",
+    "db:seed:bale-users": "node database/seed-bale-users.js",
+    "db:seed:net-entry": "node database/seed-net-entry.js",
+    "db:setup": "npm run db:migrate && npm run db:seed && npm run db:seed:wms-trans && npm run db:seed:user-master && npm run db:seed:groups && npm run db:seed:group-items && npm run db:seed:bale-users && npm run db:seed:net-entry"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
