@@ -1,12 +1,13 @@
 /** WMS Trans > Reports: PartyWise Purchase Report, Delete Bale and Activity Log Report. */
 import ExcelJS from 'exceljs';
 import { pool } from '../../config/db.js';
+import { isRealDate } from '../../utils/validate.js';
 import { AppError } from '../../utils/AppError.js';
 import { recordAudit } from '../audit-logs/audit-logs.service.js';
 import { LOCATION_BY_PREFIX } from './bill-report.service.js';
 
 const text = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
-const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+const isDate = (v) => isRealDate(v);
 const like = (v) => `%${v.replace(/[\\%_]/g, '\\$&')}%`;
 const MAX_ROWS = 20000;
 
@@ -17,7 +18,7 @@ const MAX_ROWS = 20000;
 const ALL_PARTYWISE = `(
   SELECT id, purchase_date, location_id, vendor_name, material_group, material_name, quantity, moisture FROM wms_trans_partywise
   UNION ALL
-  SELECT i.id + 1000000000, DATE(w.created_at), ${LOCATION_BY_PREFIX}, COALESCE(w.party_name, ''),
+  SELECT i.id + 1000000000, DATE(CONVERT_TZ(w.created_at, '+00:00', '+05:30')), ${LOCATION_BY_PREFIX}, COALESCE(w.party_name, ''),
          COALESCE((SELECT g.name FROM wms_items it JOIN wms_group_items gi ON gi.item_id = it.id JOIN wms_groups g ON g.id = gi.group_id
                     WHERE it.name = i.material_name LIMIT 1), ''),
          i.material_name, i.material_weight, i.moisture

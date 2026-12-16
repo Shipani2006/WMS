@@ -1,4 +1,5 @@
 /** WMS Trans > Van: purchase orders, van sheets and reports. Owned by the WMS developer. */
+import { isRealDate } from '../../utils/validate.js';
 import { pool } from '../../config/db.js';
 import { AppError } from '../../utils/AppError.js';
 import { recordAudit } from '../audit-logs/audit-logs.service.js';
@@ -6,7 +7,9 @@ import { recordAudit } from '../audit-logs/audit-logs.service.js';
 const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const r2 = (v) => Math.round(v * 100) / 100;
 const txt = (v, max) => { const s = String(v ?? '').trim().slice(0, max); return s || null; };
-const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
+const isDate = (v) => isRealDate(v);
+/** A date filter that was typed but is not a real date is refused (400) instead of being ignored. */
+const checkDate = (v, label) => { if (v !== undefined && v !== null && v !== '' && !isDate(v)) throw new AppError(`${label} is not a valid date.`, 400); };
 
 export const MATERIAL_TYPES = ['Box Items', 'Mill Items', 'Metal Scraps'];
 const LOCATION_CODES = {
@@ -39,10 +42,11 @@ const ORDER_SELECT = `SELECT o.id, o.po_no AS poNo, DATE_FORMAT(o.created_at,'%Y
   FROM wms_van_orders o JOIN wms_locations l ON l.id = o.location_id LEFT JOIN wms_parties p ON p.id = o.vendor_id LEFT JOIN wms_business_partners bp ON bp.id = o.partner_id`;
 
 export async function listOrders({ from, to, locationId } = {}) {
+  checkDate(from, 'From date'); checkDate(to, 'To date');
   const where = [];
   const args = [];
-  if (isDate(from)) { where.push('DATE(o.created_at) >= ?'); args.push(from); }
-  if (isDate(to)) { where.push('DATE(o.created_at) <= ?'); args.push(to); }
+  if (isDate(from)) { where.push("DATE(CONVERT_TZ(o.created_at, '+00:00', '+05:30')) >= ?"); args.push(from); }
+  if (isDate(to)) { where.push("DATE(CONVERT_TZ(o.created_at, '+00:00', '+05:30')) <= ?"); args.push(to); }
   if (n(locationId) > 0) { where.push('o.location_id = ?'); args.push(n(locationId)); }
   const [rows] = await pool.query(`${ORDER_SELECT} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY o.created_at DESC, o.id DESC LIMIT 2000`, args);
   return rows;
@@ -87,7 +91,7 @@ export async function createOrder(input, req) {
     const [r] = await conn.query(
       `INSERT INTO wms_van_orders (po_no, location_id, vehicle_number, driver_name, telecaller_name, loadman_count, loadman_names, partner_id, material_types, estimated_qty, vendor_location, kilometer_approx, created_by)
        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-      [poNo, d.locationId, d.vehicle, d.driverName, d.telecallerName, d.loadmanCount, d.loadmanNames, d.vendorId, d.materialTypes, d.estimatedQty, d.vendorLocation, d.kilometerApprox, req.user?.id ?? null]
+      [poNo, d.locationId, d.vehicle, d.driverName, d.telecallerName, d.loadmanCount, d.loadmanNames, d.vendorId, d.materialTypes, d.estimatedQty, d.vendorLocation, d.kilometerApprox, req.user?.dbId ?? null]
     );
     await recordAudit({ req, conn, module: 'wms', action: 'van_order_created', summary: `Van purchase order ${poNo} created`, recordType: 'wms_van_orders', recordId: r.insertId, recordLabel: poNo });
     await conn.commit();
@@ -130,8 +134,8 @@ export async function proceedBilling(id, req) {
     if (o.status !== 'open') throw new AppError('This order is already billed.', 409);
     const [r] = await conn.query(
       `INSERT INTO wms_van_sheets (order_id, sheet_date, loadman_count, telecaller_name, estimated_qty_order, vendor_location, created_by)
-       VALUES (?, CURDATE(), ?, ?, ?, ?, ?)`,
-      [id, o.loadman_count, o.telecaller_name, o.estimated_qty, o.vendor_location, req.user?.id ?? null]
+       VALUES (?, DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+05:30')), ?, ?, ?, ?, ?)`,
+      [id, o.loadman_count, o.telecaller_name, o.estimated_qty, o.vendor_location, req.user?.dbId ?? null]
     );
     await conn.query("UPDATE wms_van_orders SET status = 'closed' WHERE id = ?", [id]);
     await recordAudit({ req, conn, module: 'wms', action: 'van_billing_started', summary: `Van purchase order ${o.po_no} sent to billing`, recordType: 'wms_van_orders', recordId: id, recordLabel: o.po_no });
@@ -193,6 +197,7 @@ export async function getSheet(id) {
 }
 
 export async function listSheets({ from, to, locationId } = {}) {
+  checkDate(from, 'From date'); checkDate(to, 'To date');
   const where = [];
   const args = [];
   if (isDate(from)) { where.push('s.sheet_date >= ?'); args.push(from); }

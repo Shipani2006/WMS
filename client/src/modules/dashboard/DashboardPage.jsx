@@ -184,9 +184,11 @@ export default function DashboardPage() {
         <Kpi icon={FileText} tone="violet" label="Today" value={fmt(d.today.bills)} unit="bills">
           <span className="kpi__note">{tons(d.today.kg)} t net weight</span>
         </Kpi>
-        <Kpi icon={IndianRupee} tone={d.van.profit < 0 ? 'red' : 'amber'} label="Van profit · this month" value={`₹${fmt(d.van.profit)}`}>
-          <span className="kpi__note">{fmt(d.van.submittedSheets)} sheets · {fmt(d.van.kgs / 1000, 1)} t</span>
-        </Kpi>
+        {d.van.profit !== null && (
+          <Kpi icon={IndianRupee} tone={d.van.profit < 0 ? 'red' : 'amber'} label="Van profit · this month" value={`₹${fmt(d.van.profit)}`}>
+            <span className="kpi__note">{fmt(d.van.submittedSheets)} sheets · {fmt(d.van.kgs / 1000, 1)} t</span>
+          </Kpi>
+        )}
       </section>
 
       <section className="dash__strip" aria-label="Quick counts">

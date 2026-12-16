@@ -5,6 +5,7 @@ import { AppError } from '../../utils/AppError.js';
 import { sendSuccess } from '../../utils/response.js';
 import * as authService from './auth.service.js';
 import { recordAudit } from '../audit-logs/audit-logs.service.js';
+import { forgetUser } from '../../middleware/auth.js';
 import { lockedMinutes, recordFailure, recordSuccess, startAttempt } from '../../utils/loginLimiter.js';
 
 export async function login(req, res) {
@@ -43,11 +44,25 @@ export async function login(req, res) {
     throw error;
   }
   await recordAudit({ req, user: result.user, module: 'auth', action: 'sign_in', summary: 'Signed in',
-    recordType: 'users', recordId: result.user.id, recordLabel: result.user.name });
+    recordType: 'users', recordId: typeof result.user.id === 'number' ? result.user.id : null, recordLabel: result.user.name });
   return sendSuccess(res, { message: 'Signed in.', data: result });
 }
 
 export async function me(req, res) {
   const user = await authService.getUserById(req.user.id);
   return sendSuccess(res, { message: 'Signed-in user.', data: { user } });
+}
+
+export async function logout(req, res) {
+  await authService.revokeTokens(req.user.id);
+  forgetUser(req.user.id);
+  return sendSuccess(res, { message: 'Signed out.' });
+}
+
+export async function changePassword(req, res) {
+  await authService.changePassword(req.user.id, req.body?.currentPassword, req.body?.newPassword);
+  await authService.revokeTokens(req.user.id);
+  forgetUser(req.user.id);
+  await recordAudit({ req, module: 'auth', action: 'password_changed', summary: 'Changed own password', recordType: 'users', recordId: typeof req.user.id === 'number' ? req.user.id : null, recordLabel: req.user.username });
+  return sendSuccess(res, { message: 'Password changed. Sign in again with the new password.' });
 }

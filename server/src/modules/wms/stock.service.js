@@ -1,7 +1,11 @@
 /** WMS Trans > Stock Available For Sale: loose items and bale items reports. Owned by the WMS developer. */
+import { AppError } from '../../utils/AppError.js';
+import { isRealDate } from '../../utils/validate.js';
 import { pool } from '../../config/db.js';
 
-const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
+const isDate = (v) => isRealDate(v);
+/** A date filter that was typed but is not a real date is refused (400) instead of being ignored. */
+const checkDate = (v, label) => { if (v !== undefined && v !== null && v !== '' && !isDate(v)) throw new AppError(`${label} is not a valid date.`, 400); };
 const ids = (v) => (Array.isArray(v) ? v : String(v || '').split(',')).map(Number).filter((x) => Number.isInteger(x) && x > 0);
 
 /** The bale materials of the old system, in its order. */
@@ -22,6 +26,7 @@ export async function getOptions() {
 }
 
 export async function looseReport({ asOf, locationIds, groupIds, itemIds } = {}) {
+  checkDate(asOf, 'As-on date');
   const date = isDate(asOf) ? asOf : new Date().toISOString().slice(0, 10);
   const where = [];
   const args = [date, date];
@@ -55,6 +60,7 @@ export async function looseReport({ asOf, locationIds, groupIds, itemIds } = {})
 }
 
 export async function baleReport({ asOf, locationIds, materialNames } = {}) {
+  checkDate(asOf, 'As-on date');
   const date = isDate(asOf) ? asOf : new Date().toISOString().slice(0, 10);
   const where = ["e.kind = 'bale'", 'e.entry_date <= ?'];
   const args = [date];

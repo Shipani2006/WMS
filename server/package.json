@@ -20,7 +20,8 @@
     "test:api": "node tests/api.test.mjs",
     "test:security": "node tests/security.test.mjs",
     "test:perf": "node tests/perf.test.mjs",
-    "qa": "node tests/api.test.mjs && node tests/security.test.mjs",
+    "test:fixes": "node tests/fixes.test.mjs",
+    "qa": "node tests/api.test.mjs && node tests/security.test.mjs && node tests/fixes.test.mjs",
     "db:import:bills": "node database/import-bills.js",
     "db:import:bales": "node database/import-bale-data.js",
     "db:import:more": "node database/import-more-data.js"

@@ -11,7 +11,7 @@ const COLUMNS = [
   { key: 'invNo', label: 'Inv No' },
   { key: 'loadDate', label: 'Load Date' },
   { key: 'lorryNo', label: 'Lorry No' },
-  { key: 'transportName', label: 'Transport Name' },
+  { key: 'transportName', label: 'Transport Name (Despatch Through)' },
   { key: 'millName', label: 'Mill Name' },
   { key: 'materialName', label: 'Material Name' },
   { key: 'totalTonage', label: 'Total Tonage', align: 'right', total: true },

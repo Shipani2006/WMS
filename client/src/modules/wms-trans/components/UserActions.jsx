@@ -14,7 +14,7 @@ export function EditUser({ row, locations, onDone }) {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
-  const openModal = () => { setForm({ locationId: String(row.locationId), status: row.status, password: row.password }); setErrors({}); setError(''); setOpen(true); };
+  const openModal = () => { setForm({ locationId: String(row.locationId), status: row.status, password: '' }); setErrors({}); setError(''); setOpen(true); };
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   async function save() {
@@ -42,7 +42,7 @@ export function EditUser({ row, locations, onDone }) {
             <Select label="Location" value={form.locationId} onChange={set('locationId')} error={errors.locationId}
               options={locations.map((l) => ({ value: String(l.id), label: l.name }))} />
             <Select label="Status" value={form.status} onChange={set('status')} error={errors.status} options={STATUS_OPTIONS} />
-            <Input label="Password" autoComplete="off" value={form.password} onChange={set('password')}
+            <Input label="New password (leave empty to keep)" type="password" autoComplete="new-password" value={form.password} onChange={set('password')}
               error={errors.password} />
           </div>
         </Modal>

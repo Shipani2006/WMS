@@ -44,8 +44,16 @@ async function get(id) {
   return row;
 }
 
+const LIMITS = { partyName: 150, partyType: 30, contactNo: 30, address: 500, gstin: 20, panNo: 15, customerName: 120, accountNo: 40, ifscCode: 15, bankName: 80, branch: 80 };
+
 async function clean(body) {
   const errors = {};
+  // Too-long text and HTML are refused, never cut short or stored.
+  for (const [k, max] of Object.entries(LIMITS)) {
+    const raw = typeof body[k] === 'string' ? body[k].trim().replace(/\s+/g, ' ') : '';
+    if (raw.length > max) errors[k] = `Keep it under ${max} characters`;
+    else if (/[<>]/.test(raw)) errors[k] = 'Remove < and > characters';
+  }
   const v = {
     partyName: text(body.partyName, 150), partyType: text(body.partyType, 30), contactNo: text(body.contactNo, 30),
     address: text(body.address, 500), gstin: text(body.gstin, 20).toUpperCase(), panNo: text(body.panNo, 15).toUpperCase(),
@@ -59,6 +67,9 @@ async function clean(body) {
   if (v.gstin && !/^[0-9A-Z]{15}$/.test(v.gstin)) errors.gstin = 'GSTIN has 15 letters and digits';
   if (v.panNo && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(v.panNo)) errors.panNo = 'PAN looks like ABCDE1234F';
   if (v.ifscCode && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(v.ifscCode)) errors.ifscCode = 'IFSC looks like SBIN0001234';
+  if (v.accountNo && !/^[0-9]{6,40}$/.test(v.accountNo)) errors.accountNo = 'Account number is 6 to 40 digits';
+  // characters 3 to 12 of a GSTIN are the holder's PAN
+  if (v.gstin && v.panNo && !errors.gstin && !errors.panNo && v.gstin.slice(2, 12) !== v.panNo) errors.panNo = 'PAN does not match the GSTIN';
   if (body.locationId) {
     const [[loc]] = await pool.query('SELECT id FROM wms_locations WHERE id = ?', [Number(body.locationId) || 0]);
     if (!loc) errors.locationId = 'Choose a location'; else v.locationId = loc.id;
@@ -118,6 +129,8 @@ export async function updateParty(req, id, body) {
 
 export async function deleteParty(req, id) {
   const before = await get(id);
+  const [[used]] = await pool.query('SELECT (SELECT COUNT(*) FROM wms_weighments WHERE partner_id = ?) + (SELECT COUNT(*) FROM wms_van_orders WHERE partner_id = ?) AS c', [before.id, before.id]);
+  if (Number(used.c) > 0) throw new AppError(`This party is on ${used.c} bill${Number(used.c) === 1 ? '' : 's'}. Mark it Inactive instead of deleting it.`, 409);
   await pool.query('DELETE FROM wms_business_partners WHERE id = ?', [before.id]);
   await audit(req, 'deleted', `Deleted business partner ${before.partyName}`, before, snapshot(before), null);
 }

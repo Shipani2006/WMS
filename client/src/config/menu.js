@@ -64,7 +64,7 @@ export const MENU = [
   { key: 'report-vehicle-transaction', section: 'trans', group: 'Reports', label: 'Vehicle Transaction', path: '/wms-trans/reports/vehicle-transaction', roles: EVERYONE, component: VehicleTransactionPage },
   { key: 'report-stock', section: 'trans', group: 'Reports', label: 'Stock Report', path: '/wms-trans/reports/stock-report', roles: EVERYONE, component: StockReportPage },
   { key: 'report-bale-conversion', section: 'trans', group: 'Reports', label: 'Bale Conversion Report', path: '/wms-trans/reports/bale-conversion-report', roles: EVERYONE, component: BaleConversionReportPage },
-  { key: 'report-partywise-purchase', section: 'trans', group: 'Reports', label: 'PartyWise Purchase Report', path: '/wms-trans/reports/partywise-purchase-report', roles: EVERYONE, component: PartyWisePurchaseReportPage },
+  { key: 'report-partywise-purchase', section: 'trans', group: 'Reports', label: 'PartyWise Purchase Report', path: '/wms-trans/reports/partywise-purchase-report', roles: [ROLES.ADMIN, ROLES.HEAD, ROLES.SUPERVISOR], component: PartyWisePurchaseReportPage },
   { key: 'report-bale-transaction', section: 'trans', group: 'Reports', label: 'Bale Transaction Report', path: '/wms-trans/reports/bale-transaction-report', roles: EVERYONE, component: BaleTransactionReportPage },
   { key: 'report-delete-bale', section: 'trans', group: 'Reports', label: 'Delete Bale', path: '/wms-trans/reports/delete-bale', roles: [ROLES.ADMIN, ROLES.HEAD], component: DeleteBalePage },
   { key: 'report-activity-log', section: 'trans', group: 'Reports', label: 'Activity Log Report', path: '/wms-trans/reports/activity-log-report', roles: EVERYONE, component: ActivityLogReportPage },

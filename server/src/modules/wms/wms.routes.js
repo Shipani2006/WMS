@@ -13,6 +13,8 @@ const router = Router();
 router.use(authenticate);
 // Deleting, revoking and confirming are corrections / approvals: the godown (entry-only) role may not do them.
 const canCorrect = authorize(ROLES.ADMIN, ROLES.HEAD, ROLES.SUPERVISOR);
+// Profit / loss and trip costs are for supervisors and above; the entry-only (godown) role does not see them.
+const canSeeMoney = authorize(ROLES.ADMIN, ROLES.HEAD, ROLES.SUPERVISOR);
 // Every :id in this module is a number; anything else is simply not found (not a database error).
 router.param('id', (_req, res, next, id) => (/^\d+$/.test(id) ? next() : res.status(404).json({ success: false, message: 'Record not found.' })));
 
@@ -71,8 +73,8 @@ router.get('/van/sheets', asyncHandler(async (req, res) => ok(res, await van.lis
 router.get('/van/sheets/:id', asyncHandler(async (req, res) => ok(res, await van.getSheet(Number(req.params.id)))));
 router.put('/van/sheets/:id', asyncHandler(async (req, res) => ok(res, await van.saveSheet(Number(req.params.id), req.body || {}, Boolean(req.body?.submit), req), 'Van sheet saved.')));
 router.delete('/van/sheets/:id', canCorrect, asyncHandler(async (req, res) => ok(res, await van.revokeSheet(Number(req.params.id), req), 'Van sheet revoked.')));
-router.get('/van/reports/detail', asyncHandler(async (req, res) => ok(res, await van.detailReport(vq(req)))));
-router.get('/van/reports/monthly', asyncHandler(async (req, res) => ok(res, await van.monthlyReport(vq(req)))));
+router.get('/van/reports/detail', canSeeMoney, asyncHandler(async (req, res) => ok(res, await van.detailReport(vq(req)))));
+router.get('/van/reports/monthly', canSeeMoney, asyncHandler(async (req, res) => ok(res, await van.monthlyReport(vq(req)))));
 
 // ---- Stock Available For Sale ----
 router.get('/stock/options', asyncHandler(async (_req, res) => ok(res, await stock.getOptions())));

@@ -51,7 +51,8 @@ export async function createConversion(input, req) {
 
   const rows = list.map((it) => ({ name: String(it.materialName || '').trim(), weight: r2(n(it.weight)) }));
   if (rows.some((r) => !r.name)) throw new AppError('Select the material in every row.', 400);
-  if (rows.some((r) => r.weight <= 0)) throw new AppError('Weight must be more than 0.', 400);
+  if (rows.some((r) => !Number.isFinite(r.weight) || r.weight <= 0)) throw new AppError('Weight must be more than 0.', 400);
+  if (rows.some((r) => r.weight > 1_000_000)) throw new AppError('Weight is too large (most 1,000,000 kg per row).', 400);
   const names = [...new Set(rows.map((r) => r.name))];
   const [found] = await pool.query('SELECT id, name FROM wms_items WHERE name IN (?)', [names]);
   const ids = new Map(found.map((f) => [f.name, f.id]));
@@ -80,7 +81,7 @@ export async function createConversion(input, req) {
       "SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(bill_no, '/', -1) AS UNSIGNED)), 0) AS mx FROM wms_trans_bale_conversions WHERE bill_no LIKE ? FOR UPDATE", [`${prefix}%`]);
     const billNo = `${prefix}${String(Number(m.mx) + 1).padStart(4, '0')}`;
     const [r] = await conn.query(
-      "INSERT INTO wms_trans_bale_conversions (bill_no, location_id, bill_date, from_material, to_material, bale_count, weight, status) VALUES (?, ?, CURDATE(), ?, ?, 1, ?, 'Open')",
+      "INSERT INTO wms_trans_bale_conversions (bill_no, location_id, bill_date, from_material, to_material, bale_count, weight, status) VALUES (?, ?, DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+05:30')), ?, ?, 1, ?, 'Open')",
       [billNo, loc.id, fromText, toMaterial, total]
     );
     const ledger = rows.map((x) => [loc.id, 'loose', ids.get(x.name), x.name, 0, -x.weight, SOURCE, billNo]);

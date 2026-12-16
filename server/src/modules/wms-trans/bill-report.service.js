@@ -7,10 +7,11 @@
  */
 import { pool } from '../../config/db.js';
 import ExcelJS from 'exceljs';
+import { isRealDate } from '../../utils/validate.js';
 import { AppError } from '../../utils/AppError.js';
 
 const text = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
-const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+const isDate = (v) => isRealDate(v);
 const like = (v) => `%${v.replace(/[\\%_]/g, '\\$&')}%`;
 const MAX_ROWS = 20000;
 
@@ -22,8 +23,8 @@ export const LOCATION_BY_PREFIX = `CASE SUBSTRING(w.bill_no, 1, 2) WHEN 'CH' THE
 export const ALL_BILLS = `(
   SELECT id, bill_no, location_id, bill_date, p_type, vehicle_no, party_name, load_weight, empty_weight, net_weight, status FROM wms_trans_bills
   UNION ALL
-  SELECT w.id + 1000000000, w.bill_no, ${LOCATION_BY_PREFIX}, DATE(w.created_at),
-         IF(w.entry_kind = 'sale', 'Delivery Chalan', CONCAT(w.transaction_type, ' ', w.location_type)),
+  SELECT w.id + 1000000000, w.bill_no, ${LOCATION_BY_PREFIX}, DATE(CONVERT_TZ(w.created_at, '+00:00', '+05:30')),
+         IF(w.transaction_type = 'Sales', 'Delivery Chalan', CONCAT(w.transaction_type, ' ', w.location_type)),
          w.vehicle_number, COALESCE(w.party_name, ''), w.gross_weight, w.tare_weight, w.material_weight, 'Closed'
     FROM wms_weighments w
    WHERE w.bill_no IS NOT NULL AND w.bill_no NOT IN (SELECT bill_no FROM wms_trans_bills)

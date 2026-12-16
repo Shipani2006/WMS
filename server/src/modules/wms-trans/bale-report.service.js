@@ -1,9 +1,10 @@
 /** WMS Trans > Reports: Stock Report, Bale Conversion Report and Bale Transaction Report. */
 import { pool } from '../../config/db.js';
+import { isRealDate } from '../../utils/validate.js';
 import { AppError } from '../../utils/AppError.js';
 
 const text = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
-const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+const isDate = (v) => isRealDate(v);
 const like = (v) => `%${v.replace(/[\\%_]/g, '\\$&')}%`;
 const MAX_ROWS = 20000;
 
@@ -44,9 +45,13 @@ export async function stockReport(q) {
       GROUP BY l.id, l.name, s.material_name ORDER BY l.name, s.material_name`, args);
   return { items: num(rows, ['quantity']).map((r, i) => ({ id: i + 1, ...r })) };
 }
+/** Fixed assets and cost heads that the old Stock Report lists in its Material Name filter even though they hold no sellable stock. */
+const NON_SELLABLE_MATERIALS = ['BALER MACHINE', 'TRACTOR', 'FORKLIFT', 'LADDER', 'BULL PARTS & ACCESSORIES', 'SQUARE TUBE', 'PAPER CUTTING MACHINE', 'GENERATOR', 'WEIGHMENT STONE',
+  'CONCRETE RADIAL LOADER', 'Labour Cost', 'COMPUTER & ACCESSORIES', 'WEIGHBRIDGE', 'CYLINDER', 'ELECTRICAL ITEMS', 'FURNITURES', 'IRON & STEEL', 'KITCHEN EQUIPMENTS',
+  'CAMERA & ACCESSORIES', 'BLACK GALAXY(GRANITE)', 'STEEL GRAY(GRANITE)', 'ASHOK LEYLAND BADA DOST I4TNDD', 'BELT CONVEYORS'];
 export async function stockMaterials() {
   const [rows] = await pool.query(`SELECT DISTINCT s.material_name AS name FROM ${ALL_STOCK} ORDER BY s.material_name`);
-  return rows.map((r) => r.name);
+  return [...new Set([...rows.map((r) => r.name), ...NON_SELLABLE_MATERIALS])].sort((a, b) => a.localeCompare(b));
 }
 
 export async function baleConversions(q) {

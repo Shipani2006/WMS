@@ -30,9 +30,16 @@ import * as dashboard from './dashboard.service.js';
 
 const router = Router();
 router.use(authenticate);
+// Every :id in this module is a number; anything else is simply not found (not a database error).
+router.param('id', (_req, res, next, id) => (/^\d+$/.test(id) ? next() : res.status(404).json({ success: false, message: 'Record not found.' })));
 
 // ---- Dashboard (every role)
-router.get('/dashboard', asyncHandler(async (_req, res) => sendSuccess(res, { data: await dashboard.getDashboard() })));
+router.get('/dashboard', asyncHandler(async (req, res) => {
+  const data = await dashboard.getDashboard();
+  // van profit / loss is not for the entry-only (godown) role
+  if (req.user.role === ROLES.GODOWN) data.van = { openOrders: data.van.openOrders, draftSheets: data.van.draftSheets, profit: null };
+  return sendSuccess(res, { data });
+}));
 
 // ---- Setting > WMS Configuration -------------------------------------------
 router.get('/configuration', asyncHandler(async (_req, res) => sendSuccess(res, { data: { items: await configuration.listMachines() } })));
@@ -55,6 +62,8 @@ router.delete('/user-master/:id', asyncHandler(async (req, res) => {
 
 // ---- Masters > Group Master (everyone can read; Administrator and Head office can change) ------
 const canChange = authorize(ROLES.ADMIN, ROLES.HEAD);
+// The vendor-wise purchase register covers every location: supervisors and above only.
+const canSeePurchases = authorize(ROLES.ADMIN, ROLES.HEAD, ROLES.SUPERVISOR);
 router.get('/groups', asyncHandler(async (_req, res) => sendSuccess(res, { data: { items: await groupMaster.listGroups() } })));
 router.post('/groups', canChange, asyncHandler(async (req, res) => sendSuccess(res, { status: 201, message: 'Group created.', data: { item: await groupMaster.createGroup(req, req.body) } })));
 router.put('/groups/:id', canChange, asyncHandler(async (req, res) => sendSuccess(res, { message: 'Group updated.', data: { item: await groupMaster.updateGroup(req, req.params.id, req.body) } })));
@@ -121,9 +130,9 @@ router.get('/reports/stock/materials', asyncHandler(async (_req, res) => sendSuc
 router.get('/reports/bale-conversions', asyncHandler(async (req, res) => sendSuccess(res, { data: await baleReport.baleConversions(req.query) })));
 router.get('/reports/bales/filters', asyncHandler(async (_req, res) => sendSuccess(res, { data: await baleReport.baleFilters() })));
 router.get('/reports/bales', asyncHandler(async (req, res) => sendSuccess(res, { data: await baleReport.baleTransactions(req.query) })));
-router.get('/reports/partywise', asyncHandler(async (req, res) => sendSuccess(res, { data: await more.partywise(req.query) })));
-router.get('/reports/partywise/filters', asyncHandler(async (_req, res) => sendSuccess(res, { data: await more.partywiseFilters() })));
-router.get('/reports/partywise/download', asyncHandler(async (req, res) => {
+router.get('/reports/partywise', canSeePurchases, asyncHandler(async (req, res) => sendSuccess(res, { data: await more.partywise(req.query) })));
+router.get('/reports/partywise/filters', canSeePurchases, asyncHandler(async (_req, res) => sendSuccess(res, { data: await more.partywiseFilters() })));
+router.get('/reports/partywise/download', canSeePurchases, asyncHandler(async (req, res) => {
   const { buffer, name } = await more.partywiseWorkbook(req.query);
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   res.setHeader('Content-Disposition', `attachment; filename="${name}"`);

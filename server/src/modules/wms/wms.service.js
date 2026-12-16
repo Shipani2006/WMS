@@ -3,13 +3,25 @@
  */
 import { pool } from '../../config/db.js';
 import { AppError } from '../../utils/AppError.js';
+import * as v from '../../utils/validate.js';
 import { recordAudit } from '../audit-logs/audit-logs.service.js';
 
 export const BRIDGES = ['Weighment One', 'Weighment Two'];
 export const LOCATION_TYPES = ['Godown', 'Van', 'Inter Godown', 'Outside'];
 export const TRANSACTION_TYPES = ['Purchase', 'Sales'];
 
-const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+const num = (x) => (Number.isFinite(Number(x)) ? Number(x) : 0);
+
+/** Bill-number prefix of each location (same codes as the old system). */
+export const LOCATION_CODES = { 1: 'CH', 2: 'MV', 3: 'KD', 4: 'PD', 5: 'CO', 6: 'HA', 7: 'TJ', 8: 'DA', 9: 'WG', 10: 'BH', 11: 'HY' };
+const DEFAULT_LOCATION = 10;
+
+/** The location a bill belongs to: a signed-in godown person works at their own location; admin / head / supervisor may choose one. */
+async function resolveLocation(input, req) {
+  let id = req.user?.role === 'godown' ? req.user.locationId : Number(input.locationId) || req.user?.locationId || DEFAULT_LOCATION;
+  if (!LOCATION_CODES[id]) throw new AppError('Choose a valid location.', 400);
+  return id;
+}
 
 /** Financial year code, e.g. 2627 for Apr 2026 - Mar 2027. */
 function financialYear(date = new Date()) {
@@ -51,7 +63,7 @@ export async function listWeighments({ q = '', kind = '' } = {}) {
        FROM wms_weighments
       WHERE (? = '' OR bill_no LIKE ? OR vehicle_number LIKE ? OR party_name LIKE ?)
         AND (? = '' OR entry_kind = ?)
-      ORDER BY id DESC LIMIT 100`,
+      ORDER BY id DESC LIMIT 500`,
     [q, like, like, like, kind, kind]
   );
   return rows;
@@ -90,31 +102,56 @@ export async function createWeighment(rawInput, req) {
     input = { ...input, transactionType: 'Sales', locationType: input.locationType || 'Outside', partyId: so.party_id };
   }
   if (!saleOrder && input.entryKind === 'net') input = { ...input, transactionType: 'Purchase' };
-  const vehicle = String(input.vehicleNumber || '').trim().toUpperCase();
-  if (!vehicle) throw new AppError('Enter the vehicle number.', 400);
+  const vehicle = v.str(input.vehicleNumber, 20, 'Vehicle number', { required: true, pattern: /^[A-Za-z0-9][A-Za-z0-9 \-]*$/, patternMessage: 'Vehicle number may have letters, digits, space and - only.' }).toUpperCase();
   if (!TRANSACTION_TYPES.includes(input.transactionType)) throw new AppError('Select the transaction type.', 400);
   if (!LOCATION_TYPES.includes(input.locationType)) throw new AppError('Select the type.', 400);
   if (!BRIDGES.includes(input.weighbridge)) throw new AppError('Select the weighbridge.', 400);
+  const remarks = v.str(input.remarks, 500, 'Remarks');
+  const eway = v.str(input.ewayBillNo, 30, 'Eway bill number', { pattern: /^[A-Za-z0-9 \-/]+$/, patternMessage: 'Eway bill number may have letters, digits, space, - and / only.' });
+  const locationId = await resolveLocation(input, req);
+
+  let supervisorName = null;
+  if (input.supervisorName) {
+    const name = v.str(input.supervisorName, 120, 'Supervisor');
+    const [[sup]] = await pool.query(
+      `SELECT u.name FROM users u JOIN roles r ON r.id = u.role_id WHERE u.is_active = 1 AND r.code IN ('supervisor','head','admin') AND u.name = ? LIMIT 1`, [name]);
+    if (!sup) throw new AppError('Choose the supervisor from the list.', 400);
+    supervisorName = sup.name;
+  }
 
   const net = !saleOrder && input.entryKind === 'net';
   const items = Array.isArray(input.items) ? input.items : [];
   if (items.length === 0) throw new AppError('Add at least one material.', 400);
+  if (items.length > 100) throw new AppError('Too many materials on one bill (most 100).', 400);
 
   let gross = 0;
   let tare = 0;
   let materialWeight;
   if (net) {
     // Net entry: the weight is taken directly, there is no gross / tare pair.
+    for (const it of items) v.number(it.materialWeight, 'Material weight', { min: 0.01, max: 1_000_000 });
     materialWeight = items.reduce((sum, it) => sum + num(it.materialWeight), 0);
     if (materialWeight <= 0) throw new AppError('Material weight is required. Get the weight first.', 400);
+    if (materialWeight > 1_000_000) throw new AppError('Material weight is too large.', 400);
   } else {
-    gross = num(input.grossWeight);
-    tare = num(input.tareWeight);
+    gross = v.number(input.grossWeight, 'Gross weight', { min: 0, max: 1_000_000 });
+    tare = v.number(input.tareWeight, 'Tare weight', { min: 0, max: 1_000_000 });
     if (gross <= 0) throw new AppError('Gross weight is required. Get the loaded weight first.', 400);
     if (tare <= 0) throw new AppError('Tare weight is required. Get the empty weight first.', 400);
     if (tare >= gross) throw new AppError('Tare weight must be less than the gross weight.', 400);
     materialWeight = gross - tare;
+    for (const it of items) {
+      const w = it.materialWeight === undefined || it.materialWeight === null || it.materialWeight === '' ? materialWeight : v.number(it.materialWeight, 'Material weight', { min: 0.01, max: 1_000_000 });
+      if (w > materialWeight + 0.01) throw new AppError('A material weight cannot be more than gross minus tare.', 400);
+    }
   }
+  // every material must be one of the masters (by name)
+  const names = [...new Set(items.map((it) => v.str(it.materialName, 150, 'Material name')).filter(Boolean))];
+  if (items.some((it) => !String(it.materialName || '').trim())) throw new AppError('Choose a material for every line.', 400);
+  const [known] = await pool.query('SELECT name FROM wms_materials WHERE name IN (?) UNION SELECT name FROM wms_items WHERE name IN (?)', [names, names]);
+  const knownSet = new Set(known.map((r) => String(r.name).toLowerCase()));
+  const unknown = names.find((nm) => !knownSet.has(nm.toLowerCase()));
+  if (unknown) throw new AppError(`Material "${unknown}" is not in the material list.`, 400);
 
   const direction = input.transactionType === 'Purchase' ? 'IN' : 'OUT';
 
@@ -135,13 +172,18 @@ export async function createWeighment(rawInput, req) {
     party = p;
   }
 
+  if (input.transactionType === 'Sales' && !party) throw new AppError('Select the customer for a sales bill.', 400);
+
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
-    const prefix = `BH/GP/${financialYear()}/`;
+    // <location code>/<GP for purchases, DC for deliveries>/<financial year>/<running number>; continues after the old system's numbers
+    const prefix = `${LOCATION_CODES[locationId]}/${input.transactionType === 'Sales' ? 'DC' : 'GP'}/${financialYear()}/`;
     const [[last]] = await conn.query(
       "SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(bill_no, '/', -1) AS UNSIGNED)), 0) AS mx FROM wms_weighments WHERE bill_no LIKE ? FOR UPDATE", [`${prefix}%`]);
-    const billNo = `${prefix}${String(Number(last.mx) + 1).padStart(5, '0')}`;
+    const [[old]] = await conn.query(
+      "SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(bill_no, '/', -1) AS UNSIGNED)), 0) AS mx FROM wms_trans_bills WHERE bill_no LIKE ?", [`${prefix}%`]);
+    const billNo = `${prefix}${String(Math.max(Number(last.mx), Number(old.mx)) + 1).padStart(5, '0')}`;
     const [result] = await conn.query(
       `INSERT INTO wms_weighments
          (bill_no, vehicle_number, transaction_type, location_type, party_id, partner_id, party_name, sale_order_id, entry_kind, direction, supervisor_name,
@@ -149,9 +191,9 @@ export async function createWeighment(rawInput, req) {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         billNo, vehicle, input.transactionType, input.locationType, party?.id ?? null, partnerId, party?.name ?? null, saleOrder?.id ?? null, saleOrder ? 'sale' : net ? 'net' : 'gross', direction,
-        input.supervisorName || null, input.weighbridge, gross, tare, materialWeight,
-        input.remarks ? String(input.remarks).slice(0, 500) : null,
-        input.ewayBillNo ? String(input.ewayBillNo).trim().slice(0, 30) : null, req.user.id,
+        supervisorName, input.weighbridge, gross, tare, materialWeight,
+        remarks || null,
+        eway || null, req.user.dbId ?? null,
       ]
     );
     const id = result.insertId;
@@ -188,9 +230,7 @@ export async function createWeighment(rawInput, req) {
 
 /** F3: record the Eway bill number and dispatch time of a finished weighment. */
 export async function updateDispatch(id, { ewayBillNo, dispatchedAt }, req) {
-  const eway = String(ewayBillNo || '').trim();
-  if (!eway) throw new AppError('Enter the Eway bill number.', 400);
-  if (eway.length > 30) throw new AppError('Eway bill number is too long.', 400);
+  const eway = v.str(ewayBillNo, 30, 'Eway bill number', { required: true, pattern: /^[A-Za-z0-9 \-/]+$/, patternMessage: 'Eway bill number may have letters, digits, space, - and / only.' });
   const when = dispatchedAt ? new Date(dispatchedAt) : new Date();
   if (Number.isNaN(when.getTime())) throw new AppError('Dispatch date is not valid.', 400);
   const before = await getWeighment(id);

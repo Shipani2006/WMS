@@ -149,8 +149,9 @@ t('Stock bale unknown location returns empty, not error', r.s === 200, r.s);
 const wo = (await call('GET', '/wms/options')).d;
 const party = wo.parties?.find((p) => /vendor/i.test(p.type || p.kind || '')) || wo.parties?.[0];
 const mat = wo.materials?.[0];
+const sup = wo.supervisors?.[0]?.name;
 t('Weighment options (parties, materials, bridges)', !!(party && mat && wo.bridges?.length), Object.keys(wo));
-const wbase = { vehicleNumber: 'qa 99 zz 0001', transactionType: 'Purchase', locationType: 'Godown', partyId: party?.id, weighbridge: 'Weighment One', grossWeight: 30000, tareWeight: 10000, supervisorName: 'QA', items: [{ materialId: mat?.id, itemId: mat?.id, materialName: mat?.name, rate: 10, bales: 0 }] };
+const wbase = { vehicleNumber: 'qa 99 zz 0001', transactionType: 'Purchase', locationType: 'Godown', partyId: party?.id, weighbridge: 'Weighment One', grossWeight: 30000, tareWeight: 10000, supervisorName: sup, items: [{ materialId: mat?.id, itemId: mat?.id, materialName: mat?.name, rate: 10, bales: 0 }] };
 for (const [label, patch] of [['no vehicle', { vehicleNumber: '' }], ['bad type', { transactionType: 'X' }], ['tare >= gross', { tareWeight: 31000 }], ['no gross', { grossWeight: 0 }], ['no items', { items: [] }], ['unknown party', { partyId: 99999999 }]]) {
   const x = await call('POST', '/wms/weighments', { ...wbase, ...patch });
   t(`Weighment validation: ${label} -> 400`, x.s === 400, `${x.s} ${x.m}`);
