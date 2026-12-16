@@ -31,6 +31,7 @@ import GroupMasterPage from '../modules/wms-trans/pages/GroupMasterPage';
 import UserMasterPage from '../modules/wms-trans/pages/UserMasterPage';
 import WmsConfigurationPage from '../modules/wms-trans/pages/WmsConfigurationPage';
 import { emptyTab } from '../modules/wms-trans/pages/EmptyTab';
+import { SHEET_MENU } from '../modules/wms-trans/sheets/sheetMenu';
 
 const EVERYONE = Object.values(ROLES);
 
@@ -68,9 +69,7 @@ export const MENU = [
   { key: 'report-delete-bale', section: 'trans', group: 'Reports', label: 'Delete Bale', path: '/wms-trans/reports/delete-bale', roles: [ROLES.ADMIN, ROLES.HEAD], component: DeleteBalePage },
   { key: 'report-activity-log', section: 'trans', group: 'Reports', label: 'Activity Log Report', path: '/wms-trans/reports/activity-log-report', roles: EVERYONE, component: ActivityLogReportPage },
   { key: 'print', section: 'trans', label: 'Print', path: '/wms-trans/print', roles: EVERYONE, component: emptyTab('Print') },
-  { key: 'load-sheet', section: 'trans', label: 'Load Sheet', path: '/wms-trans/load-sheet', roles: EVERYONE, component: emptyTab('Load Sheet') },
-  { key: 'van', section: 'trans', label: 'Van', path: '/wms-trans/van', roles: EVERYONE, component: emptyTab('Van') },
-  { key: 'stock-available-for-sale', section: 'trans', label: 'Stock Available For Sale', path: '/wms-trans/stock-available-for-sale', roles: EVERYONE, component: emptyTab('Stock Available For Sale') },
+  ...SHEET_MENU, // Load Sheet, Van, Stock Available For Sale (WMS developer)
 ];
 
 /** Pages the given role may open. */

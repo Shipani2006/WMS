@@ -12,4 +12,26 @@ export const wmsService = {
   get: (id) => api.get(`/wms/weighments/${id}`).then(unwrap),
   create: (payload) => api.post('/wms/weighments', payload).then(unwrap),
   dispatch: (id, payload) => api.patch(`/wms/weighments/${id}/dispatch`, payload).then(unwrap),
+  // Load Sheet
+  loadSheets: (params = {}) => api.get('/wms/load-sheets', { params }).then(unwrap),
+  addLoadSheet: (payload) => api.post('/wms/load-sheets', payload).then(unwrap),
+  updateLoadSheet: (id, payload) => api.put(`/wms/load-sheets/${id}`, payload).then(unwrap),
+  deleteLoadSheet: (id) => api.delete(`/wms/load-sheets/${id}`).then(unwrap),
+  // Van
+  vanOptions: () => api.get('/wms/van/options').then(unwrap),
+  vanOrders: (params = {}) => api.get('/wms/van/orders', { params }).then(unwrap),
+  addVanOrder: (payload) => api.post('/wms/van/orders', payload).then(unwrap),
+  updateVanOrder: (id, payload) => api.put(`/wms/van/orders/${id}`, payload).then(unwrap),
+  deleteVanOrder: (id) => api.delete(`/wms/van/orders/${id}`).then(unwrap),
+  vanBilling: (id) => api.post(`/wms/van/orders/${id}/billing`).then(unwrap),
+  vanSheets: (params = {}) => api.get('/wms/van/sheets', { params }).then(unwrap),
+  vanSheet: (id) => api.get(`/wms/van/sheets/${id}`).then(unwrap),
+  saveVanSheet: (id, payload) => api.put(`/wms/van/sheets/${id}`, payload).then(unwrap),
+  revokeVanSheet: (id) => api.delete(`/wms/van/sheets/${id}`).then(unwrap),
+  vanDetailReport: (params = {}) => api.get('/wms/van/reports/detail', { params }).then(unwrap),
+  vanMonthlyReport: (params = {}) => api.get('/wms/van/reports/monthly', { params }).then(unwrap),
+  // Stock Available For Sale
+  stockOptions: () => api.get('/wms/stock/options').then(unwrap),
+  stockLoose: (params) => api.get('/wms/stock/loose', { params }).then(unwrap),
+  stockBale: (params) => api.get('/wms/stock/bale', { params }).then(unwrap),
 };

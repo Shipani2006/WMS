@@ -3,6 +3,9 @@ import { authenticate } from '../../middleware/auth.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 import { sendSuccess } from '../../utils/response.js';
 import * as service from './wms.service.js';
+import * as loadSheets from './loadsheet.service.js';
+import * as van from './van.service.js';
+import * as stock from './stock.service.js';
 
 const router = Router();
 router.use(authenticate);
@@ -33,5 +36,39 @@ router.patch('/weighments/:id/confirm', asyncHandler(async (req, res) =>
 
 router.delete('/weighments/:id', asyncHandler(async (req, res) =>
   sendSuccess(res, { message: 'Weighment deleted.', data: await service.deleteWeighment(Number(req.params.id), req) })));
+
+// ---- Load Sheet ----
+router.get('/load-sheets', asyncHandler(async (req, res) =>
+  sendSuccess(res, { message: 'Load sheets.', data: await loadSheets.listLoadSheets({ from: String(req.query.from || ''), to: String(req.query.to || ''), balance: String(req.query.balance || '') }) })));
+router.get('/load-sheets/:id', asyncHandler(async (req, res) =>
+  sendSuccess(res, { message: 'Load sheet.', data: await loadSheets.getLoadSheet(Number(req.params.id)) })));
+router.post('/load-sheets', asyncHandler(async (req, res) =>
+  sendSuccess(res, { status: 201, message: 'Load sheet saved.', data: await loadSheets.createLoadSheet(req.body || {}, req) })));
+router.put('/load-sheets/:id', asyncHandler(async (req, res) =>
+  sendSuccess(res, { message: 'Load sheet updated.', data: await loadSheets.updateLoadSheet(Number(req.params.id), req.body || {}, req) })));
+router.delete('/load-sheets/:id', asyncHandler(async (req, res) =>
+  sendSuccess(res, { message: 'Load sheet deleted.', data: await loadSheets.deleteLoadSheet(Number(req.params.id), req) })));
+
+// ---- Van ----
+const vq = (req) => ({ from: String(req.query.from || ''), to: String(req.query.to || ''), locationId: Number(req.query.locationId) || 0 });
+const ok = (res, data, message = 'OK', status = 200) => sendSuccess(res, { status, message, data });
+router.get('/van/options', asyncHandler(async (_req, res) => ok(res, await van.getOptions())));
+router.get('/van/orders', asyncHandler(async (req, res) => ok(res, await van.listOrders(vq(req)))));
+router.get('/van/orders/:id', asyncHandler(async (req, res) => ok(res, await van.getOrder(Number(req.params.id)))));
+router.post('/van/orders', asyncHandler(async (req, res) => ok(res, await van.createOrder(req.body || {}, req), 'Van purchase order saved.', 201)));
+router.put('/van/orders/:id', asyncHandler(async (req, res) => ok(res, await van.updateOrder(Number(req.params.id), req.body || {}, req), 'Van purchase order updated.')));
+router.delete('/van/orders/:id', asyncHandler(async (req, res) => ok(res, await van.deleteOrder(Number(req.params.id), req), 'Van purchase order deleted.')));
+router.post('/van/orders/:id/billing', asyncHandler(async (req, res) => ok(res, await van.proceedBilling(Number(req.params.id), req), 'Sent to billing.')));
+router.get('/van/sheets', asyncHandler(async (req, res) => ok(res, await van.listSheets(vq(req)))));
+router.get('/van/sheets/:id', asyncHandler(async (req, res) => ok(res, await van.getSheet(Number(req.params.id)))));
+router.put('/van/sheets/:id', asyncHandler(async (req, res) => ok(res, await van.saveSheet(Number(req.params.id), req.body || {}, Boolean(req.body?.submit), req), 'Van sheet saved.')));
+router.delete('/van/sheets/:id', asyncHandler(async (req, res) => ok(res, await van.revokeSheet(Number(req.params.id), req), 'Van sheet revoked.')));
+router.get('/van/reports/detail', asyncHandler(async (req, res) => ok(res, await van.detailReport(vq(req)))));
+router.get('/van/reports/monthly', asyncHandler(async (req, res) => ok(res, await van.monthlyReport(vq(req)))));
+
+// ---- Stock Available For Sale ----
+router.get('/stock/options', asyncHandler(async (_req, res) => ok(res, await stock.getOptions())));
+router.get('/stock/loose', asyncHandler(async (req, res) => ok(res, await stock.looseReport({ asOf: req.query.asOf, locationIds: req.query.locationIds, groupIds: req.query.groupIds, itemIds: req.query.itemIds }))));
+router.get('/stock/bale', asyncHandler(async (req, res) => ok(res, await stock.baleReport({ asOf: req.query.asOf, locationIds: req.query.locationIds, materialNames: req.query.materials }))));
 
 export default router;

@@ -1,0 +1,32 @@
+/**
+ * Sidebar entries of the WMS Trans screens built by the WMS developer: Load Sheet, Van and Stock Available For Sale.
+ * config/menu.js spreads this list in, so adding a screen here never needs another edit of that shared file.
+ */
+import { ROLES } from '../../../config/roles';
+import LoadSheetEntry from './LoadSheetEntry';
+import LoadSheetReport from './LoadSheetReport';
+import VanPurchaseOrder from './VanPurchaseOrder';
+import VanSheetEntry from './VanSheetEntry';
+import { VanDetailReport, VanMonthlyReport } from './VanReports';
+import { LooseItemsReport, BaleItemsReport } from './StockReports';
+import { PurchaseImageSortingBill, PurchaseBlankSortingBill, PurchaseWeighmentSlip, PurchaseInvoiceSlip, SalesWeighmentSlip, SalesDetailInvoiceSlip } from './BillPrints';
+
+const EVERYONE = Object.values(ROLES);
+const page = (key, group, label, path, component) => ({ key, section: 'trans', group, label, path: `/wms-trans/${path}`, roles: EVERYONE, component });
+
+export const SHEET_MENU = [
+  page('print-purchase-image-sorting', 'Print - Purchase', 'Image Sorting Bill', 'print/purchase/image-sorting-bill', PurchaseImageSortingBill),
+  page('print-purchase-blank-sorting', 'Print - Purchase', 'Blank Sorting Bill', 'print/purchase/blank-sorting-bill', PurchaseBlankSortingBill),
+  page('print-purchase-weighment-slip', 'Print - Purchase', 'Weighment Slip', 'print/purchase/weighment-slip', PurchaseWeighmentSlip),
+  page('print-purchase-invoice-slip', 'Print - Purchase', 'Invoice Slip', 'print/purchase/invoice-slip', PurchaseInvoiceSlip),
+  page('print-sales-weighment-slip', 'Print - Sales', 'Weighment Slip', 'print/sales/weighment-slip', SalesWeighmentSlip),
+  page('print-sales-detail-invoice', 'Print - Sales', 'Detail Invoice Slip', 'print/sales/detail-invoice-slip', SalesDetailInvoiceSlip),
+  page('load-sheet-entry', 'Load Sheet', 'Entry Load Sheet', 'load-sheet/entry', LoadSheetEntry),
+  page('load-sheet-report', 'Load Sheet', 'Load Sheet Report', 'load-sheet/report', LoadSheetReport),
+  page('van-purchase-order', 'Van', 'Van Purchase Order', 'van/purchase-order', VanPurchaseOrder),
+  page('van-sheet-entry', 'Van', 'Van Sheet Entry', 'van/sheet-entry', VanSheetEntry),
+  page('van-detail-report', 'Van', 'Detail Report', 'van/detail-report', VanDetailReport),
+  page('van-monthly-report', 'Van', 'Monthly Summary Report', 'van/monthly-summary-report', VanMonthlyReport),
+  page('loose-items-report', 'Stock Available For Sale', 'Loose Items Report', 'stock-available-for-sale/loose-items', LooseItemsReport),
+  page('bale-items-report', 'Stock Available For Sale', 'Bale Items Report', 'stock-available-for-sale/bale-items', BaleItemsReport),
+];
