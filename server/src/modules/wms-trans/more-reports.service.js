@@ -3,11 +3,45 @@ import ExcelJS from 'exceljs';
 import { pool } from '../../config/db.js';
 import { AppError } from '../../utils/AppError.js';
 import { recordAudit } from '../audit-logs/audit-logs.service.js';
+import { LOCATION_BY_PREFIX } from './bill-report.service.js';
 
 const text = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
 const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v);
 const like = (v) => `%${v.replace(/[\\%_]/g, '\\$&')}%`;
 const MAX_ROWS = 20000;
+
+/**
+ * PartyWise Purchase rows: the imported ones (wms_trans_partywise) plus the purchases saved live on the WMS side
+ * (wms_weighments + wms_weighment_items). A WMS bill already present in wms_trans_bills is skipped (it was imported).
+ */
+const ALL_PARTYWISE = `(
+  SELECT id, purchase_date, location_id, vendor_name, material_group, material_name, quantity, moisture FROM wms_trans_partywise
+  UNION ALL
+  SELECT i.id + 1000000000, DATE(w.created_at), ${LOCATION_BY_PREFIX}, COALESCE(w.party_name, ''),
+         COALESCE((SELECT g.name FROM wms_items it JOIN wms_group_items gi ON gi.item_id = it.id JOIN wms_groups g ON g.id = gi.group_id
+                    WHERE it.name = i.material_name LIMIT 1), ''),
+         i.material_name, i.material_weight, i.moisture
+    FROM wms_weighment_items i JOIN wms_weighments w ON w.id = i.weighment_id
+   WHERE w.transaction_type = 'Purchase' AND w.bill_no IS NOT NULL AND w.bill_no NOT IN (SELECT bill_no FROM wms_trans_bills)
+) p`;
+
+/**
+ * Activity Log rows: the imported ones plus what the WMS side did on each bill (Load, Empty, one Transaction per material, Finish),
+ * taken from wms_weighments / wms_weighment_items. Shown as of the bill's save time, by the supervisor on the bill.
+ */
+const ALL_ACTIVITY = `(
+  SELECT id, location_id, bill_no, transaction_type, material_type, material_name, material_weight, user_name, logged_at FROM wms_trans_activity
+  UNION ALL
+  SELECT w.id * 10 + 1 + 1000000000, ${LOCATION_BY_PREFIX}, w.bill_no, w.transaction_type, 'Load', '', w.gross_weight, COALESCE(NULLIF(w.supervisor_name, ''), (SELECT u.name FROM users u WHERE u.id = w.created_by), ''), w.created_at FROM wms_weighments w WHERE w.bill_no IS NOT NULL
+  UNION ALL
+  SELECT w.id * 10 + 2 + 1000000000, ${LOCATION_BY_PREFIX}, w.bill_no, w.transaction_type, 'Empty', '', w.tare_weight, COALESCE(NULLIF(w.supervisor_name, ''), (SELECT u.name FROM users u WHERE u.id = w.created_by), ''), w.created_at FROM wms_weighments w WHERE w.bill_no IS NOT NULL
+  UNION ALL
+  SELECT i.id * 10 + 3 + 2000000000, ${LOCATION_BY_PREFIX}, w.bill_no, w.transaction_type, 'Transaction', i.material_name, i.material_weight, COALESCE(NULLIF(w.supervisor_name, ''), (SELECT u.name FROM users u WHERE u.id = w.created_by), ''), w.created_at
+    FROM wms_weighment_items i JOIN wms_weighments w ON w.id = i.weighment_id WHERE w.bill_no IS NOT NULL
+  UNION ALL
+  SELECT w.id * 10 + 4 + 1000000000, ${LOCATION_BY_PREFIX}, w.bill_no, w.transaction_type, 'Finish', '', w.material_weight, COALESCE(NULLIF(w.supervisor_name, ''), (SELECT u.name FROM users u WHERE u.id = w.created_by), ''), w.created_at FROM wms_weighments w WHERE w.bill_no IS NOT NULL
+) a`;
+
 const CODE = '^[0-9]+S[0-9]+ '; // a vendor code such as 1S100
 
 function range(q, where, args, column) {
@@ -31,13 +65,13 @@ export async function partywise(q) {
   const [rows] = await pool.query(
     `SELECT MIN(p.id) AS id, l.name AS location, p.vendor_name AS vendorName, p.material_group AS materialGroup, p.material_name AS materialName,
             SUM(p.quantity) AS quantity, SUM(p.moisture) AS moisture, SUM(p.quantity + p.moisture) AS total
-       FROM wms_trans_partywise p JOIN wms_locations l ON l.id = p.location_id WHERE ${where.join(' AND ')}
+       FROM ${ALL_PARTYWISE} JOIN wms_locations l ON l.id = p.location_id WHERE ${where.join(' AND ')}
       GROUP BY l.name, p.vendor_name, p.material_group, p.material_name ORDER BY l.name, p.vendor_name, p.material_group, p.material_name LIMIT ${MAX_ROWS}`, args);
   return { items: num(rows, ['quantity', 'moisture', 'total']) };
 }
 export async function partywiseFilters() {
-  const [g] = await pool.query("SELECT DISTINCT material_group AS name FROM wms_trans_partywise WHERE material_group <> '' ORDER BY material_group");
-  const [m] = await pool.query('SELECT DISTINCT material_name AS name FROM wms_trans_partywise ORDER BY material_name');
+  const [g] = await pool.query(`SELECT DISTINCT material_group AS name FROM ${ALL_PARTYWISE} WHERE material_group <> '' ORDER BY material_group`);
+  const [m] = await pool.query(`SELECT DISTINCT material_name AS name FROM ${ALL_PARTYWISE} ORDER BY material_name`);
   return { groups: g.map((r) => r.name), materials: m.map((r) => r.name) };
 }
 export async function partywiseWorkbook(q) {
@@ -86,6 +120,6 @@ export async function activityLog(q) {
   const [rows] = await pool.query(
     `SELECT a.id, a.bill_no AS billNo, l.name AS locationName, a.transaction_type AS transactionType, a.material_type AS materialType, a.material_name AS materialName,
             a.material_weight AS materialWeight, a.user_name AS userName, DATE_FORMAT(a.logged_at, '%d-%m-%Y %h:%i %p') AS loggedAt
-       FROM wms_trans_activity a JOIN wms_locations l ON l.id = a.location_id WHERE ${where.join(' AND ')} ORDER BY a.logged_at, a.id LIMIT ${MAX_ROWS}`, args);
+       FROM ${ALL_ACTIVITY} JOIN wms_locations l ON l.id = a.location_id WHERE ${where.join(' AND ')} ORDER BY a.logged_at, a.id LIMIT ${MAX_ROWS}`, args);
   return { items: num(rows, ['materialWeight']) };
 }

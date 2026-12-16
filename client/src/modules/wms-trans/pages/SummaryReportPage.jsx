@@ -21,7 +21,7 @@ export default function SummaryReportPage() {
         {items && items.length === 0 && <p style={{ color: 'var(--color-text-muted)' }}>No bills found.</p>}
         {items && items.length > 0 && (
           <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <table className="grid-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead><tr><th style={th}>S.No</th><th style={th}>Bill No</th><th style={th}>Vehicle No</th><th style={th}>Vendor/Customer Name</th><th style={{ ...th, textAlign: 'right' }}>Load</th><th style={{ ...th, textAlign: 'right' }}>Empty</th><th style={{ ...th, textAlign: 'right' }}>Net Weight</th><th style={th}>Status</th></tr></thead>
               <tbody>
                 {groupBy(items, (r) => r.billDate).map(([date, dayRows]) => (

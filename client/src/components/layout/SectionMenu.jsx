@@ -16,9 +16,9 @@ export default function SectionMenu({ onNavigate }) {
   const { user } = useAuth();
   const { pathname } = useLocation();
   const section = sectionOfPath(pathname);
-  // Groups the user closed by hand; a group that holds the open page always shows open.
-  const [closed, setClosed] = useState([]);
-  const toggle = (label) => setClosed((c) => (c.includes(label) ? c.filter((l) => l !== label) : [...c, label]));
+  // Groups the user opened by hand: every group starts folded and opens only when clicked.
+  const [opened, setOpened] = useState([]);
+  const toggle = (label) => setOpened((o) => (o.includes(label) ? o.filter((l) => l !== label) : [...o, label]));
 
   if (!section || getSectionPages(user?.role, section).length < 2) return null;
   const tree = getSectionTree(user?.role, section);
@@ -30,7 +30,7 @@ export default function SectionMenu({ onNavigate }) {
           if (node.type === 'item') {
             return <li key={node.item.key}><NavLink to={node.item.path} onClick={onNavigate} className={linkClass}>{node.item.label}</NavLink></li>;
           }
-          const open = node.items.some((i) => pathname === i.path) || !closed.includes(node.label);
+          const open = opened.includes(node.label);
           return (
             <li key={node.label}>
               <button type="button" className="section-menu__group" aria-expanded={open} onClick={() => toggle(node.label)}>

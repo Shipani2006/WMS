@@ -9,6 +9,7 @@ import { getHomePath } from '../../config/roles';
 import { useAuth } from '../../context/AuthContext';
 import { getErrorMessage } from '../../services/api';
 import { returnPath } from '../../routes/returnPath';
+import LoginScene from './LoginScene';
 import './LoginPage.css';
 
 function validate({ username, password }) {
@@ -62,30 +63,27 @@ export default function LoginPage() {
 
   return (
     <div className="login">
+      <div className="login__scene" aria-hidden="true"><LoginScene /></div>
       <aside className="login__brand">
-        {/* Decorative animated background: photo, light sweep and navy overlay for legibility. */}
-        <div className="login__scene" aria-hidden="true" />
-        <div className="login__sheen" aria-hidden="true" />
-        <div className="login__overlay" aria-hidden="true" />
-
+        {/* The animated scene is the full-page background (see LoginScene). */}
         <Logo size="lg" className="login__logo" />
         <div className="login__pitch">
-          <p className="login__eyebrow">Warehouse management platform</p>
-          <h1 className="login__headline">One platform for WMS and WMS Trans.</h1>
+          <p className="login__eyebrow">Warehouse Management System</p>
+          <h1 className="login__headline">Streamlined weighment, billing and stock across every godown.</h1>
           <p className="login__tagline">
-            Sign in to continue.
+            Secure access for authorised Claritas Recyclers personnel.
           </p>
         </div>
         <p className="login__footnote">
-          © {new Date().getFullYear()} Claritas Recyclers · Responsible waste management
+          © {new Date().getFullYear()} Claritas Recyclers Private Limited. All rights reserved.
         </p>
       </aside>
 
       <main className="login__panel">
         <div className="login__card">
           <header className="login__header">
-            <h2 className="login__title">Sign in</h2>
-            <p className="login__subtitle">Use your Claritas account to continue</p>
+            <h2 className="login__title">Welcome back</h2>
+            <p className="login__subtitle">Sign in to your account to continue</p>
           </header>
 
           <form className="login__form" onSubmit={handleSubmit} noValidate>
@@ -99,7 +97,7 @@ export default function LoginPage() {
               autoComplete="username"
               autoCapitalize="none"
               spellCheck={false}
-              placeholder="admin"
+              placeholder="Enter your username"
               value={values.username}
               onChange={handleChange}
               error={errors.username}
@@ -114,7 +112,7 @@ export default function LoginPage() {
               type="password"
               icon={Lock}
               autoComplete="current-password"
-              placeholder="Your password"
+              placeholder="Enter your password"
               value={values.password}
               onChange={handleChange}
               error={errors.password}
@@ -125,8 +123,10 @@ export default function LoginPage() {
               {submitting ? 'Signing in…' : 'Sign in'}
             </Button>
           </form>
+          <p className="login__help">Having trouble signing in? Contact your system administrator.</p>
         </div>
       </main>
     </div>
   );
 }
+

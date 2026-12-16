@@ -116,7 +116,7 @@ export default function MaterialRateUpdatePage() {
                 <Button onClick={save} loading={busy === 'save'} disabled={!dirty.length}>{dirty.length ? `Save ${dirty.length} change(s)` : 'Save'}</Button>
               </div>
               <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                <table className="grid-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
                   <thead><tr><th style={{ textAlign: 'left', padding: 'var(--space-2)' }}>Material Name</th><th style={{ textAlign: 'left', padding: 'var(--space-2)', width: 160 }}>Rate</th></tr></thead>
                   <tbody>
                     {shown.map((r) => (

@@ -100,3 +100,19 @@ body.no-scroll {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ---- Tables: full grid borders and a clear header, the same on every page ---- */
+:root { --color-table-border: #c3cadb; }
+.wbc__table,
+.data-table__table,
+.table,
+.grid-table { border-collapse: collapse; border: 1px solid var(--color-table-border); }
+.wbc__table th, .wbc__table td,
+.data-table__table th, .data-table__table td,
+.table th, .table td,
+.grid-table th, .grid-table td { border: 1px solid var(--color-table-border) !important; }
+.wbc__table thead th,
+.data-table__table thead th,
+.table thead th,
+.grid-table thead th { background: var(--color-neutral-soft); color: var(--color-text); font-weight: var(--font-weight-semibold); }
+.wbc__tablewrap, .wsx__wrap, .data-table__scroll { border: 1px solid var(--color-table-border) !important; border-radius: var(--radius-md); }
