@@ -23,20 +23,20 @@ function financialYear(d = new Date()) {
 
 export async function getOptions() {
   const [locations] = await pool.query('SELECT id, name FROM wms_locations ORDER BY id');
-  const [vendors] = await pool.query("SELECT id, code, name FROM wms_parties WHERE is_active = 1 AND kind IN ('vendor','customer') ORDER BY name");
+  const [vendors] = await pool.query("SELECT id, party_name AS name FROM wms_business_partners WHERE party_type = 'Vendor' AND status = 'Active' ORDER BY party_name");
   const [vans] = await pool.query('SELECT vehicle_number AS vehicleNumber FROM wms_vans WHERE is_active = 1 ORDER BY vehicle_number');
   const [items] = await pool.query('SELECT id, name FROM wms_items ORDER BY name');
   return { locations, vendors, vans: vans.map((v) => v.vehicleNumber), items, materialTypes: MATERIAL_TYPES };
 }
 
-const partyLabel = "COALESCE(NULLIF(TRIM(CONCAT(COALESCE(p.code, ''), ' ', COALESCE(p.name, ''))), ''), o.vendor_name)";
+const partyLabel = "COALESCE(bp.party_name, NULLIF(TRIM(CONCAT(COALESCE(p.code, ''), ' ', COALESCE(p.name, ''))), ''), o.vendor_name)";
 
 /* ------------------------------------------------------------------ Orders */
 const ORDER_SELECT = `SELECT o.id, o.po_no AS poNo, DATE_FORMAT(o.created_at,'%Y-%m-%d') AS createdDate, o.location_id AS locationId, l.name AS godownName,
   o.vehicle_number AS vehicleNumber, o.driver_name AS driverName, o.telecaller_name AS telecallerName, o.loadman_count AS loadmanCount,
-  o.loadman_names AS loadmanNames, o.vendor_id AS vendorId, ${partyLabel} AS vendorName, o.material_types AS materialTypes,
+  o.loadman_names AS loadmanNames, o.partner_id AS vendorId, ${partyLabel} AS vendorName, o.material_types AS materialTypes,
   o.estimated_qty AS estimatedQty, o.vendor_location AS vendorLocation, o.kilometer_approx AS kilometerApprox, o.status
-  FROM wms_van_orders o JOIN wms_locations l ON l.id = o.location_id LEFT JOIN wms_parties p ON p.id = o.vendor_id`;
+  FROM wms_van_orders o JOIN wms_locations l ON l.id = o.location_id LEFT JOIN wms_parties p ON p.id = o.vendor_id LEFT JOIN wms_business_partners bp ON bp.id = o.partner_id`;
 
 export async function listOrders({ from, to, locationId } = {}) {
   const where = [];
@@ -63,7 +63,7 @@ async function cleanOrder(input) {
   if (!vendorId) throw new AppError('Select the vendor.', 400);
   const [[loc]] = await pool.query('SELECT id, name FROM wms_locations WHERE id = ?', [locationId]);
   if (!loc) throw new AppError('Unknown godown.', 400);
-  const [[ven]] = await pool.query('SELECT id FROM wms_parties WHERE id = ?', [vendorId]);
+  const [[ven]] = await pool.query("SELECT id FROM wms_business_partners WHERE id = ? AND party_type = 'Vendor'", [vendorId]);
   if (!ven) throw new AppError('Unknown vendor.', 400);
   const types = (Array.isArray(input.materialTypes) ? input.materialTypes : String(input.materialTypes || '').split(','))
     .map((t) => String(t).trim()).filter((t) => MATERIAL_TYPES.includes(t));
@@ -85,7 +85,7 @@ export async function createOrder(input, req) {
     const [[m]] = await conn.query('SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(po_no, \'/\', -1) AS UNSIGNED)), 0) AS mx FROM wms_van_orders WHERE po_no LIKE ? FOR UPDATE', [`${prefix}%`]);
     const poNo = `${prefix}${String(m.mx + 1).padStart(4, '0')}`;
     const [r] = await conn.query(
-      `INSERT INTO wms_van_orders (po_no, location_id, vehicle_number, driver_name, telecaller_name, loadman_count, loadman_names, vendor_id, material_types, estimated_qty, vendor_location, kilometer_approx, created_by)
+      `INSERT INTO wms_van_orders (po_no, location_id, vehicle_number, driver_name, telecaller_name, loadman_count, loadman_names, partner_id, material_types, estimated_qty, vendor_location, kilometer_approx, created_by)
        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       [poNo, d.locationId, d.vehicle, d.driverName, d.telecallerName, d.loadmanCount, d.loadmanNames, d.vendorId, d.materialTypes, d.estimatedQty, d.vendorLocation, d.kilometerApprox, req.user?.id ?? null]
     );
@@ -105,7 +105,7 @@ export async function updateOrder(id, input, req) {
   if (cur.status !== 'open') throw new AppError('A closed order cannot be edited. Revoke its van sheet first.', 409);
   const d = await cleanOrder(input);
   await pool.query(
-    `UPDATE wms_van_orders SET location_id=?, vehicle_number=?, driver_name=?, telecaller_name=?, loadman_count=?, loadman_names=?, vendor_id=?, material_types=?, estimated_qty=?, vendor_location=?, kilometer_approx=? WHERE id=?`,
+    `UPDATE wms_van_orders SET location_id=?, vehicle_number=?, driver_name=?, telecaller_name=?, loadman_count=?, loadman_names=?, partner_id=?, vendor_id=NULL, material_types=?, estimated_qty=?, vendor_location=?, kilometer_approx=? WHERE id=?`,
     [d.locationId, d.vehicle, d.driverName, d.telecallerName, d.loadmanCount, d.loadmanNames, d.vendorId, d.materialTypes, d.estimatedQty, d.vendorLocation, d.kilometerApprox, id]
   );
   await recordAudit({ req, module: 'wms', action: 'van_order_updated', summary: `Van purchase order ${cur.poNo} updated`, recordType: 'wms_van_orders', recordId: id, recordLabel: cur.poNo });
@@ -173,13 +173,13 @@ export function computeTotals(sheet, items) {
 }
 
 const SHEET_SELECT = `SELECT s.id, s.order_id AS orderId, o.po_no AS poNo, DATE_FORMAT(s.sheet_date,'%Y-%m-%d') AS sheetDate, o.location_id AS locationId, l.name AS godownName,
-  o.vehicle_number AS vehicleNumber, o.driver_name AS driverName, o.vendor_id AS vendorId, ${partyLabel} AS vendorName,
+  o.vehicle_number AS vehicleNumber, o.driver_name AS driverName, o.partner_id AS vendorId, ${partyLabel} AS vendorName,
   s.odometer_start AS odometerStart, s.odometer_end AS odometerEnd, s.loadman_count AS loadmanCount, s.telecaller_name AS telecallerName,
   s.gst_type AS gstType, s.estimated_qty_order AS estimatedQtyOrder, s.grading_supervisor AS gradingSupervisor, s.gst_no AS gstNo,
   s.vendor_location AS vendorLocation, s.diesel, s.driver_salary AS driverSalary, s.loadman_wages AS loadmanWages, s.loadman_bata AS loadmanBata,
   s.driver_bata AS driverBata, s.food, s.weighment, s.other_expenses AS otherExpenses, s.incentives, s.maintenance, s.deduction, s.gst_amount AS gstAmount,
   s.remarks, s.vendor_account AS vendorAccount, s.status
-  FROM wms_van_sheets s JOIN wms_van_orders o ON o.id = s.order_id JOIN wms_locations l ON l.id = o.location_id LEFT JOIN wms_parties p ON p.id = o.vendor_id`;
+  FROM wms_van_sheets s JOIN wms_van_orders o ON o.id = s.order_id JOIN wms_locations l ON l.id = o.location_id LEFT JOIN wms_parties p ON p.id = o.vendor_id LEFT JOIN wms_business_partners bp ON bp.id = o.partner_id`;
 
 const ITEM_SELECT = `SELECT id, item_id AS itemId, item_name AS itemName, godown_rate AS godownRate, van_rate AS vanRate,
   party_qty AS partyQty, godown_qty AS godownQty, accepted_qty AS acceptedQty FROM wms_van_sheet_items WHERE sheet_id = ? ORDER BY id`;
@@ -221,8 +221,9 @@ function cleanSheet(input, submit) {
     deduction: n(input.deduction), gstAmount: n(input.gstAmount), remarks: txt(input.remarks, 500), vendorAccount: txt(input.vendorAccount, 500),
   };
   for (const k of EXPENSE_KEYS) sheet[k] = n(input[k]);
+  sheet.incentives = n(input.incentives); // income, kept out of the expense total
   if (sheet.odometerEnd < sheet.odometerStart) throw new AppError('Odometer end reading cannot be less than the start reading.', 400);
-  for (const k of [...EXPENSE_KEYS, 'deduction', 'gstAmount']) if (sheet[k] < 0) throw new AppError('Amounts cannot be negative.', 400);
+  for (const k of [...EXPENSE_KEYS, 'incentives', 'deduction', 'gstAmount']) if (sheet[k] < 0) throw new AppError('Amounts cannot be negative.', 400);
   const rows = items.map((it) => ({
     itemId: n(it.itemId), godownRate: n(it.godownRate), vanRate: n(it.vanRate), partyQty: n(it.partyQty), godownQty: n(it.godownQty), acceptedQty: n(it.acceptedQty),
   }));
