@@ -400,3 +400,9 @@
 @keyframes wscene-blink { 50% { opacity: 0.25; } }
 @media (prefers-reduced-motion: reduce) { .wscene * { animation: none !important; } .wscene__truck { transform: translateX(305px); } }
 
+
+/* ---- home: the animated scene fills the whole screen area ---- */
+.deskapp__body:has(.wms-home) { padding: 0; display: flex; }
+.deskapp .wms-home { position: relative; flex: 1; min-height: calc(100vh - 215px); padding: 0; overflow: hidden; }
+.deskapp .wms-home .wscene { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; border: 0; box-shadow: none; }
+.deskapp .wms-home .wbc__btn { position: absolute; z-index: 2; left: 50%; bottom: 26px; transform: translateX(-50%); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); }

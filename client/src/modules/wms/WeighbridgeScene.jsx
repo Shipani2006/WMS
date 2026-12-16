@@ -48,9 +48,9 @@ export default function WeighbridgeScene() {
   const stable = w === GROSS;
 
   return (
-    <svg viewBox="0 0 900 340" className="wscene" role="img" aria-label="A loaded truck being weighed on a weighbridge">
+    <svg viewBox="0 0 900 340" preserveAspectRatio="xMidYMax meet" className="wscene" role="img" aria-label="A loaded truck being weighed on a weighbridge">
       <defs>
-        <linearGradient id="ws-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#8cc4f0" /><stop offset="0.7" stopColor="#d6ebfb" /><stop offset="1" stopColor="#f3f8ec" /></linearGradient>
+        <linearGradient id="ws-sky" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="340"><stop offset="0" stopColor="#8cc4f0" /><stop offset="0.7" stopColor="#d6ebfb" /><stop offset="1" stopColor="#f3f8ec" /></linearGradient>
         <radialGradient id="ws-sun" cx="0.82" cy="0.12" r="0.5"><stop offset="0" stopColor="#fff7d1" stopOpacity="0.95" /><stop offset="1" stopColor="#fff7d1" stopOpacity="0" /></radialGradient>
         <linearGradient id="ws-box" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fbfcfe" /><stop offset="0.55" stopColor="#e6ebf2" /><stop offset="1" stopColor="#b9c3d1" /></linearGradient>
         <linearGradient id="ws-cab" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#4a86d8" /><stop offset="0.5" stopColor="#2c62b3" /><stop offset="1" stopColor="#16356a" /></linearGradient>
@@ -58,7 +58,7 @@ export default function WeighbridgeScene() {
         <linearGradient id="ws-steel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#d9dee6" /><stop offset="0.5" stopColor="#9aa3b0" /><stop offset="1" stopColor="#5d6674" /></linearGradient>
         <linearGradient id="ws-deck" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#b8c0ca" /><stop offset="1" stopColor="#6c7581" /></linearGradient>
         <radialGradient id="ws-rim" cx="0.4" cy="0.35" r="0.8"><stop offset="0" stopColor="#f1f3f6" /><stop offset="1" stopColor="#7a838f" /></radialGradient>
-        <linearGradient id="ws-road" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#6a727e" /><stop offset="1" stopColor="#474d57" /></linearGradient>
+        <linearGradient id="ws-road" gradientUnits="userSpaceOnUse" x1="0" y1="250" x2="0" y2="340"><stop offset="0" stopColor="#6a727e" /><stop offset="1" stopColor="#474d57" /></linearGradient>
         <radialGradient id="ws-brake" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stopColor="#ff4a3d" stopOpacity="0.9" /><stop offset="1" stopColor="#ff4a3d" stopOpacity="0" /></radialGradient>
         <linearGradient id="ws-beam" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#fff3b0" stopOpacity="0.55" /><stop offset="1" stopColor="#fff3b0" stopOpacity="0" /></linearGradient>
         <filter id="ws-grain" x="0" y="0" width="100%" height="100%">
@@ -69,7 +69,7 @@ export default function WeighbridgeScene() {
       </defs>
 
       {/* ---------- backdrop ---------- */}
-      <rect width="900" height="340" fill="url(#ws-sky)" />
+      <rect x="-3000" y="-3000" width="6900" height="3340" fill="url(#ws-sky)" />
       <rect width="900" height="340" fill="url(#ws-sun)" />
       <g className="wscene__cloud wscene__cloud--a" fill="#fff" opacity="0.92" filter="url(#ws-blur)">
         <ellipse cx="150" cy="58" rx="52" ry="13" /><ellipse cx="184" cy="48" rx="34" ry="14" /><ellipse cx="116" cy="52" rx="28" ry="10" />
@@ -111,11 +111,11 @@ export default function WeighbridgeScene() {
       <rect x="652" y="148" width="4" height="104" fill="#6c7684" /><rect x="640" y="146" width="22" height="5" rx="2" fill="#4c5563" /><ellipse cx="642" cy="152" rx="5" ry="2" fill="#fff4b8" />
 
       {/* ---------- road + weighbridge ---------- */}
-      <rect y="250" width="900" height="90" fill="url(#ws-road)" />
-      <rect y="250" width="900" height="90" filter="url(#ws-grain)" opacity="0.45" />
-      <rect y="250" width="900" height="3" fill="#8b94a1" />
-      <g stroke="#f1f1f1" strokeWidth="3" strokeDasharray="30 24" opacity="0.9"><line x1="0" y1="322" x2="900" y2="322" /></g>
-      <rect y="300" width="900" height="2" fill="#363b44" opacity="0.5" />
+      <rect x="-3000" y="250" width="6900" height="2000" fill="url(#ws-road)" />
+      <rect x="-3000" y="250" width="6900" height="2000" filter="url(#ws-grain)" opacity="0.45" />
+      <rect x="-3000" y="250" width="6900" height="3" fill="#8b94a1" />
+      <g stroke="#f1f1f1" strokeWidth="3" strokeDasharray="30 24" opacity="0.9"><line x1="-3000" y1="322" x2="3900" y2="322" /></g>
+      <rect x="-3000" y="300" width="6900" height="2" fill="#363b44" opacity="0.5" />
       {/* pit frame */}
       <rect x="232" y="250" width="436" height="30" fill="#2d323a" />
       <rect x="232" y="250" width="436" height="3" fill="#8e97a4" />
@@ -221,8 +221,6 @@ export default function WeighbridgeScene() {
         </g>
       </g>
 
-      {/* soft vignette to sit the scene together */}
-      <rect width="900" height="340" fill="none" stroke="#000" strokeOpacity="0.1" strokeWidth="2" />
     </svg>
   );
 }
