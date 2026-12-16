@@ -1,0 +1,107 @@
+/**
+ * WMS > Weighment > Conversion: loose material is weighed and converted into one bale material.
+ * One conversion = one row in wms_trans_bale_conversions (the table behind the Bale Conversion Report) plus
+ * stock-ledger rows: the weighed loose materials go out, the bale material comes in. Owned by the WMS developer.
+ */
+import { pool } from '../../config/db.js';
+import { AppError } from '../../utils/AppError.js';
+import { recordAudit } from '../audit-logs/audit-logs.service.js';
+import { BALE_MATERIALS } from './stock.service.js';
+
+const SITE = { name: 'Bhosari- pune', code: 'BH' }; // the weighbridge site this app runs for (same as the BH/GP bills)
+const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+const r2 = (v) => Math.round(v * 100) / 100;
+const SOURCE = 'conversion';
+
+function financialYear(d = new Date()) {
+  const y = d.getFullYear();
+  const s = d.getMonth() >= 3 ? y : y - 1;
+  return `${String(s).slice(2)}${String(s + 1).slice(2)}`;
+}
+
+async function site(conn = pool) {
+  const [[loc]] = await conn.query('SELECT id, name FROM wms_locations WHERE name = ? LIMIT 1', [SITE.name]);
+  if (!loc) throw new AppError('The weighbridge location is not set up.', 500);
+  return loc;
+}
+
+export async function getOptions() {
+  const [items] = await pool.query('SELECT id, name FROM wms_items ORDER BY name');
+  return { fromMaterials: items, toMaterials: BALE_MATERIALS, bridges: ['Weighment One', 'Weighment Two'] };
+}
+
+/** Latest conversion bills of this site, newest first. deletable = made on this screen (has stock rows). */
+export async function listConversions() {
+  const loc = await site();
+  const [rows] = await pool.query(
+    `SELECT c.id, c.bill_no AS billNo, DATE_FORMAT(c.bill_date, '%Y-%m-%d') AS billDate, c.from_material AS fromMaterial, c.to_material AS toMaterial, c.weight,
+            EXISTS (SELECT 1 FROM wms_stock_entries e WHERE e.source = ? AND e.note COLLATE utf8mb4_unicode_ci = c.bill_no) AS deletable
+       FROM wms_trans_bale_conversions c WHERE c.location_id = ? ORDER BY c.id DESC LIMIT 50`,
+    [SOURCE, loc.id]
+  );
+  return rows.map((r) => ({ ...r, weight: Number(r.weight), deletable: !!r.deletable }));
+}
+
+export async function createConversion(input, req) {
+  const toMaterial = String(input.toMaterial || '').trim();
+  if (!BALE_MATERIALS.includes(toMaterial)) throw new AppError('Select the material to convert to.', 400);
+  const list = Array.isArray(input.items) ? input.items : [];
+  if (list.length === 0) throw new AppError('Add at least one material to convert.', 400);
+  if (list.length > 100) throw new AppError('Too many rows.', 400);
+
+  const rows = list.map((it) => ({ name: String(it.materialName || '').trim(), weight: r2(n(it.weight)) }));
+  if (rows.some((r) => !r.name)) throw new AppError('Select the material in every row.', 400);
+  if (rows.some((r) => r.weight <= 0)) throw new AppError('Weight must be more than 0.', 400);
+  const names = [...new Set(rows.map((r) => r.name))];
+  const [found] = await pool.query('SELECT id, name FROM wms_items WHERE name IN (?)', [names]);
+  const ids = new Map(found.map((f) => [f.name, f.id]));
+  if (names.some((nm) => !ids.has(nm))) throw new AppError('Unknown material in the list.', 400);
+  const total = r2(rows.reduce((a, r) => a + r.weight, 0));
+  const fromText = names.join(', ').slice(0, 120);
+
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const loc = await site(conn);
+    const prefix = `${SITE.code}/ASM/${financialYear()}/`;
+    const [[m]] = await conn.query(
+      "SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(bill_no, '/', -1) AS UNSIGNED)), 0) AS mx FROM wms_trans_bale_conversions WHERE bill_no LIKE ? FOR UPDATE", [`${prefix}%`]);
+    const billNo = `${prefix}${String(m.mx + 1).padStart(4, '0')}`;
+    const [r] = await conn.query(
+      "INSERT INTO wms_trans_bale_conversions (bill_no, location_id, bill_date, from_material, to_material, bale_count, weight, status) VALUES (?, ?, CURDATE(), ?, ?, 1, ?, 'Open')",
+      [billNo, loc.id, fromText, toMaterial, total]
+    );
+    const ledger = rows.map((x) => [loc.id, 'loose', ids.get(x.name), x.name, 0, -x.weight, SOURCE, billNo]);
+    ledger.push([loc.id, 'bale', null, toMaterial, 1, total, SOURCE, billNo]);
+    await conn.query('INSERT INTO wms_stock_entries (location_id, kind, item_id, item_name, bale_count, weight, source, note, entry_date) VALUES ?',
+      [ledger.map((l) => [...l, new Date().toISOString().slice(0, 10)])]);
+    await recordAudit({ req, conn, module: 'wms', action: 'conversion_created', summary: `Conversion ${billNo}: ${fromText} to ${toMaterial}, ${total} kg`, recordType: 'wms_trans_bale_conversions', recordId: r.insertId, recordLabel: billNo });
+    await conn.commit();
+    return { id: r.insertId, billNo, weight: total, toMaterial };
+  } catch (e) {
+    await conn.rollback();
+    throw e;
+  } finally {
+    conn.release();
+  }
+}
+
+export async function deleteConversion(id, req) {
+  const [[c]] = await pool.query('SELECT id, bill_no AS billNo, weight FROM wms_trans_bale_conversions WHERE id = ?', [id]);
+  if (!c) throw new AppError('Conversion bill not found.', 404);
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const [del] = await conn.query('DELETE FROM wms_stock_entries WHERE source = ? AND note = ?', [SOURCE, c.billNo]);
+    if (del.affectedRows === 0) throw new AppError('This bill was imported from the old system and cannot be deleted here.', 409);
+    await conn.query('DELETE FROM wms_trans_bale_conversions WHERE id = ?', [id]);
+    await recordAudit({ req, conn, module: 'wms', action: 'conversion_deleted', summary: `Conversion ${c.billNo} deleted`, recordType: 'wms_trans_bale_conversions', recordId: id, recordLabel: c.billNo });
+    await conn.commit();
+    return { id };
+  } catch (e) {
+    await conn.rollback();
+    throw e;
+  } finally {
+    conn.release();
+  }
+}

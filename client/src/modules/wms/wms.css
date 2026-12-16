@@ -222,3 +222,187 @@
 .wsx__pager button { min-width: 34px; height: 34px; padding: 0 var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-text); font: inherit; cursor: pointer; }
 .wsx__pager button:hover:not(:disabled) { background: var(--color-hover); }
 .wsx__pager button:disabled { color: var(--color-text-muted); cursor: not-allowed; }
+
+/* =====================================================================
+   WMS tab: weighbridge desktop look (white, flat, small controls).
+   Everything is scoped to .deskapp, so WMS Trans screens keep the shared theme above.
+   .deskapp.deskapp raises the specificity so these rules beat the shared block.
+   ===================================================================== */
+.deskapp { display: flex; flex-direction: column; background: #fff; border: 1px solid #3a3a3a; font-family: Tahoma, 'Segoe UI', Arial, sans-serif; font-size: 12px; color: #222; min-height: calc(100vh - 130px); }
+.deskapp__title { background: #333; color: #fff; font-weight: 700; font-size: 12px; padding: 3px 6px; }
+.deskapp__bar { display: flex; align-items: center; gap: 10px; background: #e8e8e8; border-bottom: 1px solid #d4d4d4; padding: 4px 8px; min-height: 54px; position: relative; }
+.deskapp__menu { position: relative; }
+.deskapp__tool { display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 2px; width: 95px; height: 36px; padding: 3px 5px; border: 0; border-radius: 0; font: inherit; font-size: 9px; font-weight: 700; letter-spacing: 0; color: #fff; cursor: pointer; }
+.deskapp__tool svg { width: 16px; height: 16px; }
+.deskapp__tool--weigh { background: #707b86; }
+.deskapp__tool--weigh:hover, .deskapp__tool--weigh.is-open { background: #b4dcea; color: #111; }
+.deskapp__tool--out { background: #0b78c9; }
+.deskapp__tool--out:hover { background: #0a68ad; }
+.deskapp__welcome { flex: 1; text-align: center; font-family: 'Times New Roman', serif; font-size: 14px; color: #000; }
+.deskapp__logo { display: flex; flex-direction: column; align-items: flex-end; line-height: 1; font-family: Arial, sans-serif; color: #555; padding-right: 4px; }
+.deskapp__logo b { font-size: 18px; color: #333; letter-spacing: 1px; }
+.deskapp__logo span { font-size: 8px; letter-spacing: 1.5px; margin-top: 2px; }
+.deskapp__list { position: absolute; z-index: 40; top: 100%; left: 0; list-style: none; margin: 1px 0 0; padding: 3px 0; min-width: 150px; background: #fff; border: 1px solid #b8b8b8; box-shadow: 2px 3px 6px rgba(0, 0, 0, 0.3); }
+.deskapp__list button { display: block; width: 100%; text-align: left; border: 1px solid transparent; background: transparent; padding: 3px 14px; font: inherit; font-size: 11px; font-weight: 700; color: #111; cursor: pointer; }
+.deskapp__list button:hover, .deskapp__list button.is-on { background: #c9def2; border-color: #7aaee0; }
+.deskapp__body { flex: 1; padding: 4px 6px 8px; background: #fff; }
+.deskapp__keys { display: grid; grid-template-rows: repeat(2, auto); grid-auto-flow: column; grid-auto-columns: max-content; gap: 3px 16px; background: #333; color: #ffec00; font-size: 10.5px; font-weight: 700; padding: 5px 6px; }
+.deskapp .wms-home { padding: 40px 0; gap: 18px; }
+
+/* ---- layout and panels ---- */
+.deskapp.deskapp .wbc { gap: 6px; font-size: 12px; color: #222; }
+.deskapp.deskapp .wbc__crumb { font-family: 'Times New Roman', serif; font-size: 13px; font-weight: 700; color: #222; margin: 2px 0 2px; line-height: 1.2; }
+.deskapp.deskapp .wbc__grid { grid-template-columns: minmax(260px, 0.9fr) minmax(340px, 1.15fr) minmax(320px, 1.4fr); gap: 6px; }
+.deskapp.deskapp .wbc__panel { background: #fff; border: 1px solid #c9c9c9; border-radius: 2px; box-shadow: none; padding: 4px 8px 8px; gap: 6px; }
+.deskapp.deskapp .wbc__panel legend, .deskapp.deskapp .wbc__legend { font-size: 10.5px; font-weight: 400; color: #555; padding: 0 2px; }
+.deskapp.deskapp .wbc__details { background: #fff; }
+.deskapp.deskapp .wbc__row { grid-template-columns: 105px minmax(0, 1fr); gap: 6px; }
+.deskapp.deskapp .wbc__row label, .deskapp.deskapp .wbc__remarks label { font-size: 11px; font-weight: 400; color: #666; text-align: right; }
+.deskapp.deskapp .wbc__msg { border-radius: 0; font-size: 12px; font-weight: 400; padding: 4px 8px; }
+
+/* ---- controls ---- */
+.deskapp.deskapp .wbc input, .deskapp.deskapp .wbc select, .deskapp.deskapp .wbc textarea { border: 1px solid #a9a9a9; border-radius: 0; background: #fff; box-shadow: none; color: #111; font-size: 11.5px; padding: 0 4px; }
+.deskapp.deskapp .wbc input:not([type=checkbox]):not([type=radio]), .deskapp.deskapp .wbc select { height: 21px; }
+.deskapp.deskapp .wbc textarea { padding: 2px 4px; }
+.deskapp.deskapp .wbc input:focus, .deskapp.deskapp .wbc select:focus, .deskapp.deskapp .wbc textarea:focus { border-color: #2b7bd6; box-shadow: none; outline: none; }
+.deskapp.deskapp .wbc input[readonly], .deskapp.deskapp .wbc select:disabled, .deskapp.deskapp .wbc input:disabled, .deskapp.deskapp .wbc textarea:disabled { background: #efefef; color: #8a8a8a; border-color: #c4c4c4; }
+.deskapp.deskapp .wbc__vehicle button { color: #111; }
+.deskapp.deskapp .wbc__big { display: block; height: 38px; padding: 0 8px; border: 1px solid #8a8a8a; border-radius: 0; background: #fff; color: #17a017; font-size: 24px; line-height: 36px; text-align: right; font-variant-numeric: tabular-nums; }
+.deskapp.deskapp .wbc__bill .wbc__big, .deskapp.deskapp .wbc__big--grey { background: #efefef; border-color: #bdbdbd; color: #8c8c8c; }
+.deskapp.deskapp .wbc__cam { border: 1px solid #b5b5b5; border-radius: 0; background: #fff; }
+.deskapp.deskapp .wbc__btns { justify-content: center; gap: 8px; margin-top: 6px; }
+.deskapp.deskapp .wbc__btns--left { justify-content: flex-start; }
+.deskapp.deskapp .wbc__btn { height: 22px; padding: 0 16px; border: 0; border-radius: 0; font-size: 10px; font-weight: 700; color: #fff; text-transform: none; letter-spacing: 0; line-height: 1.05; }
+.deskapp.deskapp .wbc__btn--sm { height: 20px; padding: 0 12px; font-size: 10px; }
+.deskapp.deskapp .wbc__btn--blue, .deskapp.deskapp .wbc__btn--navy { background: #1779e8; }
+.deskapp.deskapp .wbc__btn--blue:hover:not(:disabled), .deskapp.deskapp .wbc__btn--navy:hover:not(:disabled) { background: #0f64c6; }
+.deskapp.deskapp .wbc__btn--green, .deskapp.deskapp .wbc__btn--lime { background: #2fae4d; }
+.deskapp.deskapp .wbc__btn--lime { background: #8fe01a; color: #fff; }
+.deskapp.deskapp .wbc__btn--green:hover:not(:disabled) { background: #238e3c; }
+.deskapp.deskapp .wbc__btn--darkgreen { background: #109a14; }
+.deskapp.deskapp .wbc__btn--red { background: #d42a4b; }
+.deskapp.deskapp .wbc--conv .wbc__btn--red { background: #e30f10; }
+.deskapp.deskapp .wbc__btn--red:hover:not(:disabled) { background: #b81f3d; }
+.deskapp.deskapp .wbc__btn:disabled { opacity: 0.55; }
+.deskapp.deskapp .wbc__btn[class*="wbc__btn--"]:not(.wbc__btn--sm):not(.deskapp__x) { min-width: 62px; }
+.deskapp.deskapp .wbc__link { color: #1c52a8; font-size: 11px; font-weight: 400; }
+.deskapp.deskapp .wbc__link--blue { color: #1c52a8; }
+.deskapp.deskapp .wbc__icon { display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent; padding: 0 3px; color: #222; cursor: pointer; }
+.deskapp.deskapp .wbc__icon:disabled { color: #aaa; cursor: not-allowed; }
+.deskapp.deskapp .wbc__icon:hover:not(:disabled) { color: #c1272d; }
+
+/* ---- searching entry ---- */
+.deskapp .wbc__searchbar { display: flex; gap: 6px; align-items: center; }
+.deskapp.deskapp .wbc__searchbar input { flex: 1; }
+.deskapp .wbc__searchhead { display: none; }
+
+/* ---- grids ---- */
+.deskapp.deskapp .wbc__tablewrap { border: 1px solid #8f8f8f; border-radius: 0; background: #fff; }
+.deskapp.deskapp .wbc__tablewrap--grey { background: #a9a9a9; border: 2px solid #333; }
+.deskapp.deskapp .wbc__tablewrap--tall { min-height: 240px; }
+.deskapp.deskapp .wbc__table { font-size: 11px; }
+.deskapp.deskapp .wbc__table th { background: #fff; color: #111; font-size: 10.5px; font-weight: 700; text-align: center; padding: 2px 6px; border: 1px solid #bdbdbd; }
+.deskapp.deskapp .wbc__table td { padding: 1px 6px; border: 1px solid #e3e3e3; border-top: 1px solid #e3e3e3; background: #fff; }
+.deskapp.deskapp .wbc__table--left th { text-align: left; font-size: 11.5px; }
+.deskapp.deskapp .wbc__tablewrap--grey .wbc__table td { background: #fff; }
+.deskapp.deskapp .wbc__table tbody tr:hover td { background: #eaf1fb; }
+.deskapp.deskapp .wbc__table tr.is-active td { background: #b3c8e6; }
+.deskapp.deskapp .wbc__table td input { height: 18px !important; width: 74px; padding: 0 3px; }
+.deskapp.deskapp .wbc__empty { color: #777; }
+.deskapp.deskapp .wbc__remarks { grid-template-columns: 1fr; gap: 2px; }
+.deskapp.deskapp .wbc__remarks label { text-align: left; font-weight: 700; color: #555; }
+
+/* ---- conversion ---- */
+.deskapp .wbc__convgrid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; align-items: start; }
+.deskapp .wbc__convgrid .wbc__panel { min-height: 215px; }
+.deskapp .wbc__convgrid .wbc__tablewrap { min-height: 150px; }
+@media (max-width: 900px) { .deskapp .wbc__convgrid { grid-template-columns: 1fr; } .deskapp.deskapp .wbc__grid { grid-template-columns: 1fr; } }
+.deskapp { min-width: 0; overflow-x: auto; }
+.deskapp.deskapp .wbc__grid { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr) minmax(0, 1.3fr); }
+.deskapp.deskapp .wbc__panel { min-width: 0; }
+.deskapp.deskapp .wbc__row { grid-template-columns: 92px minmax(0, 1fr); }
+.deskapp.deskapp .wbc__billgrid { grid-template-columns: minmax(0, 1fr) 128px; }
+
+/* ---- larger text for the WMS tab ---- */
+.deskapp { font-size: 14px; }
+.deskapp__title { font-size: 14px; padding: 4px 8px; }
+.deskapp__tool { width: 112px; height: 42px; font-size: 11px; }
+.deskapp__tool svg { width: 20px; height: 20px; }
+.deskapp__welcome { font-size: 17px; }
+.deskapp__logo b { font-size: 22px; }
+.deskapp__logo span { font-size: 9px; }
+.deskapp__list button { font-size: 13px; padding: 5px 16px; }
+.deskapp.deskapp .wbc { font-size: 14px; }
+.deskapp.deskapp .wbc__crumb { font-size: 16px; }
+.deskapp.deskapp .wbc__panel legend, .deskapp.deskapp .wbc__legend { font-size: 12px; }
+.deskapp.deskapp .wbc__row label, .deskapp.deskapp .wbc__remarks label { font-size: 13px; }
+.deskapp.deskapp .wbc__row { grid-template-columns: 112px minmax(0, 1fr); }
+.deskapp.deskapp .wbc input, .deskapp.deskapp .wbc select, .deskapp.deskapp .wbc textarea { font-size: 13px; }
+.deskapp.deskapp .wbc input:not([type=checkbox]):not([type=radio]), .deskapp.deskapp .wbc select { height: 26px; }
+.deskapp.deskapp .wbc__big { height: 46px; line-height: 44px; font-size: 30px; }
+.deskapp.deskapp .wbc__btn { height: 28px; font-size: 12px; padding: 0 18px; }
+.deskapp.deskapp .wbc__btn--sm { height: 26px; font-size: 12px; }
+.deskapp.deskapp .wbc__link { font-size: 13px; }
+.deskapp.deskapp .wbc__table { font-size: 13px; }
+.deskapp.deskapp .wbc__table th { font-size: 12.5px; padding: 4px 8px; }
+.deskapp.deskapp .wbc__table td { padding: 3px 8px; }
+.deskapp.deskapp .wbc__table td input { height: 22px !important; width: 84px; }
+.deskapp.deskapp .wbc__msg { font-size: 13px; }
+.deskapp__bar, .deskapp__body, .deskapp__title { min-width: 1180px; }
+
+/* ---- home screen: animated weighbridge ---- */
+.wscene { width: 100%; max-width: 940px; height: auto; border: 1px solid #c4cfdd; box-shadow: 0 2px 10px rgba(30, 50, 80, 0.18); background: #dbeaf7; }
+.wscene__truck { animation: wscene-drive 14s linear infinite; }
+.wscene__body { animation: wscene-bounce 14s linear infinite; }
+.wscene__wheel { transform-box: fill-box; transform-origin: center; animation: wscene-spin 14s linear infinite; }
+.wscene__cloud--a { animation: wscene-cloud 70s linear infinite alternate; }
+.wscene__cloud--b { animation: wscene-cloud 100s linear infinite alternate-reverse; }
+.wscene__bird { animation: wscene-bird 24s linear infinite; }
+.wscene__lamp { animation: wscene-blink 1s steps(2) infinite; }
+.wscene__brake { opacity: 0; animation: wscene-brake 14s linear infinite; }
+.wscene__beam { opacity: 0; animation: wscene-moving 14s linear infinite; }
+.wscene__smoke { animation: wscene-moving 14s linear infinite; }
+.wscene__dust { animation: wscene-dust 14s linear infinite; }
+.wscene__puff { opacity: 0; animation: wscene-puff 1.6s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+.wscene__puff--1 { animation-delay: 0.4s; } .wscene__puff--2 { animation-delay: 0.8s; } .wscene__puff--3 { animation-delay: 1.2s; }
+.wscene__d { opacity: 0; animation: wscene-d 0.9s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+.wscene__d--1 { animation-delay: 0.3s; } .wscene__d--2 { animation-delay: 0.6s; }
+@keyframes wscene-drive {
+  0% { transform: translateX(-340px); animation-timing-function: cubic-bezier(0.22, 0.55, 0.3, 1); }
+  30% { transform: translateX(305px); }
+  72% { transform: translateX(305px); animation-timing-function: cubic-bezier(0.6, 0, 0.85, 0.5); }
+  100% { transform: translateX(970px); }
+}
+@keyframes wscene-spin {
+  0% { transform: rotate(0); animation-timing-function: cubic-bezier(0.22, 0.55, 0.3, 1); }
+  30% { transform: rotate(2220deg); }
+  72% { transform: rotate(2220deg); animation-timing-function: cubic-bezier(0.6, 0, 0.85, 0.5); }
+  100% { transform: rotate(4560deg); }
+}
+/* suspension: idle shake while rolling, a nose-dive and rebound when braking, a lurch when pulling away */
+@keyframes wscene-bounce {
+  0% { transform: translateY(0) rotate(0); }
+  4% { transform: translateY(-1.2px); } 8% { transform: translateY(0.8px); } 12% { transform: translateY(-1px); }
+  16% { transform: translateY(0.7px); } 20% { transform: translateY(-0.8px); } 24% { transform: translateY(0.5px); }
+  28% { transform: translateY(2.4px) rotate(0.5deg); } 30.5% { transform: translateY(-1.6px) rotate(-0.3deg); }
+  33% { transform: translateY(1px) rotate(0.1deg); } 36% { transform: translateY(0) rotate(0); }
+  72% { transform: translateY(0) rotate(0); } 74% { transform: translateY(1.6px) rotate(-0.4deg); }
+  77% { transform: translateY(-0.8px); } 81% { transform: translateY(0.9px); } 86% { transform: translateY(-0.9px); }
+  91% { transform: translateY(0.7px); } 96% { transform: translateY(-0.6px); } 100% { transform: translateY(0); }
+}
+@keyframes wscene-brake { 0%, 24% { opacity: 0; } 27%, 71% { opacity: 1; } 73%, 100% { opacity: 0; } }
+@keyframes wscene-moving { 0% { opacity: 1; } 28% { opacity: 1; } 31%, 71% { opacity: 0; } 74%, 100% { opacity: 1; } }
+@keyframes wscene-dust { 0% { opacity: 0.8; } 28% { opacity: 0.8; } 32%, 71% { opacity: 0; } 74%, 90% { opacity: 1; } 100% { opacity: 0.2; } }
+@keyframes wscene-puff { 0% { opacity: 0.55; transform: translate(0, 0) scale(0.6); } 100% { opacity: 0; transform: translate(-30px, -34px) scale(3); } }
+@keyframes wscene-d { 0% { opacity: 0.7; transform: translate(0, 0) scale(0.6); } 100% { opacity: 0; transform: translate(-26px, -10px) scale(2.4); } }
+@keyframes wscene-cloud { from { transform: translateX(-70px); } to { transform: translateX(190px); } }
+@keyframes wscene-bird { 0% { transform: translate(-80px, 20px); } 100% { transform: translate(1000px, -30px); } }
+@keyframes wscene-blink { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .wscene * { animation: none !important; } .wscene__truck { transform: translateX(305px); } }
+
+
+/* ---- home: the animated scene fills the whole screen area ---- */
+.deskapp__body:has(.wms-home) { padding: 0; display: flex; }
+.deskapp .wms-home { position: relative; flex: 1; min-height: calc(100vh - 215px); padding: 0; overflow: hidden; }
+.deskapp .wms-home .wscene { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; border: 0; box-shadow: none; }
+.deskapp .wms-home .wbc__btn { position: absolute; z-index: 2; left: 50%; bottom: 26px; transform: translateX(-50%); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); }

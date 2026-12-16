@@ -30,6 +30,11 @@ export const wmsService = {
   revokeVanSheet: (id) => api.delete(`/wms/van/sheets/${id}`).then(unwrap),
   vanDetailReport: (params = {}) => api.get('/wms/van/reports/detail', { params }).then(unwrap),
   vanMonthlyReport: (params = {}) => api.get('/wms/van/reports/monthly', { params }).then(unwrap),
+  // Conversion (loose -> bale)
+  conversionOptions: () => api.get('/wms/conversions/options').then(unwrap),
+  conversions: () => api.get('/wms/conversions').then(unwrap),
+  convert: (payload) => api.post('/wms/conversions', payload).then(unwrap),
+  deleteConversion: (id) => api.delete(`/wms/conversions/${id}`).then(unwrap),
   // Stock Available For Sale
   stockOptions: () => api.get('/wms/stock/options').then(unwrap),
   stockLoose: (params) => api.get('/wms/stock/loose', { params }).then(unwrap),

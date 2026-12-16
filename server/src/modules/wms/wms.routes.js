@@ -6,6 +6,7 @@ import * as service from './wms.service.js';
 import * as loadSheets from './loadsheet.service.js';
 import * as van from './van.service.js';
 import * as stock from './stock.service.js';
+import * as conversion from './conversion.service.js';
 
 const router = Router();
 router.use(authenticate);
@@ -72,5 +73,12 @@ router.get('/van/reports/monthly', asyncHandler(async (req, res) => ok(res, awai
 router.get('/stock/options', asyncHandler(async (_req, res) => ok(res, await stock.getOptions())));
 router.get('/stock/loose', asyncHandler(async (req, res) => ok(res, await stock.looseReport({ asOf: req.query.asOf, locationIds: req.query.locationIds, groupIds: req.query.groupIds, itemIds: req.query.itemIds }))));
 router.get('/stock/bale', asyncHandler(async (req, res) => ok(res, await stock.baleReport({ asOf: req.query.asOf, locationIds: req.query.locationIds, materialNames: req.query.materials }))));
+
+// ---- Conversion (loose material -> bale) ----
+const cv = (res, message, data, status = 200) => sendSuccess(res, { status, message, data });
+router.get('/conversions/options', asyncHandler(async (_req, res) => cv(res, 'Conversion options.', await conversion.getOptions())));
+router.get('/conversions', asyncHandler(async (_req, res) => cv(res, 'Conversions.', await conversion.listConversions())));
+router.post('/conversions', asyncHandler(async (req, res) => cv(res, 'Converted.', await conversion.createConversion(req.body || {}, req), 201)));
+router.delete('/conversions/:id', asyncHandler(async (req, res) => cv(res, 'Conversion deleted.', await conversion.deleteConversion(Number(req.params.id), req))));
 
 export default router;
