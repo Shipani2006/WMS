@@ -6,23 +6,9 @@ import { useAuth } from '../../context/AuthContext';
 import ConversionEntry from './ConversionEntry';
 import PurchaseNetEntry from './PurchaseNetEntry';
 import SalesOrderEntry from './SalesOrderEntry';
+import WeighbridgeScene from './WeighbridgeScene';
 import WeighmentEntry from './WeighmentEntry';
 import './wms.css';
-
-function TruckArt() {
-  return (
-    <svg viewBox="0 0 320 170" className="wms-home__art" role="img" aria-label="Truck on a weighbridge">
-      <polygon points="20,150 60,120 300,120 300,150" fill="#e07b39" />
-      <polygon points="20,150 60,120 90,120 50,150" fill="#8a8f9c" />
-      <rect x="100" y="30" width="150" height="80" rx="4" fill="#fff" stroke="#9aa3b5" />
-      <rect x="100" y="30" width="150" height="14" fill="#2b5ea8" />
-      <rect x="40" y="55" width="60" height="55" rx="6" fill="#2b5ea8" />
-      <rect x="48" y="62" width="28" height="22" fill="#cfe3f8" />
-      <rect x="36" y="100" width="215" height="12" fill="#3a3f4b" />
-      {[66, 130, 190, 226].map((x) => <circle key={x} cx={x} cy="116" r="11" fill="#22252d" stroke="#9aa3b5" strokeWidth="3" />)}
-    </svg>
-  );
-}
 
 /** The WEIGHMENT menu, as in the weighbridge app. */
 const SCREENS = [
@@ -86,13 +72,12 @@ export default function WmsPage() {
           <span>LOG OUT</span>
         </button>
         <div className="deskapp__welcome">Welcome, {user?.name}</div>
-        <div className="deskapp__logo" aria-label="SPR Consultech"><b>SPR</b><span>CONSULTECH.</span></div>
       </div>
 
       <div className="deskapp__body">
         {screen ? screen.render() : (
           <section className="wms-home">
-            <TruckArt />
+            <WeighbridgeScene />
             <button type="button" className="wbc__btn wbc__btn--blue" onClick={() => setView('entry')}>Open Weighment Entry</button>
           </section>
         )}
