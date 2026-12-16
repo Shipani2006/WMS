@@ -26,9 +26,13 @@ import * as bills from './bill.service.js';
 import * as billReport from './bill-report.service.js';
 import * as baleReport from './bale-report.service.js';
 import * as more from './more-reports.service.js';
+import * as dashboard from './dashboard.service.js';
 
 const router = Router();
 router.use(authenticate);
+
+// ---- Dashboard (every role)
+router.get('/dashboard', asyncHandler(async (_req, res) => sendSuccess(res, { data: await dashboard.getDashboard() })));
 
 // ---- Setting > WMS Configuration -------------------------------------------
 router.get('/configuration', asyncHandler(async (_req, res) => sendSuccess(res, { data: { items: await configuration.listMachines() } })));

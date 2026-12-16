@@ -238,3 +238,170 @@
     padding: var(--space-8) var(--space-5);
   }
 }
+
+/* ---- Animated scrap-yard scene (replaces the photo) ------------------------------ */
+.login__scene { background: none; animation: none; inset: 0; z-index: -3; }
+.login__scene .scene { width: 100%; height: 100%; display: block; }
+.login__brand { background: linear-gradient(180deg, var(--color-secondary) 0%, color-mix(in srgb, var(--color-secondary) 82%, var(--color-primary)) 100%); }
+.login__overlay {
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--color-secondary) 94%, transparent) 0%,
+    color-mix(in srgb, var(--color-secondary) 25%, transparent) 26%,
+    color-mix(in srgb, var(--color-secondary) 8%, transparent) 46%,
+    color-mix(in srgb, var(--color-secondary) 80%, transparent) 66%,
+    color-mix(in srgb, var(--color-secondary) 96%, transparent) 84%);
+}
+.login__sheen { display: none; }
+
+.scene__grid line { stroke: color-mix(in srgb, var(--color-primary) 22%, transparent); stroke-width: 1; }
+.scene__cloud ellipse { fill: color-mix(in srgb, var(--color-on-secondary) 10%, transparent); }
+.scene__cloud--a { animation: scene-cloud 38s linear infinite; }
+.scene__cloud--b { animation: scene-cloud 52s linear infinite reverse; }
+
+.scene__roof { fill: #2c3a63; }
+.scene__wall { fill: #3a4a7a; }
+.scene__door { fill: #243055; stroke: #5b6fa8; stroke-width: 2; }
+.scene__window { fill: var(--color-primary); opacity: 0.85; animation: scene-blink 4s ease-in-out infinite; }
+.scene__sign { fill: var(--color-on-secondary); font: 700 14px var(--font-family); letter-spacing: 3px; }
+
+.scene__bales rect { fill: #7d8fc0; stroke: #4c5d92; stroke-width: 2; }
+.scene__strap line { stroke: #4c5d92; stroke-width: 3; }
+.scene__mast { fill: #f59e0b; }
+.scene__cable { stroke: #cbd2e1; stroke-width: 2; }
+.scene__lift { fill: #9fb0dd; stroke: #4c5d92; stroke-width: 2; }
+.scene__hook { animation: scene-lift 6s ease-in-out infinite; }
+
+.scene__road { fill: #1a2040; }
+.scene__lane { stroke: #8fa0d0; stroke-width: 3; stroke-dasharray: 22 18; animation: scene-lane 1.2s linear infinite; }
+.scene__plate { fill: #5b6fa8; }
+.scene__panel { fill: #0b1020; stroke: var(--color-primary); stroke-width: 2; }
+.scene__digits { fill: #86efac; font: 700 12px monospace; animation: scene-blink 1.6s steps(2) infinite; }
+
+.scene__truck { animation: scene-drive 14s linear infinite; }
+.scene__bounce { animation: scene-bounce 0.45s ease-in-out infinite alternate; }
+.scene__cargo { fill: var(--color-primary); }
+.scene__cargo-stripe { fill: color-mix(in srgb, #fff 35%, transparent); }
+.scene__cab { fill: #f59e0b; }
+.scene__glass { fill: #1a2040; }
+.scene__light { fill: #fef08a; }
+.scene__wheel circle { fill: #11172e; stroke: #cbd2e1; stroke-width: 3; }
+.scene__wheel line { stroke: #cbd2e1; stroke-width: 2; }
+.scene__wheel { animation: scene-spin 0.7s linear infinite; }
+
+@keyframes scene-drive { from { transform: translateX(-260px); } to { transform: translateX(1100px); } }
+@keyframes scene-bounce { from { transform: translateY(0); } to { transform: translateY(-1.5px); } }
+@keyframes scene-spin { to { transform: rotate(360deg); } }
+@keyframes scene-lane { to { stroke-dashoffset: -40; } }
+@keyframes scene-lift { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(26px); } }
+@keyframes scene-cloud { from { transform: translateX(-30px); } to { transform: translateX(60px); } }
+@keyframes scene-blink { 0%, 100% { opacity: 0.85; } 50% { opacity: 0.35; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .scene * { animation: none !important; }
+  .scene__truck { transform: translateX(240px); }
+}
+
+/* ---- Full-page scene: the sign-in card floats inside the animation ----------------- */
+.login { position: relative; isolation: isolate; overflow: hidden; background: linear-gradient(180deg, var(--color-secondary) 0%, color-mix(in srgb, var(--color-secondary) 80%, var(--color-primary)) 100%); }
+.login > .login__scene { position: absolute; inset: 0; z-index: -1; }
+.login__brand { background: none; overflow: visible; }
+.login__panel { background: none; }
+.login__pitch { margin-top: 0; }
+.login__card {
+  padding: var(--space-8);
+  background: color-mix(in srgb, var(--color-surface) 94%, transparent);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(6px);
+  animation: login-rise 0.8s 0.2s ease-out both;
+}
+@media (max-width: 767px) {
+  .login > .login__scene { position: fixed; }
+  .login__footnote { display: block; }
+}
+
+/* The logo's black box blends into the scene only if the brand panel is not its own layer. */
+.login__brand { isolation: auto; }
+
+/* ---- Card merged into the scene: no white box, just a faint glass tint and light text ---- */
+.login__card {
+  background: color-mix(in srgb, #fff 6%, transparent);
+  border: 1px solid color-mix(in srgb, #fff 16%, transparent);
+  box-shadow: none;
+  backdrop-filter: blur(3px);
+}
+.login__title { color: #fff; }
+.login__subtitle { color: var(--color-on-secondary-muted); }
+.login__card .field__label { color: #fff; }
+.login__card .field__error { color: #fca5a5; }
+.login__card .input__control {
+  background: color-mix(in srgb, #fff 8%, transparent);
+  border-color: color-mix(in srgb, #fff 28%, transparent);
+  color: #fff;
+}
+.login__card .input__control::placeholder { color: var(--color-on-secondary-muted); }
+.login__card .input__control:hover { border-color: color-mix(in srgb, #fff 55%, transparent); }
+.login__card .input__control:focus { border-color: var(--color-primary); background: color-mix(in srgb, #fff 12%, transparent); }
+.login__card .input__icon { color: var(--color-on-secondary-muted); }
+.login__card input:-webkit-autofill { -webkit-text-fill-color: #fff; -webkit-box-shadow: 0 0 0 100px #2a3150 inset; }
+
+/* ---- Bigger card that does not hide the scene: no blur, only a hairline outline ---- */
+.login__card {
+  max-width: 460px;
+  padding: var(--space-10) var(--space-10);
+  background: color-mix(in srgb, #fff 3%, transparent);
+  backdrop-filter: none;
+  border-color: color-mix(in srgb, #fff 22%, transparent);
+}
+.login__header { margin-bottom: var(--space-8); }
+.login__title { font-size: 2rem; }
+.login__subtitle { font-size: var(--font-size-md); }
+.login__form { gap: var(--space-5); }
+.login__card .field__label { font-size: var(--font-size-md); }
+.login__card .input__control { height: 50px; font-size: var(--font-size-lg); }
+.login__card .btn { min-height: 52px; font-size: var(--font-size-lg); }
+@media (max-width: 767px) { .login__card { max-width: 100%; padding: var(--space-6); } }
+
+/* ---- Brighter box (not bigger): back to a moderate size, lighter glass, glowing edge ---- */
+.login__card {
+  max-width: 400px;
+  padding: var(--space-8);
+  background: color-mix(in srgb, #fff 16%, transparent);
+  border: 1px solid color-mix(in srgb, #fff 55%, transparent);
+  box-shadow: 0 0 28px color-mix(in srgb, var(--color-primary) 55%, transparent), inset 0 1px 0 color-mix(in srgb, #fff 45%, transparent);
+}
+.login__header { margin-bottom: var(--space-6); }
+.login__title { font-size: 1.75rem; color: #fff; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.35); }
+.login__subtitle { color: #e6ebfa; }
+.login__form { gap: var(--space-4); }
+.login__card .field__label { font-size: var(--font-size-sm); color: #fff; }
+.login__card .input__control { height: 46px; font-size: var(--font-size-md); background: color-mix(in srgb, #fff 24%, transparent); border-color: color-mix(in srgb, #fff 60%, transparent); }
+.login__card .input__control::placeholder { color: #dfe6fa; }
+.login__card .input__icon { color: #eef2ff; }
+.login__card .btn { min-height: 48px; font-size: var(--font-size-md); box-shadow: 0 4px 16px color-mix(in srgb, var(--color-primary) 60%, transparent); }
+
+/* ---- Blue glass matching the scene (no white), edge glow in the theme blue ---- */
+.login__card {
+  background: color-mix(in srgb, var(--color-primary) 22%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-primary) 75%, #fff 10%);
+  box-shadow: 0 0 30px color-mix(in srgb, var(--color-primary) 60%, transparent), inset 0 0 30px color-mix(in srgb, var(--color-primary) 18%, transparent);
+}
+.login__card .input__control { background: color-mix(in srgb, var(--color-primary) 22%, #0b1230 40%); border-color: color-mix(in srgb, var(--color-primary) 70%, transparent); }
+.login__card .input__control:focus { background: color-mix(in srgb, var(--color-primary) 30%, #0b1230 40%); box-shadow: 0 0 0 3px var(--color-focus-ring); }
+.login__card .input__control::placeholder { color: #bcd2ff; }
+.login__card .input__icon { color: #bcd2ff; }
+.login__subtitle { color: #cfe0ff; }
+
+/* ---- Medium brightness: calmer glass and glow ---- */
+.login__card {
+  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
+  border-color: color-mix(in srgb, var(--color-primary) 55%, transparent);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--color-primary) 30%, transparent), inset 0 0 20px color-mix(in srgb, var(--color-primary) 8%, transparent);
+}
+.login__card .input__control { background: color-mix(in srgb, var(--color-primary) 12%, #0b1230 55%); border-color: color-mix(in srgb, var(--color-primary) 45%, transparent); }
+.login__card .btn { box-shadow: 0 3px 10px color-mix(in srgb, var(--color-primary) 35%, transparent); }
+.login__card .input__control::placeholder { color: #9fb6e8; }
+.login__card .input__icon { color: #9fb6e8; }
+.login__subtitle { color: #b9c9ec; }
+.login__help { margin: var(--space-5) 0 0; font-size: var(--font-size-xs); text-align: center; color: #9fb6e8; }
+.login__title { text-shadow: none; }

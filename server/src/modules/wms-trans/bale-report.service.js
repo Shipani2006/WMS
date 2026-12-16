@@ -15,18 +15,37 @@ function dateRange(q, where, args, column) {
 }
 const num = (rows, keys) => rows.map((r) => { const o = { ...r }; for (const k of keys) o[k] = Number(o[k]); return o; });
 
-/** Stock of every material at a location (or all), optionally one material. */
+/**
+ * Stock of every material, optionally of one location / material.
+ * = the imported stock snapshot (wms_trans_stock)
+ *   + what the WMS side has changed since: stock entries that are not the 'legacy-opening' load (that load is the snapshot itself,
+ *     so counting it again would double the stock) and the accepted quantity of submitted van sheets.
+ * Loose items and bales both use the item name as the material name, as in the snapshot.
+ */
+const ALL_STOCK = `(
+  SELECT location_id, material_name, quantity, updated_at AS at FROM wms_trans_stock
+  UNION ALL
+  SELECT location_id, item_name COLLATE utf8mb4_unicode_ci, weight, created_at FROM wms_stock_entries WHERE source IS NULL OR source <> 'legacy-opening'
+  UNION ALL
+  SELECT o.location_id, vi.item_name COLLATE utf8mb4_unicode_ci, vi.accepted_qty, s.sheet_date
+    FROM wms_van_sheet_items vi
+    JOIN wms_van_sheets s ON s.id = vi.sheet_id AND s.status = 'submitted'
+    JOIN wms_van_orders o ON o.id = s.order_id
+   WHERE vi.item_id IS NOT NULL
+) s`;
+
 export async function stockReport(q) {
   const where = []; const args = [];
   const loc = Number(q.locationId) || 0; if (loc) { where.push('s.location_id = ?'); args.push(loc); }
   const material = text(q.material, 120); if (material) { where.push('s.material_name = ?'); args.push(material); }
   const [rows] = await pool.query(
-    `SELECT s.id, s.material_name AS materialName, s.quantity, l.name AS location, DATE_FORMAT(s.updated_at, '%Y-%m-%d %H:%i') AS asOf
-       FROM wms_trans_stock s JOIN wms_locations l ON l.id = s.location_id ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY l.name, s.material_name`, args);
-  return { items: num(rows, ['quantity']) };
+    `SELECT s.material_name AS materialName, SUM(s.quantity) AS quantity, l.name AS location, DATE_FORMAT(MAX(s.at), '%Y-%m-%d %H:%i') AS asOf
+       FROM ${ALL_STOCK} JOIN wms_locations l ON l.id = s.location_id ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+      GROUP BY l.id, l.name, s.material_name ORDER BY l.name, s.material_name`, args);
+  return { items: num(rows, ['quantity']).map((r, i) => ({ id: i + 1, ...r })) };
 }
 export async function stockMaterials() {
-  const [rows] = await pool.query('SELECT DISTINCT material_name AS name FROM wms_trans_stock ORDER BY material_name');
+  const [rows] = await pool.query(`SELECT DISTINCT s.material_name AS name FROM ${ALL_STOCK} ORDER BY s.material_name`);
   return rows.map((r) => r.name);
 }
 

@@ -1,4 +1,10 @@
-/** WMS Trans > Reports: bill-level reports (Summary, Detail, Vehicle Transaction) over wms_trans_bills. */
+/**
+ * WMS Trans > Reports: bill-level reports (Summary, Detail, Vehicle Transaction).
+ * Bills come from two places, shown together:
+ *   - wms_trans_bills: the old bills imported from the previous system, and
+ *   - wms_weighments: the bills saved on the WMS side, live (so a new WMS bill shows here straight away).
+ * A WMS bill whose number is already in wms_trans_bills is not shown twice.
+ */
 import { pool } from '../../config/db.js';
 import ExcelJS from 'exceljs';
 import { AppError } from '../../utils/AppError.js';
@@ -7,6 +13,21 @@ const text = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
 const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v);
 const like = (v) => `%${v.replace(/[\\%_]/g, '\\$&')}%`;
 const MAX_ROWS = 20000;
+
+// Bill-number prefix -> wms_locations.id (same map as database/import-bills.js)
+export const LOCATION_BY_PREFIX = `CASE SUBSTRING(w.bill_no, 1, 2) WHEN 'CH' THEN 1 WHEN 'MV' THEN 2 WHEN 'KD' THEN 3 WHEN 'PD' THEN 4 WHEN 'CO' THEN 5 WHEN 'HA' THEN 6
+  WHEN 'TJ' THEN 7 WHEN 'DA' THEN 8 WHEN 'WG' THEN 9 WHEN 'BH' THEN 10 WHEN 'HY' THEN 11 ELSE NULL END`;
+
+/** Every bill, in the shape of wms_trans_bills: the imported ones plus the live WMS weighments. */
+export const ALL_BILLS = `(
+  SELECT id, bill_no, location_id, bill_date, p_type, vehicle_no, party_name, load_weight, empty_weight, net_weight, status FROM wms_trans_bills
+  UNION ALL
+  SELECT w.id + 1000000000, w.bill_no, ${LOCATION_BY_PREFIX}, DATE(w.created_at),
+         IF(w.entry_kind = 'sale', 'Delivery Chalan', CONCAT(w.transaction_type, ' ', w.location_type)),
+         w.vehicle_number, COALESCE(w.party_name, ''), w.gross_weight, w.tare_weight, w.material_weight, 'Closed'
+    FROM wms_weighments w
+   WHERE w.bill_no IS NOT NULL AND w.bill_no NOT IN (SELECT bill_no FROM wms_trans_bills)
+) b`;
 
 /** Bills of a date range, optionally of one location / bill no / vehicle. Dates are required. */
 export async function listBills(q) {
@@ -20,7 +41,7 @@ export async function listBills(q) {
   const [rows] = await pool.query(
     `SELECT b.id, b.bill_no AS billNo, DATE_FORMAT(b.bill_date,'%Y-%m-%d') AS billDate, b.p_type AS pType, b.vehicle_no AS vehicleNo, b.party_name AS partyName,
             b.load_weight AS loadWeight, b.empty_weight AS emptyWeight, b.net_weight AS netWeight, b.status, COALESCE(l.name,'') AS location
-       FROM wms_trans_bills b LEFT JOIN wms_locations l ON l.id = b.location_id
+       FROM ${ALL_BILLS} LEFT JOIN wms_locations l ON l.id = b.location_id
       WHERE ${where.join(' AND ')} ORDER BY b.bill_date, b.p_type, b.bill_no LIMIT ${MAX_ROWS + 1}`,
     args
   );
