@@ -1,0 +1,40 @@
+/**
+ * A report page made of filters and a table: Search sends the filters to `endpoint` and DataTable shows the rows.
+ * filters: [{ key, label, type: 'date' | 'location' | 'text' | 'select', options?: [string], initial? }]
+ * Filter values that are empty are not sent.
+ */
+import { useEffect, useState } from 'react';
+import { Button, Card, Input, PageHeader, Select } from '../../../components/ui-kit';
+import DataTable from '../../../components/data-table/DataTable';
+import { mastersToolsService } from '../services/mastersToolsService';
+
+const daysAgo = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+
+export default function FilterReport({ title, subtitle, endpoint, columns, filters, autoSearch = false }) {
+  const [locations, setLocations] = useState([]);
+  const [form, setForm] = useState(() => Object.fromEntries(filters.map((f) => [f.key, f.type === 'date' ? (f.key === 'from' ? daysAgo(3) : daysAgo(0)) : ''])));
+  const [params, setParams] = useState(autoSearch ? {} : null);
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  useEffect(() => { if (filters.some((f) => f.type === 'location')) mastersToolsService.locations().then(setLocations).catch(() => setLocations([])); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const submit = (e) => { e.preventDefault(); setParams(Object.fromEntries(Object.entries(form).filter(([, v]) => v))); };
+
+  return (
+    <div style={{ display: 'grid', gap: 'var(--space-4)', gridTemplateColumns: 'minmax(0, 1fr)' }}>
+      <PageHeader title={title} subtitle={subtitle} />
+      <Card>
+        <form onSubmit={submit} style={{ display: 'grid', gap: 'var(--space-4)', marginBottom: 'var(--space-4)' }}>
+          <div style={{ display: 'grid', gap: 'var(--space-4)', gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))' }}>
+            {filters.map((f) => {
+              if (f.type === 'date') return <Input key={f.key} label={f.label} type="date" value={form[f.key]} onChange={set(f.key)} />;
+              if (f.type === 'location') return <Select key={f.key} label={f.label} value={form[f.key]} onChange={set(f.key)} placeholder="All" options={locations.map((l) => ({ value: String(l.id), label: l.name }))} />;
+              if (f.type === 'select') return <Select key={f.key} label={f.label} value={form[f.key]} onChange={set(f.key)} placeholder="All" options={(f.options || []).map((o) => ({ value: o, label: o }))} />;
+              return <Input key={f.key} label={f.label} value={form[f.key]} onChange={set(f.key)} placeholder={f.label} autoComplete="off" />;
+            })}
+          </div>
+          <div><Button type="submit">Search</Button></div>
+        </form>
+        {params && <DataTable endpoint={endpoint} dataKey="items" columns={columns} params={params} defaultPageSize={25} emptyMessage="No records found." />}
+      </Card>
+    </div>
+  );
+}

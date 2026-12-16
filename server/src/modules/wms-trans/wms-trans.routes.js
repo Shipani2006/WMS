@@ -2,6 +2,7 @@
  * WMS Trans API (/api/wms-trans). Every screen of WMS Trans adds its routes here.
  *   Setting > WMS Configuration   GET/PUT/DELETE /api/wms-trans/configuration
  *   Masters > Group Master        GET/POST/PUT/DELETE /api/wms-trans/groups
+ *   Masters > Business Partner    GET/POST/PUT/DELETE /api/wms-trans/business-partners (the GET is paged: ?page&pageSize&search&sort&dir)
  *   Masters > NetEntry Mapping    GET/POST/DELETE /api/wms-trans/net-entry-items
  *   Masters > Bale User Mapping   GET/POST/PUT/DELETE /api/wms-trans/bale-users
  *   Masters > Group Item Mapping  GET/POST/PUT/DELETE /api/wms-trans/group-items, GET /api/wms-trans/items
@@ -18,6 +19,13 @@ import * as groupMaster from './group-master.service.js';
 import * as groupItem from './group-item.service.js';
 import * as baleUser from './bale-user.service.js';
 import * as netEntry from './net-entry.service.js';
+import * as businessPartner from './business-partner.service.js';
+import * as refresh from './refresh.service.js';
+import * as materialRate from './material-rate.service.js';
+import * as bills from './bill.service.js';
+import * as billReport from './bill-report.service.js';
+import * as baleReport from './bale-report.service.js';
+import * as more from './more-reports.service.js';
 
 const router = Router();
 router.use(authenticate);
@@ -76,6 +84,55 @@ router.post('/net-entry-items', canChange, asyncHandler(async (req, res) => send
 router.delete('/net-entry-items/:id', canChange, asyncHandler(async (req, res) => {
   await netEntry.deleteNetEntryItem(req, req.params.id);
   return sendSuccess(res, { message: 'Item removed.' });
+}));
+
+// ---- Masters > Business Partner (Administrator and Head office only: it holds bank details) ---
+router.get('/business-partners', canChange, asyncHandler(async (req, res) => sendSuccess(res, { data: await businessPartner.listParties(req.query) })));
+router.get('/party-types', (_req, res) => sendSuccess(res, { data: { items: businessPartner.PARTY_TYPES } }));
+router.post('/business-partners', canChange, asyncHandler(async (req, res) => sendSuccess(res, { status: 201, message: 'Business partner created.', data: { item: await businessPartner.createParty(req, req.body) } })));
+router.put('/business-partners/:id', canChange, asyncHandler(async (req, res) => sendSuccess(res, { message: 'Business partner updated.', data: { item: await businessPartner.updateParty(req, req.params.id, req.body) } })));
+router.delete('/business-partners/:id', canChange, asyncHandler(async (req, res) => {
+  await businessPartner.deleteParty(req, req.params.id);
+  return sendSuccess(res, { message: 'Business partner deleted.' });
+}));
+
+// ---- Masters > Refresh, Material Rate Update, Update Bill Status, Update Bill No (Administrator and Head office only) ----
+router.get('/refresh', canChange, asyncHandler(async (_req, res) => sendSuccess(res, { data: { last: await refresh.lastRefresh() } })));
+router.post('/refresh', canChange, asyncHandler(async (req, res) => sendSuccess(res, { message: 'Refresh success.', data: { last: await refresh.refreshMasters(req) } })));
+
+router.get('/material-rates/partners', canChange, asyncHandler(async (req, res) => sendSuccess(res, { data: { items: await materialRate.lookupPartners(req.query) } })));
+router.get('/material-rates', canChange, asyncHandler(async (req, res) => sendSuccess(res, { data: { items: await materialRate.getRates(req.query) } })));
+router.put('/material-rates', canChange, asyncHandler(async (req, res) => sendSuccess(res, { message: 'Rates saved.', data: await materialRate.saveRates(req, req.body) })));
+router.post('/material-rates/copy', canChange, asyncHandler(async (req, res) => sendSuccess(res, { message: 'Rates copied.', data: await materialRate.copyRates(req, req.body) })));
+
+router.get('/bills', canChange, asyncHandler(async (req, res) => sendSuccess(res, { data: { items: await bills.searchBills(req.query) } })));
+router.post('/bills/revoke', canChange, asyncHandler(async (req, res) => sendSuccess(res, { message: 'Bills revoked.', data: await bills.revokeBills(req, req.body.ids) })));
+router.put('/bills/:id/bill-no', canChange, asyncHandler(async (req, res) => sendSuccess(res, { message: 'Bill no updated.', data: { item: await bills.updateBillNo(req, req.params.id, req.body) } })));
+
+// ---- Reports (any signed-in user) ----
+router.get('/reports/bills', asyncHandler(async (req, res) => sendSuccess(res, { data: await billReport.listBills(req.query) })));
+router.get('/reports/stock', asyncHandler(async (req, res) => sendSuccess(res, { data: await baleReport.stockReport(req.query) })));
+router.get('/reports/stock/materials', asyncHandler(async (_req, res) => sendSuccess(res, { data: { items: await baleReport.stockMaterials() } })));
+router.get('/reports/bale-conversions', asyncHandler(async (req, res) => sendSuccess(res, { data: await baleReport.baleConversions(req.query) })));
+router.get('/reports/bales/filters', asyncHandler(async (_req, res) => sendSuccess(res, { data: await baleReport.baleFilters() })));
+router.get('/reports/bales', asyncHandler(async (req, res) => sendSuccess(res, { data: await baleReport.baleTransactions(req.query) })));
+router.get('/reports/partywise', asyncHandler(async (req, res) => sendSuccess(res, { data: await more.partywise(req.query) })));
+router.get('/reports/partywise/filters', asyncHandler(async (_req, res) => sendSuccess(res, { data: await more.partywiseFilters() })));
+router.get('/reports/partywise/download', asyncHandler(async (req, res) => {
+  const { buffer, name } = await more.partywiseWorkbook(req.query);
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
+  res.send(buffer);
+}));
+router.get('/reports/activity-log', asyncHandler(async (req, res) => sendSuccess(res, { data: await more.activityLog(req.query) })));
+router.get('/delete-bale', canChange, asyncHandler(async (req, res) => sendSuccess(res, { data: await more.stockBales(req.query) })));
+router.get('/delete-bale/materials', canChange, asyncHandler(async (_req, res) => sendSuccess(res, { data: { items: await more.stockBaleMaterials() } })));
+router.delete('/delete-bale/:id', canChange, asyncHandler(async (req, res) => { await more.deleteBale(req, req.params.id); sendSuccess(res, { message: 'Bale deleted.' }); }));
+router.get('/reports/vehicle-transaction/download', asyncHandler(async (req, res) => {
+  const { buffer, name } = await billReport.vehicleTransactionWorkbook(req.query);
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
+  res.send(buffer);
 }));
 
 export default router;

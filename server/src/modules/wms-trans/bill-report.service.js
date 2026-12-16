@@ -1,0 +1,56 @@
+/** WMS Trans > Reports: bill-level reports (Summary, Detail, Vehicle Transaction) over wms_trans_bills. */
+import { pool } from '../../config/db.js';
+import ExcelJS from 'exceljs';
+import { AppError } from '../../utils/AppError.js';
+
+const text = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
+const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+const like = (v) => `%${v.replace(/[\\%_]/g, '\\$&')}%`;
+const MAX_ROWS = 20000;
+
+/** Bills of a date range, optionally of one location / bill no / vehicle. Dates are required. */
+export async function listBills(q) {
+  const from = text(q.from, 10); const to = text(q.to, 10);
+  if (!isDate(from) || !isDate(to)) throw new AppError('Choose the From date and To Date.', 400);
+  if (from > to) throw new AppError('From date must not be after To Date.', 400);
+  const where = ['b.bill_date BETWEEN ? AND ?']; const args = [from, to];
+  const loc = Number(q.locationId) || 0; if (loc) { where.push('b.location_id = ?'); args.push(loc); }
+  const billNo = text(q.billNo, 40); if (billNo) { where.push('b.bill_no LIKE ?'); args.push(like(billNo)); }
+  const vehicleNo = text(q.vehicleNo, 30); if (vehicleNo) { where.push("REPLACE(b.vehicle_no,' ','') LIKE ?"); args.push(like(vehicleNo.replace(/\s+/g, ''))); }
+  const [rows] = await pool.query(
+    `SELECT b.id, b.bill_no AS billNo, DATE_FORMAT(b.bill_date,'%Y-%m-%d') AS billDate, b.p_type AS pType, b.vehicle_no AS vehicleNo, b.party_name AS partyName,
+            b.load_weight AS loadWeight, b.empty_weight AS emptyWeight, b.net_weight AS netWeight, b.status, COALESCE(l.name,'') AS location
+       FROM wms_trans_bills b LEFT JOIN wms_locations l ON l.id = b.location_id
+      WHERE ${where.join(' AND ')} ORDER BY b.bill_date, b.p_type, b.bill_no LIMIT ${MAX_ROWS + 1}`,
+    args
+  );
+  const truncated = rows.length > MAX_ROWS;
+  const items = (truncated ? rows.slice(0, MAX_ROWS) : rows).map((r) => ({ ...r, loadWeight: Number(r.loadWeight), emptyWeight: Number(r.emptyWeight), netWeight: Number(r.netWeight) }));
+  return { items, truncated };
+}
+
+const ddmmyyyy = (iso) => iso.split('-').reverse().join('.');
+
+/**
+ * The Vehicle Transaction download: one sheet per date (named dd.mm.yyyy) with the columns of the old report.
+ * In Time / Out Time are not recorded yet, so they stay empty.
+ */
+export async function vehicleTransactionWorkbook(q) {
+  const { items, truncated } = await listBills(q);
+  if (truncated) throw new AppError('Too many bills. Choose fewer dates or one location.', 400);
+  if (!items.length) throw new AppError('No bills found for these filters.', 404);
+  const wb = new ExcelJS.Workbook();
+  const byDate = new Map();
+  for (const r of items) { if (!byDate.has(r.billDate)) byDate.set(r.billDate, []); byDate.get(r.billDate).push(r); }
+  for (const [date, rows] of byDate) {
+    const ws = wb.addWorksheet(ddmmyyyy(date));
+    ws.columns = [
+      { header: 'sno', key: 'sno', width: 8 }, { header: 'BillNo', key: 'billNo', width: 20 }, { header: 'VendorName', key: 'party', width: 38 },
+      { header: 'InvoiceDate', key: 'date', width: 14 }, { header: 'VehicleNumber', key: 'vehicle', width: 18 }, { header: 'In Time', key: 'inTime', width: 12 },
+      { header: 'Out Time', key: 'outTime', width: 12 }, { header: 'GrossWeight', key: 'gross', width: 13 }, { header: 'TARWeight', key: 'tare', width: 13 }, { header: 'NetWeight', key: 'net', width: 13 },
+    ];
+    ws.getRow(1).font = { bold: true };
+    rows.forEach((r, i) => ws.addRow({ sno: i + 1, billNo: r.billNo, party: r.partyName, date: ddmmyyyy(r.billDate).replace(/\./g, '/'), vehicle: r.vehicleNo, inTime: '', outTime: '', gross: r.loadWeight, tare: r.emptyWeight, net: r.netWeight }));
+  }
+  return { buffer: Buffer.from(await wb.xlsx.writeBuffer()), name: `Vehicle Transcation${ddmmyyyy(q.to)}.xlsx` };
+}

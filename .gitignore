@@ -28,3 +28,4 @@ Thumbs.db
 
 # Local-only data files (real credentials etc.). Never commit.
 server/database/data/*.local.json
+server/database/data/*.local.csv

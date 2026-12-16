@@ -10,6 +10,20 @@ import { ROLES } from './roles';
 
 import DashboardPage from '../modules/dashboard/DashboardPage';
 import WmsPage from '../modules/wms/WmsPage';
+import BusinessPartnerPage from '../modules/wms-trans/pages/BusinessPartnerPage';
+import MaterialRateUpdatePage from '../modules/wms-trans/pages/MaterialRateUpdatePage';
+import RefreshPage from '../modules/wms-trans/pages/RefreshPage';
+import UpdateBillStatusPage from '../modules/wms-trans/pages/UpdateBillStatusPage';
+import UpdateBillNoPage from '../modules/wms-trans/pages/UpdateBillNoPage';
+import SummaryReportPage from '../modules/wms-trans/pages/SummaryReportPage';
+import DetailReportPage from '../modules/wms-trans/pages/DetailReportPage';
+import VehicleTransactionPage from '../modules/wms-trans/pages/VehicleTransactionPage';
+import StockReportPage from '../modules/wms-trans/pages/StockReportPage';
+import BaleConversionReportPage from '../modules/wms-trans/pages/BaleConversionReportPage';
+import BaleTransactionReportPage from '../modules/wms-trans/pages/BaleTransactionReportPage';
+import PartyWisePurchaseReportPage from '../modules/wms-trans/pages/PartyWisePurchaseReportPage';
+import DeleteBalePage from '../modules/wms-trans/pages/DeleteBalePage';
+import ActivityLogReportPage from '../modules/wms-trans/pages/ActivityLogReportPage';
 import NetEntryMappingPage from '../modules/wms-trans/pages/NetEntryMappingPage';
 import BaleUserMappingPage from '../modules/wms-trans/pages/BaleUserMappingPage';
 import GroupItemMappingPage from '../modules/wms-trans/pages/GroupItemMappingPage';
@@ -36,17 +50,25 @@ export const MENU = [
   // `group` puts an entry under a collapsible heading in the sidebar. Entries without a group are plain tabs.
   { key: 'wms-configuration', section: 'trans', group: 'Setting', label: 'WMS Configuration', path: '/wms-trans/setting/wms-configuration', roles: EVERYONE, component: WmsConfigurationPage },
   { key: 'user-master', section: 'trans', group: 'Setting', label: 'User Master', path: '/wms-trans/setting/user-master', roles: [ROLES.ADMIN, ROLES.HEAD], component: UserMasterPage },
-  { key: 'business-partner', section: 'trans', group: 'Masters', label: 'Business Partner', path: '/wms-trans/masters/business-partner', roles: EVERYONE, component: emptyTab('Business Partner') },
-  { key: 'material-rate-update', section: 'trans', group: 'Masters', label: 'Material Rate Update', path: '/wms-trans/masters/material-rate-update', roles: EVERYONE, component: emptyTab('Material Rate Update') },
-  { key: 'refresh', section: 'trans', group: 'Masters', label: 'Refresh', path: '/wms-trans/masters/refresh', roles: EVERYONE, component: emptyTab('Refresh') },
-  { key: 'update-bill-status', section: 'trans', group: 'Masters', label: 'Update Bill Status', path: '/wms-trans/masters/update-bill-status', roles: EVERYONE, component: emptyTab('Update Bill Status') },
-  { key: 'update-bill-no', section: 'trans', group: 'Masters', label: 'Update Bill No', path: '/wms-trans/masters/update-bill-no', roles: EVERYONE, component: emptyTab('Update Bill No') },
+  { key: 'business-partner', section: 'trans', group: 'Masters', label: 'Business Partner', path: '/wms-trans/masters/business-partner', roles: [ROLES.ADMIN, ROLES.HEAD], component: BusinessPartnerPage },
+  { key: 'material-rate-update', section: 'trans', group: 'Masters', label: 'Material Rate Update', path: '/wms-trans/masters/material-rate-update', roles: [ROLES.ADMIN, ROLES.HEAD], component: MaterialRateUpdatePage },
+  { key: 'refresh', section: 'trans', group: 'Masters', label: 'Refresh', path: '/wms-trans/masters/refresh', roles: [ROLES.ADMIN, ROLES.HEAD], component: RefreshPage },
+  { key: 'update-bill-status', section: 'trans', group: 'Masters', label: 'Update Bill Status', path: '/wms-trans/masters/update-bill-status', roles: [ROLES.ADMIN, ROLES.HEAD], component: UpdateBillStatusPage },
+  { key: 'update-bill-no', section: 'trans', group: 'Masters', label: 'Update Bill No', path: '/wms-trans/masters/update-bill-no', roles: [ROLES.ADMIN, ROLES.HEAD], component: UpdateBillNoPage },
   { key: 'group-master', section: 'trans', group: 'Masters', label: 'Group Master', path: '/wms-trans/masters/group-master', roles: EVERYONE, component: GroupMasterPage },
   { key: 'group-item-mapping', section: 'trans', group: 'Masters', label: 'Group Item Mapping', path: '/wms-trans/masters/group-item-mapping', roles: EVERYONE, component: GroupItemMappingPage },
   { key: 'bale-user-mapping', section: 'trans', group: 'Masters', label: 'Bale User Mapping', path: '/wms-trans/masters/bale-user-mapping', roles: EVERYONE, component: BaleUserMappingPage },
   { key: 'net-entry-mapping', section: 'trans', group: 'Masters', label: 'NetEntry Mapping', path: '/wms-trans/masters/net-entry-mapping', roles: EVERYONE, component: NetEntryMappingPage },
-  { key: 'reports', section: 'trans', label: 'Reports', path: '/wms-trans/reports', roles: EVERYONE, component: emptyTab('Reports') },
-  ...SHEET_MENU, // Load Sheet, Van, Stock Available For Sale (WMS developer)
+  { key: 'report-summary', section: 'trans', group: 'Reports', label: 'Summary', path: '/wms-trans/reports/summary', roles: EVERYONE, component: SummaryReportPage },
+  { key: 'report-detail', section: 'trans', group: 'Reports', label: 'Detail', path: '/wms-trans/reports/detail', roles: EVERYONE, component: DetailReportPage },
+  { key: 'report-vehicle-transaction', section: 'trans', group: 'Reports', label: 'Vehicle Transaction', path: '/wms-trans/reports/vehicle-transaction', roles: EVERYONE, component: VehicleTransactionPage },
+  { key: 'report-stock', section: 'trans', group: 'Reports', label: 'Stock Report', path: '/wms-trans/reports/stock-report', roles: EVERYONE, component: StockReportPage },
+  { key: 'report-bale-conversion', section: 'trans', group: 'Reports', label: 'Bale Conversion Report', path: '/wms-trans/reports/bale-conversion-report', roles: EVERYONE, component: BaleConversionReportPage },
+  { key: 'report-partywise-purchase', section: 'trans', group: 'Reports', label: 'PartyWise Purchase Report', path: '/wms-trans/reports/partywise-purchase-report', roles: EVERYONE, component: PartyWisePurchaseReportPage },
+  { key: 'report-bale-transaction', section: 'trans', group: 'Reports', label: 'Bale Transaction Report', path: '/wms-trans/reports/bale-transaction-report', roles: EVERYONE, component: BaleTransactionReportPage },
+  { key: 'report-delete-bale', section: 'trans', group: 'Reports', label: 'Delete Bale', path: '/wms-trans/reports/delete-bale', roles: [ROLES.ADMIN, ROLES.HEAD], component: DeleteBalePage },
+  { key: 'report-activity-log', section: 'trans', group: 'Reports', label: 'Activity Log Report', path: '/wms-trans/reports/activity-log-report', roles: EVERYONE, component: ActivityLogReportPage },
+  ...SHEET_MENU, // Print, Load Sheet, Van, Stock Available For Sale (WMS developer)
 ];
 
 /** Pages the given role may open. */
