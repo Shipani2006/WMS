@@ -9,6 +9,8 @@ import * as stock from './stock.service.js';
 
 const router = Router();
 router.use(authenticate);
+// Every :id in this module is a number; anything else is simply not found (not a database error).
+router.param('id', (_req, res, next, id) => (/^\d+$/.test(id) ? next() : res.status(404).json({ success: false, message: 'Record not found.' })));
 
 router.get('/options', asyncHandler(async (_req, res) =>
   sendSuccess(res, { message: 'WMS options.', data: await service.getOptions() })));

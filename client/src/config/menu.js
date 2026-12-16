@@ -68,8 +68,7 @@ export const MENU = [
   { key: 'report-bale-transaction', section: 'trans', group: 'Reports', label: 'Bale Transaction Report', path: '/wms-trans/reports/bale-transaction-report', roles: EVERYONE, component: BaleTransactionReportPage },
   { key: 'report-delete-bale', section: 'trans', group: 'Reports', label: 'Delete Bale', path: '/wms-trans/reports/delete-bale', roles: [ROLES.ADMIN, ROLES.HEAD], component: DeleteBalePage },
   { key: 'report-activity-log', section: 'trans', group: 'Reports', label: 'Activity Log Report', path: '/wms-trans/reports/activity-log-report', roles: EVERYONE, component: ActivityLogReportPage },
-  { key: 'print', section: 'trans', label: 'Print', path: '/wms-trans/print', roles: EVERYONE, component: emptyTab('Print') },
-  ...SHEET_MENU, // Load Sheet, Van, Stock Available For Sale (WMS developer)
+  ...SHEET_MENU, // Print, Load Sheet, Van, Stock Available For Sale (WMS developer)
 ];
 
 /** Pages the given role may open. */

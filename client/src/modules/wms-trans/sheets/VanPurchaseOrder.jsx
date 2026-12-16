@@ -4,6 +4,7 @@ import SheetTable from './SheetTable';
 import { fmt, fmtDate, monthStart, printSlip, today } from './format';
 import '../../wms/wms.css';
 
+const VENDOR_LIMIT = 100;
 const BLANK = {
   locationId: '', vehicleNumber: '', driverName: '', telecallerName: '', loadmanCount: '', loadmanNames: '',
   vendorId: '', materialTypes: [], estimatedQty: '', vendorLocation: '', kilometerApprox: '',
@@ -37,8 +38,11 @@ export default function VanPurchaseOrder() {
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const vendors = useMemo(() => {
     const q = vendorFilter.trim().toLowerCase();
-    return q ? opts.vendors.filter((v) => `${v.code || ''} ${v.name}`.toLowerCase().includes(q)) : opts.vendors;
-  }, [opts.vendors, vendorFilter]);
+    const found = q ? opts.vendors.filter((v) => `${v.code || ''} ${v.name}`.toLowerCase().includes(q)) : opts.vendors;
+    const shown = found.slice(0, VENDOR_LIMIT); // the master has thousands of vendors: show the first matches only
+    const chosen = opts.vendors.find((v) => String(v.id) === String(form?.vendorId));
+    return chosen && !shown.includes(chosen) ? [chosen, ...shown] : shown;
+  }, [opts.vendors, vendorFilter, form?.vendorId]);
 
   const openNew = () => { setEditId(null); setForm({ ...BLANK, locationId: opts.locations[0]?.id || '' }); setTypeVehicle(false); setVendorFilter(''); setMsg(null); };
   const openEdit = (r) => {
@@ -139,7 +143,7 @@ export default function VanPurchaseOrder() {
             <Field label="No of Loadman" id="vf-lm"><input id="vf-lm" type="number" min="0" value={form.loadmanCount} onChange={set('loadmanCount')} /></Field>
             <Field label="Name of Loadmans" id="vf-lmn"><input id="vf-lmn" value={form.loadmanNames} onChange={set('loadmanNames')} maxLength={200} /></Field>
             <Field label="Vendor Name" id="vf-ven" required>
-              <input value={vendorFilter} onChange={(e) => setVendorFilter(e.target.value)} placeholder="Type to find a vendor" aria-label="Find vendor" />
+              <input value={vendorFilter} onChange={(e) => setVendorFilter(e.target.value)} placeholder="Type to find a vendor (first 100 matches shown)" aria-label="Find vendor" />
               <select id="vf-ven" value={form.vendorId} onChange={set('vendorId')} required size={4}>
                 {vendors.map((v) => <option key={v.id} value={v.id}>{v.code ? `${v.code} ` : ''}{v.name}</option>)}
               </select>
