@@ -26,3 +26,7 @@
 .data-table__pages button:hover:not(:disabled):not(.is-current) { background: var(--color-hover); }
 .data-table__pages button.is-current { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-on-primary); }
 .data-table__pages button:disabled { color: var(--color-text-muted); cursor: not-allowed; }
+
+/* narrow screens: the page buttons wrap instead of pushing the page sideways */
+.data-table__pages { flex-wrap: wrap; max-width: 100%; }
+@media (max-width: 480px) { .data-table__pages button { padding: 0 var(--space-2); } }

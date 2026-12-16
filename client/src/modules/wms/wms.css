@@ -437,3 +437,7 @@ h1.wbc__crumb { margin: 0 0 6px; }
 /* accessibility: darker greens so white-on-green buttons and the big green weights reach 4.5:1 */
 .wbc__btn--green { background: #15803d; }
 .wbc__big { color: #11700f; }
+
+/* Edit/Print/Submit link-buttons in the van and load-sheet grids: readable blue (>= 4.5:1) */
+.wbc__link--blue { color: #1a56b0; }
+.wbc__crumb { color: #4a4f63; }
