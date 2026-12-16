@@ -116,3 +116,27 @@ body.no-scroll {
 .table thead th,
 .grid-table thead th { background: var(--color-neutral-soft); color: var(--color-text); font-weight: var(--font-weight-semibold); }
 .wbc__tablewrap, .wsx__wrap, .data-table__scroll { border: 1px solid var(--color-table-border) !important; border-radius: var(--radius-md); }
+
+/* ---- Table polish: card-like frame, clear header, zebra rows, comfortable rows, strong hover ---- */
+.data-table__scroll, .wbc__tablewrap, .wsx__wrap { box-shadow: var(--shadow-sm); background: var(--color-surface); }
+.data-table__table, .wbc__table, .grid-table { font-size: var(--font-size-md); }
+.data-table__table thead th, .wbc__table thead th, .grid-table thead th {
+  position: sticky; top: 0; z-index: 1;
+  background: #e9eefb; color: #1f2a52;
+  font-size: var(--font-size-xs); font-weight: var(--font-weight-bold);
+  text-transform: uppercase; letter-spacing: 0.04em;
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 2px solid var(--color-primary) !important;
+}
+.data-table__table tbody td, .wbc__table tbody td, .grid-table tbody td { padding: 11px var(--space-4); color: var(--color-text); }
+.data-table__table tbody tr:nth-child(even) td, .wbc__table tbody tr:nth-child(even) td, .grid-table tbody tr:nth-child(even) td { background: #f6f8fd; }
+.data-table__table tbody tr:hover td, .wbc__table tbody tr:hover td, .grid-table tbody tr:hover td { background: var(--color-primary-soft); }
+.wbc__table tfoot th, .grid-table tfoot th { background: #e9eefb; color: #1f2a52; font-weight: var(--font-weight-bold); }
+.data-table__table td:first-child, .wbc__table td:first-child { font-weight: var(--font-weight-medium); }
+
+/* toolbar above and pager below the tables */
+.data-table__bar, .wsx__tools { padding: var(--space-1) 0 var(--space-2); }
+.data-table__footer, .wsx__pager { padding-top: var(--space-3); }
+.data-table__pages button.is-current { box-shadow: 0 2px 6px color-mix(in srgb, var(--color-primary) 40%, transparent); }
+.wsx__pager .wbc__btn--sm { min-width: 84px; }
+.data-table__empty, .wbc__empty { padding: var(--space-8) var(--space-4) !important; font-style: italic; }
