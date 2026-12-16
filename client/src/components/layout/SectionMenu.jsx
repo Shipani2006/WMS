@@ -6,10 +6,15 @@
 import { useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { ChevronDown, ChevronRight } from 'lucide-react';
+import { DEFAULT_ICON, GROUP_ICONS, ITEM_ICONS } from '../../config/menuIcons';
 import { getSectionPages, getSectionTree, sectionOfPath } from '../../config/menu';
 import { useAuth } from '../../context/AuthContext';
 import './SectionMenu.css';
 
+const Lead = ({ icon: Icon, label }) => (
+  <span className="section-menu__lead"><Icon size={17} aria-hidden="true" className="section-menu__icon" /><span>{label}</span></span>
+);
+const itemIcon = (item) => ITEM_ICONS[item.key] || DEFAULT_ICON;
 const linkClass = ({ isActive }) => ['section-menu__link', isActive && 'section-menu__link--active'].filter(Boolean).join(' ');
 
 export default function SectionMenu({ onNavigate }) {
@@ -28,18 +33,18 @@ export default function SectionMenu({ onNavigate }) {
       <ul className="section-menu__list">
         {tree.map((node) => {
           if (node.type === 'item') {
-            return <li key={node.item.key}><NavLink to={node.item.path} onClick={onNavigate} className={linkClass}>{node.item.label}</NavLink></li>;
+            return <li key={node.item.key}><NavLink to={node.item.path} onClick={onNavigate} className={linkClass}><Lead icon={itemIcon(node.item)} label={node.item.label} /></NavLink></li>;
           }
           const open = opened.includes(node.label);
           return (
             <li key={node.label}>
               <button type="button" className="section-menu__group" aria-expanded={open} onClick={() => toggle(node.label)}>
-                <span>{node.label}</span>
+                <Lead icon={GROUP_ICONS[node.label] || DEFAULT_ICON} label={node.label} />
                 {open ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronRight size={16} aria-hidden="true" />}
               </button>
               {open && (
                 <ul className="section-menu__list section-menu__list--nested">
-                  {node.items.map((i) => <li key={i.key}><NavLink to={i.path} onClick={onNavigate} className={linkClass}>{i.label}</NavLink></li>)}
+                  {node.items.map((i) => <li key={i.key}><NavLink to={i.path} onClick={onNavigate} className={linkClass}><Lead icon={itemIcon(i)} label={i.label} /></NavLink></li>)}
                 </ul>
               )}
             </li>
