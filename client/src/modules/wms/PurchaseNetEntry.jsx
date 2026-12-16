@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pencil } from 'lucide-react';
+import { Pencil, Trash2 } from 'lucide-react';
 import { wmsService } from './wmsService';
 import './wms.css';
 
@@ -15,6 +15,7 @@ export default function PurchaseNetEntry() {
   const [form, setForm] = useState(EMPTY);
   const [items, setItems] = useState([]);
   const [history, setHistory] = useState([]);
+  const [q, setQ] = useState('');
   const [saved, setSaved] = useState(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
@@ -185,8 +186,8 @@ export default function PurchaseNetEntry() {
           <div className="wbc__row"><label>Weight</label><output className="wbc__big">{fmt(form.weight)}</output></div>
           <div className="wbc__btns">
             <button type="button" className="wbc__btn wbc__btn--blue" onClick={clear}>Clear</button>
-            <button type="button" className="wbc__btn wbc__btn--green" onClick={getWeight}>Get Weight</button>
-            <button type="button" className="wbc__btn wbc__btn--blue" onClick={addItem}>Add</button>
+            <button type="button" className="wbc__btn wbc__btn--green" data-key="F1" onClick={getWeight}>Get Weight</button>
+            <button type="button" className="wbc__btn wbc__btn--blue" data-key="F2" onClick={addItem}>Add</button>
           </div>
         </fieldset>
 
@@ -208,27 +209,28 @@ export default function PurchaseNetEntry() {
             </div>
           </div>
           <div className="wbc__btns">
-            <button type="button" className="wbc__btn wbc__btn--blue" onClick={print}>Weighment Print</button>
-            <button type="button" className="wbc__btn wbc__btn--blue" onClick={print}>Invoice Print</button>
-            <button type="button" className="wbc__btn wbc__btn--darkgreen" disabled={!saved || confirmed} onClick={confirmBill}>Confirm</button>
-            <button type="button" className="wbc__btn wbc__btn--red" disabled={locked || busy} onClick={finish}>{busy ? 'Saving…' : 'Finish'}</button>
+            <button type="button" className="wbc__btn wbc__btn--blue" data-key="F7" onClick={print}>Weighment Print</button>
+            <button type="button" className="wbc__btn wbc__btn--blue" data-key="F8" onClick={print}>Invoice Print</button>
+            <button type="button" className="wbc__btn wbc__btn--darkgreen" data-key="Ctrl+G" disabled={!saved || confirmed} onClick={confirmBill}>Confirm</button>
+            <button type="button" className="wbc__btn wbc__btn--red" data-key="F9" disabled={locked || busy} onClick={finish}>{busy ? 'Saving…' : 'Finish'}</button>
           </div>
         </div>
 
         {/* ---------- Searching Entry ---------- */}
         <div className="wbc__panel wbc__search">
-          <div className="wbc__searchhead">
-            <span className="wbc__legend">Searching Entry</span>
-            <button type="button" className="wbc__btn wbc__btn--navy wbc__btn--sm" onClick={loadHistory}>Refresh</button>
+          <div className="wbc__legend">Searching Entry</div>
+          <div className="wbc__searchbar">
+            <input aria-label="Search entries" value={q} onChange={(e) => setQ(e.target.value)} />
+            <button type="button" data-key="F5" className="wbc__btn wbc__btn--blue wbc__btn--sm" onClick={loadHistory}>Refresh</button>
           </div>
           <div className="wbc__tablewrap">
             <table className="wbc__table">
               <thead><tr><th>Bill No</th><th>InvoiceDate</th><th>Vendor Name</th><th>Vehicle Number</th><th>Delete</th></tr></thead>
               <tbody>
-                {history.map((h) => (
+                {history.filter((h) => !q || JSON.stringify(h).toLowerCase().includes(q.toLowerCase())).map((h) => (
                   <tr key={h.id} className={saved?.id === h.id ? 'is-active' : ''} onClick={() => openRow(h)}>
                     <td>{h.billNo}</td><td>{fmtDate(h.createdAt)}</td><td>{h.partyName}</td><td>{h.vehicleNumber}</td>
-                    <td><button type="button" className="wbc__link" disabled={h.status === 'confirmed'} onClick={(e) => removeRow(h, e)}>Delete</button></td>
+                    <td><button type="button" className="wbc__icon" aria-label="Delete bill" disabled={h.status === 'confirmed'} onClick={(e) => removeRow(h, e)}><Trash2 size={13} aria-hidden="true" /></button></td>
                   </tr>
                 ))}
                 {history.length === 0 && <tr><td colSpan={5} className="wbc__empty">No entries yet.</td></tr>}
@@ -248,7 +250,7 @@ export default function PurchaseNetEntry() {
         <div className="wbc__tablewrap">
           <table className="wbc__table">
             <thead>
-              <tr><th>Sno</th><th>Material Type</th><th>Material Name</th><th>Weighment Name</th><th>Material Weight</th><th>Rate (₹)</th><th>Rate Adjust (₹)</th><th>Final Rate (₹)</th><th>Moisture / Rust</th><th>Print</th><th>Delete</th></tr>
+              <tr><th>Sno</th><th>Material Type</th><th>Material Name</th><th>Weighment Name</th><th>Material Weight</th><th>Rate (₹)</th><th>Rate Adjust (₹)</th><th>Edit</th><th>Final Rate (₹)</th><th>Moisture / Rust</th><th>Add</th><th>Sub Items</th><th>Print</th><th>Delete</th></tr>
             </thead>
             <tbody>
               {items.map((it, i) => (
@@ -256,13 +258,14 @@ export default function PurchaseNetEntry() {
                   <td>{i + 1}</td><td>{it.materialType}</td><td>{it.materialName}</td><td>{it.weighbridge}</td><td>{fmt(it.materialWeight)}</td>
                   <td>{locked ? fmt(it.rate) : <input type="number" min="0" value={it.rate} aria-label="Rate" onChange={(e) => editItem(i, 'rate', e.target.value)} />}</td>
                   <td>{locked ? fmt(it.rateAdjust) : <input type="number" value={it.rateAdjust} aria-label="Rate adjust" onChange={(e) => editItem(i, 'rateAdjust', e.target.value)} />}</td>
+                  <td>{!locked && <button type="button" className="wbc__icon" aria-label="Edit rate" onClick={(e) => e.currentTarget.closest('tr').querySelector('input[aria-label="Rate"]')?.focus()}><Pencil size={12} aria-hidden="true" /></button>}</td>
                   <td>{fmt(locked ? it.finalRate : (Number(it.rate) || 0) + (Number(it.rateAdjust) || 0))}</td>
                   <td>{locked ? fmt(it.moisture) : <input type="number" min="0" max="100" value={it.moisture} aria-label="Moisture" onChange={(e) => editItem(i, 'moisture', e.target.value)} />}</td>
-                  <td><button type="button" className="wbc__link wbc__link--blue" disabled={!saved} onClick={print}>Print</button></td>
-                  <td>{!locked && <button type="button" className="wbc__link" onClick={() => setItems((l) => l.filter((_, idx) => idx !== i))}>Delete</button>}</td>
+                  <td /><td /><td><button type="button" className="wbc__link wbc__link--blue" disabled={!saved} onClick={print}>Print</button></td>
+                  <td>{!locked && <button type="button" className="wbc__icon" aria-label="Delete row" onClick={() => setItems((l) => l.filter((_, idx) => idx !== i))}><Trash2 size={13} aria-hidden="true" /></button>}</td>
                 </tr>
               ))}
-              {items.length === 0 && <tr><td colSpan={11} className="wbc__empty">No materials added.</td></tr>}
+              {items.length === 0 && <tr><td colSpan={14} className="wbc__empty">No materials added.</td></tr>}
             </tbody>
           </table>
         </div>
