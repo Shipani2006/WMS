@@ -115,6 +115,7 @@ router.put('/bills/:id/bill-no', canChange, asyncHandler(async (req, res) => sen
 
 // ---- Reports (any signed-in user) ----
 router.get('/reports/bills', asyncHandler(async (req, res) => sendSuccess(res, { data: await billReport.listBills(req.query) })));
+router.get('/reports/bills/legs', asyncHandler(async (req, res) => sendSuccess(res, { data: await billReport.billLegs(req.query.billNo) })));
 router.get('/reports/stock', asyncHandler(async (req, res) => sendSuccess(res, { data: await baleReport.stockReport(req.query) })));
 router.get('/reports/stock/materials', asyncHandler(async (_req, res) => sendSuccess(res, { data: { items: await baleReport.stockMaterials() } })));
 router.get('/reports/bale-conversions', asyncHandler(async (req, res) => sendSuccess(res, { data: await baleReport.baleConversions(req.query) })));

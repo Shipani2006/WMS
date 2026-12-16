@@ -75,3 +75,30 @@ export async function vehicleTransactionWorkbook(q) {
   }
   return { buffer: Buffer.from(await wb.xlsx.writeBuffer()), name: `Vehicle Transcation${ddmmyyyy(q.to)}.xlsx` };
 }
+
+/**
+ * The weighing legs behind one bill (the old Detail report): Sno, party, load type, gross, tare, net.
+ * Bills made in the WMS tab keep their material lines, so they have legs; the imported old bills only
+ * have totals, so for them `legs` is empty and `hasLegs` is false.
+ */
+export async function billLegs(billNo) {
+  const no = text(billNo, 40);
+  if (!no) throw new AppError('Bill number is required.', 400);
+  const [[bill]] = await pool.query(
+    `SELECT b.bill_no AS billNo, DATE_FORMAT(b.bill_date,'%Y-%m-%d') AS billDate, b.p_type AS pType, b.vehicle_no AS vehicleNo, b.party_name AS partyName,
+            b.load_weight AS loadWeight, b.empty_weight AS emptyWeight, b.net_weight AS netWeight, COALESCE(l.name,'') AS location
+       FROM ${ALL_BILLS} LEFT JOIN wms_locations l ON l.id = b.location_id WHERE b.bill_no = ? LIMIT 1`,
+    [no]
+  );
+  if (!bill) throw new AppError('Bill not found.', 404);
+  const [items] = await pool.query(
+    `SELECT i.material_name AS materialName, i.gross_weight AS gross, i.material_weight AS net, w.direction, w.party_name AS partyName
+       FROM wms_weighments w JOIN wms_weighment_items i ON i.weighment_id = w.id WHERE w.bill_no = ? ORDER BY i.id`,
+    [no]
+  );
+  const legs = items.map((r, i) => ({
+    sno: i + 1, supplier: r.partyName || bill.partyName, material: r.materialName, loadType: 'Load',
+    gross: Number(r.gross), tare: Number(r.gross) - Number(r.net), net: Number(r.net),
+  }));
+  return { bill: { ...bill, loadWeight: Number(bill.loadWeight), emptyWeight: Number(bill.emptyWeight), netWeight: Number(bill.netWeight) }, legs, hasLegs: legs.length > 0 };
+}

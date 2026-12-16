@@ -41,7 +41,7 @@ export default function PartyWisePurchaseReportPage() {
 
   return (
     <div style={{ display: 'grid', gap: 'var(--space-4)', gridTemplateColumns: 'minmax(0, 1fr)' }}>
-      <PageHeader title="PartyWise Purchase Report" />
+      <PageHeader title="PartyWise Purchase Report" subtitle="POP Report: Location, Vendor, Material Group, Quantity and Moisture % per vendor (used for the Point-of-Purchase check against Zoho Books)" />
       <Card>
         {error && <Alert tone="danger">{error}</Alert>}
         <form onSubmit={(e) => { e.preventDefault(); setError(''); setParams(clean()); }} style={{ display: 'grid', gap: 'var(--space-4)', marginBottom: 'var(--space-4)' }}>
