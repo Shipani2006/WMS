@@ -6,7 +6,7 @@
 import { pool } from '../../config/db.js';
 import { AppError } from '../../utils/AppError.js';
 import { recordAudit } from '../audit-logs/audit-logs.service.js';
-import { BALE_MATERIALS } from './stock.service.js';
+import { BALE_MATERIALS, looseReport } from './stock.service.js';
 
 const SITE = { name: 'Bhosari- pune', code: 'BH' }; // the weighbridge site this app runs for (same as the BH/GP bills)
 const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -63,10 +63,22 @@ export async function createConversion(input, req) {
   try {
     await conn.beginTransaction();
     const loc = await site(conn);
+    // Stock guard: converting more than the loose stock on hand needs an explicit OK (the app only sees ledger + van sheet stock).
+    if (!input.allowShortage) {
+      const onHand = await looseReport({ locationIds: [loc.id], itemIds: [...ids.values()] });
+      const have = new Map(onHand.map((o) => [o.materialName, Number(o.weight)]));
+      const need = new Map();
+      for (const x of rows) need.set(x.name, r2((need.get(x.name) || 0) + x.weight));
+      const short = [...need].filter(([nm, w]) => w > (have.get(nm) || 0) + 0.001)
+        .map(([nm, w]) => ({ materialName: nm, available: have.get(nm) || 0, needed: w }));
+      if (short.length) {
+        throw new AppError(`Not enough stock: ${short.map((s) => `${s.materialName} has ${s.available} kg, needs ${s.needed} kg`).join('; ')}.`, 409, { shortage: short });
+      }
+    }
     const prefix = `${SITE.code}/ASM/${financialYear()}/`;
     const [[m]] = await conn.query(
       "SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(bill_no, '/', -1) AS UNSIGNED)), 0) AS mx FROM wms_trans_bale_conversions WHERE bill_no LIKE ? FOR UPDATE", [`${prefix}%`]);
-    const billNo = `${prefix}${String(m.mx + 1).padStart(4, '0')}`;
+    const billNo = `${prefix}${String(Number(m.mx) + 1).padStart(4, '0')}`;
     const [r] = await conn.query(
       "INSERT INTO wms_trans_bale_conversions (bill_no, location_id, bill_date, from_material, to_material, bale_count, weight, status) VALUES (?, ?, CURDATE(), ?, ?, 1, ?, 'Open')",
       [billNo, loc.id, fromText, toMaterial, total]

@@ -53,7 +53,7 @@ export default function LoadSheetReport() {
 
   return (
     <div className="wbc">
-      <div className="wbc__crumb">Load Sheet &gt; Load Sheet Report&gt;</div>
+      <h1 className="wbc__crumb">Load Sheet &gt; Load Sheet Report&gt;</h1>
       {msg && <div className={`wbc__msg wbc__msg--${msg.type}`} role="status">{msg.text}</div>}
       <form className="wbc__panel wsx__filters" onSubmit={search}>
         <div className="wsx__field"><label htmlFor="lr-from">From Date</label><input id="lr-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></div>

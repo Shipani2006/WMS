@@ -4,6 +4,7 @@ const unwrap = (res) => res.data.data;
 
 export const wmsService = {
   options: () => api.get('/wms/options').then(unwrap),
+  partners: (kind, q) => api.get('/wms/partners', { params: { kind, q } }).then(unwrap),
   reading: (bridge, below = 0) => api.get('/wms/weighbridge/reading', { params: { bridge, below } }).then(unwrap),
   list: (q = '', kind = '') => api.get('/wms/weighments', { params: { q, kind } }).then(unwrap),
   saleOrders: () => api.get('/wms/sale-orders').then(unwrap),

@@ -60,7 +60,7 @@ export async function listWeighments({ q = '', kind = '' } = {}) {
 export async function getWeighment(id) {
   const [[w]] = await pool.query(
     `SELECT id, bill_no AS billNo, vehicle_number AS vehicleNumber, transaction_type AS transactionType,
-            location_type AS locationType, party_id AS partyId, party_name AS partyName, direction,
+            location_type AS locationType, party_id AS partyId, partner_id AS partnerId, party_name AS partyName, direction,
             supervisor_name AS supervisorName, weighbridge, gross_weight AS grossWeight,
             tare_weight AS tareWeight, material_weight AS materialWeight, remarks,
             eway_bill_no AS ewayBillNo, dispatched_at AS dispatchedAt, sale_order_id AS saleOrderId, entry_kind AS entryKind,
@@ -119,7 +119,17 @@ export async function createWeighment(rawInput, req) {
   const direction = input.transactionType === 'Purchase' ? 'IN' : 'OUT';
 
   let party = null;
-  if (input.partyId) {
+  let partnerId = null;
+  if (input.partnerId) {
+    // customer / vendor picked from the Business Partner master
+    const wanted = input.transactionType === 'Purchase' ? 'Vendor' : 'Customer';
+    const [[bp]] = await pool.query('SELECT id, party_name AS name, party_type AS type, status FROM wms_business_partners WHERE id = ?', [input.partnerId]);
+    if (!bp) throw new AppError('Selected customer / vendor was not found.', 400);
+    if (bp.type !== wanted) throw new AppError(`Select a ${wanted.toLowerCase()} for a ${input.transactionType.toLowerCase()}.`, 400);
+    if (bp.status !== 'Active') throw new AppError('That party is inactive.', 400);
+    party = { id: null, name: bp.name };
+    partnerId = bp.id;
+  } else if (input.partyId) {
     const [[p]] = await pool.query('SELECT id, name FROM wms_parties WHERE id = ?', [input.partyId]);
     if (!p) throw new AppError('Selected customer / vendor was not found.', 400);
     party = p;
@@ -128,21 +138,23 @@ export async function createWeighment(rawInput, req) {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
+    const prefix = `BH/GP/${financialYear()}/`;
+    const [[last]] = await conn.query(
+      "SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(bill_no, '/', -1) AS UNSIGNED)), 0) AS mx FROM wms_weighments WHERE bill_no LIKE ? FOR UPDATE", [`${prefix}%`]);
+    const billNo = `${prefix}${String(Number(last.mx) + 1).padStart(5, '0')}`;
     const [result] = await conn.query(
       `INSERT INTO wms_weighments
-         (vehicle_number, transaction_type, location_type, party_id, party_name, sale_order_id, entry_kind, direction, supervisor_name,
+         (bill_no, vehicle_number, transaction_type, location_type, party_id, partner_id, party_name, sale_order_id, entry_kind, direction, supervisor_name,
           weighbridge, gross_weight, tare_weight, material_weight, remarks, eway_bill_no, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        vehicle, input.transactionType, input.locationType, party?.id ?? null, party?.name ?? null, saleOrder?.id ?? null, saleOrder ? 'sale' : net ? 'net' : 'gross', direction,
+        billNo, vehicle, input.transactionType, input.locationType, party?.id ?? null, partnerId, party?.name ?? null, saleOrder?.id ?? null, saleOrder ? 'sale' : net ? 'net' : 'gross', direction,
         input.supervisorName || null, input.weighbridge, gross, tare, materialWeight,
         input.remarks ? String(input.remarks).slice(0, 500) : null,
         input.ewayBillNo ? String(input.ewayBillNo).trim().slice(0, 30) : null, req.user.id,
       ]
     );
     const id = result.insertId;
-    const billNo = `BH/GP/${financialYear()}/${String(id).padStart(5, '0')}`;
-    await conn.query('UPDATE wms_weighments SET bill_no = ? WHERE id = ?', [billNo, id]);
 
     for (const it of items) {
       const rate = num(it.rate);
@@ -231,4 +243,16 @@ export async function deleteWeighment(id, req) {
     oldValues: { billNo: w.billNo, vehicleNumber: w.vehicleNumber, materialWeight: w.materialWeight },
   });
   return { id };
+}
+
+/** Type-ahead for the weighment party box: active vendors (purchase) or customers (sales) from the Business Partner master. */
+export async function searchPartners({ kind = 'customer', q = '' } = {}) {
+  const type = kind === 'vendor' ? 'Vendor' : 'Customer';
+  const like = `%${String(q).trim()}%`;
+  const [rows] = await pool.query(
+    `SELECT id, party_name AS name FROM wms_business_partners
+      WHERE party_type = ? AND status = 'Active' AND party_name LIKE ? ORDER BY party_name LIMIT 40`,
+    [type, like]
+  );
+  return rows;
 }

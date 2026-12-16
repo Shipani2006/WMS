@@ -19,8 +19,9 @@ function greeting() {
 }
 
 /** Change vs the same days last month, as a small chip. */
-function Delta({ cur, prev }) {
-  if (!prev) return <span className="kpi__note">No data last month</span>;
+function Delta({ cur, prev, days }) {
+  // a % change is only meaningful when last month has a real run of days to compare with
+  if (!prev || days < 7) return <span className="kpi__note">No comparable data last month</span>;
   const pct = ((cur - prev) / prev) * 100;
   const up = pct >= 0;
   const Icon = up ? ArrowUpRight : ArrowDownRight;
@@ -175,10 +176,10 @@ export default function DashboardPage() {
 
       <section className="dash__kpis" aria-label="Key figures">
         <Kpi icon={Scale} tone="blue" label="Net weight · this month" value={tons(d.month.kg)} unit="t">
-          <Delta cur={d.month.kg} prev={d.prevMonth.kg} />
+          <Delta cur={d.month.kg} prev={d.prevMonth.kg} days={d.prevMonth.days} />
         </Kpi>
         <Kpi icon={FileText} tone="green" label="Bills · this month" value={fmt(d.month.bills)}>
-          <Delta cur={d.month.bills} prev={d.prevMonth.bills} />
+          <Delta cur={d.month.bills} prev={d.prevMonth.bills} days={d.prevMonth.days} />
         </Kpi>
         <Kpi icon={FileText} tone="violet" label="Today" value={fmt(d.today.bills)} unit="bills">
           <span className="kpi__note">{tons(d.today.kg)} t net weight</span>
@@ -226,17 +227,17 @@ export default function DashboardPage() {
           </div>
           <div className="dash__table-wrap">
             <table className="dtable">
-              <thead><tr><th>Bill no</th><th>Type</th><th>Location</th><th>Party</th><th className="r">Net (kg)</th><th>Status</th></tr></thead>
+              <thead><tr><th>Bill no</th><th>Type / location</th><th>Party</th><th className="r">Net (kg)</th><th>Status</th></tr></thead>
               <tbody>
                 {d.recent.map((r) => (
                   <tr key={r.billNo}>
                     <td><b>{r.billNo}</b><small>{dmy(r.billDate)} · {r.vehicleNo}</small></td>
-                    <td>{r.pType}</td><td>{r.location}</td><td className="ell" title={r.partyName}>{r.partyName}</td>
+                    <td><b>{r.pType}</b><small>{r.location}</small></td><td className="ell" title={r.partyName}>{r.partyName}</td>
                     <td className="r">{fmt(r.netWeight, 2)}</td>
                     <td><span className={`pill pill--${statusTone(r.status)}`}>{r.status || '—'}</span></td>
                   </tr>
                 ))}
-                {d.recent.length === 0 && <tr><td colSpan={6} className="dash__empty">No bills yet.</td></tr>}
+                {d.recent.length === 0 && <tr><td colSpan={5} className="dash__empty">No bills yet.</td></tr>}
               </tbody>
             </table>
           </div>

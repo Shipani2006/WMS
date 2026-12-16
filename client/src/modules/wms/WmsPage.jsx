@@ -30,8 +30,10 @@ export default function WmsPage() {
   useEffect(() => {
     if (!open) return undefined;
     const close = (e) => { if (!menuRef.current?.contains(e.target)) setOpen(false); };
+    const esc = (e) => { if (e.key === 'Escape') { setOpen(false); menuRef.current?.querySelector('.deskapp__tool')?.focus(); } };
     document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); };
   }, [open]);
 
   // F1, F2, F5, F7, F8, F9 and Ctrl+G press the matching button of the open screen.
@@ -74,7 +76,7 @@ export default function WmsPage() {
         <div className="deskapp__welcome">Welcome, {user?.name}</div>
       </div>
 
-      <div className="deskapp__body">
+      <div className={`deskapp__body${screen ? '' : ' deskapp__body--home'}`}>
         {screen ? screen.render() : (
           <section className="wms-home">
             <WeighbridgeScene />

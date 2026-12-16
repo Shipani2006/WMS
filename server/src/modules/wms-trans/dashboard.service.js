@@ -20,7 +20,7 @@ export async function getDashboard() {
 
   const [[day]] = await pool.query(`SELECT COUNT(*) AS bills, COALESCE(SUM(net_weight),0) AS kg FROM ${ALL_BILLS} WHERE b.bill_date = ?`, [today]);
   const [[month]] = await pool.query(`SELECT COUNT(*) AS bills, COALESCE(SUM(net_weight),0) AS kg FROM ${ALL_BILLS} WHERE b.bill_date BETWEEN ? AND ?`, [monthStart, today]);
-  const [[prev]] = await pool.query(`SELECT COUNT(*) AS bills, COALESCE(SUM(net_weight),0) AS kg FROM ${ALL_BILLS} WHERE b.bill_date BETWEEN ? AND ?`, [prevStart, prevEnd]);
+  const [[prev]] = await pool.query(`SELECT COUNT(*) AS bills, COUNT(DISTINCT b.bill_date) AS days, COALESCE(SUM(net_weight),0) AS kg FROM ${ALL_BILLS} WHERE b.bill_date BETWEEN ? AND ?`, [prevStart, prevEnd]);
 
   const [trendRows] = await pool.query(
     `SELECT DATE_FORMAT(b.bill_date,'%Y-%m-%d') AS d, COUNT(*) AS bills, COALESCE(SUM(b.net_weight),0) AS kg FROM ${ALL_BILLS} WHERE b.bill_date BETWEEN ? AND ? GROUP BY b.bill_date`,
@@ -58,7 +58,7 @@ export async function getDashboard() {
     asOf: today,
     today: { bills: num(day.bills), kg: num(day.kg) },
     month: { bills: num(month.bills), kg: num(month.kg) },
-    prevMonth: { bills: num(prev.bills), kg: num(prev.kg) },
+    prevMonth: { bills: num(prev.bills), kg: num(prev.kg), days: num(prev.days) },
     trend,
     byLocation: locRows.map((r) => ({ name: r.name, bills: num(r.bills), kg: num(r.kg) })),
     byType: typeRows.map((r) => ({ name: r.name, bills: num(r.bills), kg: num(r.kg) })),

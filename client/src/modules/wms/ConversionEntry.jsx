@@ -55,7 +55,14 @@ export default function ConversionEntry() {
     if (!toMaterial) return fail('Select the material to convert to.');
     setBusy(true);
     try {
-      const r = await wmsService.convert({ toMaterial, items: rows });
+      let r;
+      try {
+        r = await wmsService.convert({ toMaterial, items: rows });
+      } catch (e) {
+        if (e.response?.status !== 409 || !e.response?.data?.data?.shortage) throw e;
+        if (!window.confirm(`${e.response.data.message}\n\nConvert anyway? The loose stock will go negative.`)) { setBusy(false); return; }
+        r = await wmsService.convert({ toMaterial, items: rows, allowShortage: true });
+      }
       setBillNo(r.billNo);
       setMsg({ type: 'ok', text: `Converted. Bill number ${r.billNo}.` });
       setRows([]);
@@ -73,7 +80,7 @@ export default function ConversionEntry() {
 
   return (
     <div className="wbc wbc--conv">
-      <div className="wbc__crumb">Weighment &gt; Conversion&gt;</div>
+      <h1 className="wbc__crumb">Weighment &gt; Conversion&gt;</h1>
       {msg && <div className={`wbc__msg wbc__msg--${msg.type}`} role="status">{msg.text}</div>}
 
       <div className="wbc__convgrid">
@@ -112,7 +119,7 @@ export default function ConversionEntry() {
               {opts.toMaterials.map((m) => <option key={m}>{m}</option>)}
             </select>
           </div>
-          <div className="wbc__row"><label>Bill No</label><input value={billNo} readOnly aria-label="Bill No" /></div>
+          <div className="wbc__row"><label>Bill No</label><input aria-label="Bill No" value={billNo} readOnly aria-label="Bill No" /></div>
           <div className="wbc__row"><label>Weight</label><output className="wbc__big wbc__big--grey">{total ? fmt(total) : ''}</output></div>
           <div className="wbc__btns wbc__btns--left">
             <button type="button" className="wbc__btn wbc__btn--red" disabled={busy} onClick={convert}>{busy ? 'Converting…' : 'Convert'}</button>
