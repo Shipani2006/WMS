@@ -87,6 +87,8 @@ export async function updateBillNo(req, id, body) {
   // same shape as every bill: LOCATION/TYPE/FINANCIAL YEAR/NUMBER, e.g. BH/GP/2627/00012
   if (!/^[A-Z]{2}\/[A-Z]{2,4}\/\d{4}\/\d{1,8}$/.test(billNo)) throw new AppError('Check the highlighted fields.', 400, { errors: { billNo: 'Bill no looks like BH/GP/2627/00012' } });
   if (billNo === before.billNo) return before;
+  // the number stays in its own location's series, so a bill cannot move to another location
+  if (billNo.split('/')[0] !== String(before.billNo).split('/')[0]) throw new AppError('Check the highlighted fields.', 400, { errors: { billNo: `Bill no must start with ${String(before.billNo).split('/')[0]}/ (this bill's location)` } });
   try {
     const [[clash]] = await pool.query('SELECT 1 AS x FROM wms_weighments WHERE bill_no = ? UNION SELECT 1 FROM wms_trans_bills WHERE bill_no = ? LIMIT 1', [billNo, billNo]);
     if (clash) throw Object.assign(new Error('dup'), { code: 'ER_DUP_ENTRY' });

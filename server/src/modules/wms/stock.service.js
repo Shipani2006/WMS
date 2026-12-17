@@ -1,6 +1,6 @@
 /** WMS Trans > Stock Available For Sale: loose items and bale items reports. Owned by the WMS developer. */
 import { AppError } from '../../utils/AppError.js';
-import { isRealDate } from '../../utils/validate.js';
+import { isRealDate, istNow } from '../../utils/validate.js';
 import { pool } from '../../config/db.js';
 
 const isDate = (v) => isRealDate(v);
@@ -27,7 +27,7 @@ export async function getOptions() {
 
 export async function looseReport({ asOf, locationIds, groupIds, itemIds } = {}) {
   checkDate(asOf, 'As-on date');
-  const date = isDate(asOf) ? asOf : new Date().toISOString().slice(0, 10);
+  const date = isDate(asOf) ? asOf : istNow().toISOString().slice(0, 10);
   const where = [];
   const args = [date, date];
   const loc = ids(locationIds); const grp = ids(groupIds); const itm = ids(itemIds);
@@ -61,7 +61,7 @@ export async function looseReport({ asOf, locationIds, groupIds, itemIds } = {})
 
 export async function baleReport({ asOf, locationIds, materialNames } = {}) {
   checkDate(asOf, 'As-on date');
-  const date = isDate(asOf) ? asOf : new Date().toISOString().slice(0, 10);
+  const date = isDate(asOf) ? asOf : istNow().toISOString().slice(0, 10);
   const where = ["e.kind = 'bale'", 'e.entry_date <= ?'];
   const args = [date];
   const loc = ids(locationIds);

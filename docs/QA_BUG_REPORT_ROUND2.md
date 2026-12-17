@@ -70,3 +70,14 @@ Regression: `npm run qa` = api 128/128, security 34/34, fixes 110/110 (every fix
 - #6 weights typed by the client: the weighbridge here is a simulator; checking against the real reading needs the device feed.
 - #19 Load Sheet material is the mill's own list (e.g. 1100-LOCAL BOX BALE), not the weighment materials, so free text is correct. Not a bug.
 - #38 Inter Godown: the sending godown books its own Sales / Inter Godown bill, so stock is correct per location; no change.
+
+## Round 3 (extra hunt, all fixed)
+
+| # | Bug | Fix |
+|---|---|---|
+| R3-1 | Stock report "today" used the UTC date while weighment stock entries use the India date: a bill saved between 12:00 am and 5:30 am IST was missing from the default stock report. Conversion entries and the dashboard had the same mix. | `stock.service.js`, `conversion.service.js`, `dashboard.service.js` now use India date (`istNow()`). Not testable live outside those hours; checked by reading the code and the date in the ledger. |
+| R3-2 | Load sheet list with `from=0000-00-00` returned 500. | Date check uses `isRealDate` (400). |
+| R3-3 | A bill could be renumbered into another location's series (`BH/...` to `CH/...`). | Bill no must keep its own location code (400). |
+| R3-4 | Typing `%` in the bill search matched every bill. | `%` and `_` are escaped. |
+
+Also swept 30 id routes x 8 odd ids, 13 create routes x 11 odd bodies and 23 list/report routes x 12 odd query strings: no other 5xx.

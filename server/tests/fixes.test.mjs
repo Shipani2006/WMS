@@ -231,6 +231,15 @@ try {
       const dsh = await call('GET', '/wms-trans/dashboard', null, wt2);
       t('R2-3 location user dashboard is own location only', dsh.d?.byLocation?.every((l) => /cheemasandra/i.test(l.name)) !== false, JSON.stringify(dsh.d?.byLocation));
     }
+    // round 3
+    t('R3-1 load sheet list with date 0000-00-00 refused (not 500)', (await call('GET', '/wms/load-sheets?from=0000-00-00', null, admin)).s === 400);
+    const rn = keepW(await post({ vehicleNumber: 'FIX 03 RN 0001' }));
+    if (rn.d?.id) {
+      const mv = await call('PUT', `/wms-trans/bills/${rn.d.id}/bill-no`, { billNo: 'CH/GP/2627/09998' }, admin);
+      t('R3-2 a bill cannot be renumbered into another location series', mv.s === 400, mv.s + ' ' + mv.m);
+    }
+    const wc = await call('GET', '/wms/weighments?q=%25', null, admin);
+    t('R3-3 a typed % in search is plain text', Array.isArray(wc.d) && wc.d.length === 0, wc.d?.length);
     // activity log time is IST
     const istDay = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
     const act = await call('GET', `/wms-trans/reports/activity-log?from=${istDay}&to=${istDay}`, null, admin);

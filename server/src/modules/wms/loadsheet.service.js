@@ -7,7 +7,7 @@ import { recordAudit } from '../audit-logs/audit-logs.service.js';
 const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const r2 = (v) => Math.round(v * 100) / 100;
 const txt = (v, max) => { const s = String(v ?? '').trim().slice(0, max); return s || null; };
-const dateOrNull = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? v : null);
+const dateOrNull = (x) => (v.isRealDate(String(x || '')) ? x : null);
 
 const COLS = `id, inv_no AS invNo, DATE_FORMAT(load_date,'%Y-%m-%d') AS loadDate, lorry_no AS lorryNo,
   transport_name AS transportName, mill_name AS millName, material_name AS materialName,

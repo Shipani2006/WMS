@@ -3,6 +3,7 @@
  * Bills come from the same source as the Reports (imported bills + live WMS weighments).
  */
 import { pool } from '../../config/db.js';
+import { istNow } from '../../utils/validate.js';
 import { ALL_BILLS } from './bill-report.service.js';
 import * as van from '../wms/van.service.js';
 
@@ -12,7 +13,9 @@ const num = (v) => Number(v) || 0;
 export async function getDashboard({ locationId = 0 } = {}) {
   // a location user sees only their own location
   const SRC = locationId ? `(SELECT * FROM ${ALL_BILLS} WHERE b.location_id = ${Number(locationId)}) b` : ALL_BILLS;
-  const now = new Date();
+  // today in India, whatever the server's own time zone is (bills are dated in IST)
+  const ist = istNow();
+  const now = new Date(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate());
   const today = iso(now);
   const monthStart = iso(new Date(now.getFullYear(), now.getMonth(), 1));
   const prevStart = iso(new Date(now.getFullYear(), now.getMonth() - 1, 1));

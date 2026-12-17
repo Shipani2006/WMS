@@ -89,7 +89,7 @@ export async function createConversion(input, req) {
     const ledger = rows.map((x) => [loc.id, 'loose', ids.get(x.name), x.name, 0, -x.weight, SOURCE, billNo]);
     ledger.push([loc.id, 'bale', null, toMaterial, 1, total, SOURCE, billNo]);
     await conn.query('INSERT INTO wms_stock_entries (location_id, kind, item_id, item_name, bale_count, weight, source, note, entry_date) VALUES ?',
-      [ledger.map((l) => [...l, new Date().toISOString().slice(0, 10)])]);
+      [ledger.map((l) => [...l, v.istNow().toISOString().slice(0, 10)])]);
     await recordAudit({ req, conn, module: 'wms', action: 'conversion_created', summary: `Conversion ${billNo}: ${fromText} to ${toMaterial}, ${total} kg`, recordType: 'wms_trans_bale_conversions', recordId: r.insertId, recordLabel: billNo });
     await conn.commit();
     return { id: r.insertId, billNo, weight: total, toMaterial };

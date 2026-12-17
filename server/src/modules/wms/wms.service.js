@@ -62,7 +62,7 @@ export function readWeighbridge(bridge, below = 0) {
 }
 
 export async function listWeighments({ q = '', kind = '', locationId = 0 } = {}) {
-  const like = `%${q}%`;
+  const like = `%${String(q).replace(/[\\%_]/g, '\\$&')}%`; // a typed % or _ is just text
   const scope = locationId && LOCATION_CODES[locationId] ? `${LOCATION_CODES[locationId]}/%` : '%';
   const [rows] = await pool.query(
     `SELECT id, bill_no AS billNo, vehicle_number AS vehicleNumber, transaction_type AS transactionType,
