@@ -71,8 +71,8 @@ export async function login(username, password) {
   throw new AppError(INVALID_CREDENTIALS, 401);
 }
 
-const PASSWORD_RULE = 'Use at least 8 characters with a letter and a digit.';
-export const isStrongPassword = (p) => typeof p === 'string' && p.length >= 8 && p.length <= 200 && /[A-Za-z]/.test(p) && /\d/.test(p);
+const PASSWORD_RULE = 'Use 8 to 72 characters with a letter and a digit.';
+export const isStrongPassword = (p) => typeof p === 'string' && p.length >= 8 && Buffer.byteLength(p) <= 72 && /[A-Za-z]/.test(p) && /\d/.test(p);
 
 /** Cancels every token issued so far for this user (sign out everywhere). */
 export async function revokeTokens(userId) {

@@ -7,7 +7,7 @@
  */
 import { pool } from '../../config/db.js';
 import ExcelJS from 'exceljs';
-import { isRealDate } from '../../utils/validate.js';
+import { isRealDate, optId } from '../../utils/validate.js';
 import { AppError } from '../../utils/AppError.js';
 
 const text = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
@@ -36,7 +36,7 @@ export async function listBills(q) {
   if (!isDate(from) || !isDate(to)) throw new AppError('Choose the From date and To Date.', 400);
   if (from > to) throw new AppError('From date must not be after To Date.', 400);
   const where = ['b.bill_date BETWEEN ? AND ?']; const args = [from, to];
-  const loc = Number(q.locationId) || 0; if (loc) { where.push('b.location_id = ?'); args.push(loc); }
+  const loc = optId(q.locationId); if (loc) { where.push('b.location_id = ?'); args.push(loc); }
   const billNo = text(q.billNo, 40); if (billNo) { where.push('b.bill_no LIKE ?'); args.push(like(billNo)); }
   const vehicleNo = text(q.vehicleNo, 30); if (vehicleNo) { where.push("REPLACE(b.vehicle_no,' ','') LIKE ?"); args.push(like(vehicleNo.replace(/\s+/g, ''))); }
   const [rows] = await pool.query(

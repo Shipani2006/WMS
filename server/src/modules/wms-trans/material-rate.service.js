@@ -78,6 +78,9 @@ const by = (req) => req.user?.username || req.user?.name || null;
 export async function saveRates(req, body) {
   const s = await scope(body);
   const rates = cleanRates(body.rates);
+  const known = new Set((await pool.query('SELECT id FROM wms_items'))[0].map((r) => r.id));
+  const unknown = [...rates.keys()].find((id) => !known.has(id));
+  if (unknown !== undefined) throw fail({ rates: `Item ${unknown} does not exist` });
   const before = Object.fromEntries((await getRates(body)).map((r) => [r.itemId, r.rate]));
   const conn = await pool.getConnection();
   const changed = {};

@@ -33,6 +33,7 @@ export async function listLoadSheets({ from, to, balance = '' } = {}) {
   const args = [];
   if (from && !dateOrNull(from)) throw new AppError('From date is not valid.', 400);
   if (to && !dateOrNull(to)) throw new AppError('To date is not valid.', 400);
+  v.orderedRange(from, to);
   if (dateOrNull(from)) { where.push('load_date >= ?'); args.push(from); }
   if (dateOrNull(to)) { where.push('load_date <= ?'); args.push(to); }
   if (balance === 'pending') where.push('lorry_bal_paid = 0');
@@ -69,13 +70,18 @@ async function clean(input, id = 0) {
   const vehNo = input.vehNo === '' || input.vehNo == null ? null : v.number(input.vehNo, 'Veh no', { min: 0, max: 99999, integer: true });
   const [[dup]] = await pool.query('SELECT id FROM wms_load_sheets WHERE inv_no = ? AND id <> ? LIMIT 1', [invNo, id]);
   if (dup) throw new AppError(`Invoice number ${invNo} already has a load sheet.`, 409);
+  const calc = calculate({ totalTonage, deduction, perTon, loadCharge, secondWeighment, lorryBal });
+  if (calc.lorryAdv < 0) throw new AppError('Load charge cannot be more than the total amount.', 400);
+  if (calc.advPayable < 0) throw new AppError('Lorry balance plus second weighment cannot be more than the lorry advance.', 400);
+  const balPayDate = v.date(input.balPayDate, 'Balance pay date', { required: false });
+  if (balPayDate && balPayDate < loadDate) throw new AppError('Balance pay date cannot be before the load date.', 400);
   return {
     invNo, loadDate, lorryNo, transportName, millName: millName || null, materialName,
     totalTonage, deduction, perTon, loadCharge, secondWeighment,
-    lorryBal, balPayDate: v.date(input.balPayDate, 'Balance pay date', { required: false }), lorryBalPaid: input.lorryBalPaid ? 1 : 0,
+    lorryBal, balPayDate, lorryBalPaid: input.lorryBalPaid ? 1 : 0,
     accountName: v.str(input.accountName, 120, 'Account name') || null, accountNumber: accountNumber || null, ifscCode: ifscCode || null,
     vehNo, vendorCode: v.str(input.vendorCode, 30, 'Vendor code') || null,
-    ...calculate({ totalTonage, deduction, perTon, loadCharge, secondWeighment, lorryBal }),
+    ...calc,
   };
 }
 

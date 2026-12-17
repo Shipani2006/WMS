@@ -19,7 +19,7 @@
 .wbc__msg--ok { background: #dcf3e1; color: #17612c; }
 
 .wbc__grid { display: grid; grid-template-columns: minmax(300px, 0.95fr) minmax(360px, 1.15fr) minmax(320px, 1fr); gap: 12px; align-items: start; }
-@media (max-width: 1250px) { .wbc__grid { grid-template-columns: 1fr; } }
+@media (max-width: 1250px) { .wbc__grid { grid-template-columns: minmax(0, 1fr); } .wbc__grid > * { min-width: 0; } }
 
 .wbc__panel { border: 1px solid #cfc6b8; background: #faf7f2; padding: 10px 12px; margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .wbc__panel legend, .wbc__legend { font-size: 12px; font-weight: 600; color: #444; padding: 0 4px; }
@@ -89,8 +89,8 @@
 
 /* ---- Sales Order To Sales screen ---- */
 .wbc__grid--so { grid-template-columns: minmax(300px, 1fr) minmax(280px, 0.9fr) minmax(200px, 0.6fr) minmax(280px, 1fr); }
-@media (max-width: 1350px) { .wbc__grid--so { grid-template-columns: 1fr 1fr; } }
-@media (max-width: 800px) { .wbc__grid--so { grid-template-columns: 1fr; } }
+@media (max-width: 1350px) { .wbc__grid--so { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+@media (max-width: 800px) { .wbc__grid--so { grid-template-columns: minmax(0, 1fr); } }
 .wbc__btn--lime { background: #8dc63f; }
 .wbc__btn--navy { background: #1d4fa0; }
 .wbc__tablewrap--tall { min-height: 260px; }
@@ -316,7 +316,7 @@
 .deskapp .wbc__convgrid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; align-items: start; }
 .deskapp .wbc__convgrid .wbc__panel { min-height: 215px; }
 .deskapp .wbc__convgrid .wbc__tablewrap { min-height: 150px; }
-@media (max-width: 900px) { .deskapp .wbc__convgrid { grid-template-columns: 1fr; } .deskapp.deskapp .wbc__grid { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .deskapp .wbc__convgrid { grid-template-columns: minmax(0, 1fr); } .deskapp.deskapp .wbc__grid { grid-template-columns: minmax(0, 1fr); } .deskapp.deskapp .wbc__grid > * { min-width: 0; } }
 .deskapp { min-width: 0; overflow-x: auto; }
 .deskapp.deskapp .wbc__grid { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr) minmax(0, 1.3fr); }
 .deskapp.deskapp .wbc__panel { min-width: 0; }
@@ -348,7 +348,7 @@
 .deskapp.deskapp .wbc__table td { padding: 3px 8px; }
 .deskapp.deskapp .wbc__table td input { height: 22px !important; width: 84px; }
 .deskapp.deskapp .wbc__msg { font-size: 13px; }
-.deskapp__bar, .deskapp__body, .deskapp__title { min-width: 1180px; }
+.deskapp__bar, .deskapp__body, .deskapp__title { min-width: min(1180px, 100%); }
 
 /* ---- home screen: animated weighbridge ---- */
 .wscene { width: 100%; max-width: 940px; height: auto; border: 1px solid #c4cfdd; box-shadow: 0 2px 10px rgba(30, 50, 80, 0.18); background: #dbeaf7; }

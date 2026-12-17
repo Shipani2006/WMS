@@ -54,3 +54,18 @@ export function isRealDate(value) {
   const d = new Date(`${v}T00:00:00Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
 }
+
+/** Optional record id from a query string: empty = none (0); anything that is not a whole number is refused. */
+export function optId(value, label = 'Location') {
+  if (value === undefined || value === null || value === '') return 0;
+  if (!/^\d{1,10}$/.test(String(value))) throw bad(`${label} is not valid.`);
+  return Number(value);
+}
+
+/** Rejects From after To (both already checked as dates). */
+export function orderedRange(from, to) {
+  if (from && to && from > to) throw bad('From date must not be after To date.');
+}
+
+/** Today's date and clock in India (IST), whatever the server's own time zone is. */
+export const istNow = () => new Date(Date.now() + 5.5 * 3600e3);

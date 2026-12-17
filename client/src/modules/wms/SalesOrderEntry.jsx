@@ -62,9 +62,12 @@ export default function SalesOrderEntry() {
     const m = materials.find((x) => String(x.id) === String(form.materialId));
     if (!m) return fail('Select a material.');
     if (!materialWeight) return fail('Get both the Load and the Empty weight before adding a material.');
+    const used = items.reduce((s, it) => s + Number(it.materialWeight || 0), 0);
+    const remaining = Math.round((materialWeight - used) * 100) / 100;
+    if (items.length > 0 && remaining <= 0.01) return fail('The whole net weight is already given to the materials above. Reduce the Material Weight of a row, then add the next material.');
     setItems((list) => [...list, {
       materialId: m.id, materialType: m.materialType, materialName: m.name, weighbridge: form.weighbridge,
-      grossWeight: gross, materialWeight, rate: 0, rateAdjust: 0, moisture: 0,
+      grossWeight: gross, materialWeight: items.length === 0 ? materialWeight : remaining, rate: 0, rateAdjust: 0, moisture: 0,
     }]);
     setForm((f) => ({ ...f, materialId: '' }));
   };
@@ -77,6 +80,11 @@ export default function SalesOrderEntry() {
     if (!form.vehicleNumber.trim()) return fail('Enter the vehicle number.');
     if (!gross || !tare) return fail('Get both the Load (gross) and Empty (tare) weights.');
     if (items.length === 0) return fail('Add at least one material.');
+    {
+      const sum = Math.round(items.reduce((s, it) => s + Number(it.materialWeight || 0), 0) * 100) / 100;
+      const net = Math.round(materialWeight * 100) / 100;
+      if (items.length > 1 && Math.abs(sum - net) > 0.01) return fail(`The material weights add up to ${sum} kg but the net weight is ${net} kg. Make them equal.`);
+    }
     setBusy(true);
     try {
       const w = await wmsService.create({
@@ -273,7 +281,7 @@ export default function SalesOrderEntry() {
               {items.map((it, i) => (
                 <tr key={it.id || i}>
                   <td>{i + 1}</td><td>{it.materialName}</td><td>{it.materialType}</td><td>{it.weighbridge}</td>
-                  <td>{fmt(it.grossWeight)}</td><td>{fmt(it.materialWeight)}</td>
+                  <td>{fmt(it.grossWeight)}</td><td>{locked ? fmt(it.materialWeight) : <input type="number" min="0" step="0.01" value={it.materialWeight} aria-label="Material weight" onChange={(e) => setItems((l) => l.map((x, idx) => (idx === i ? { ...x, materialWeight: e.target.value } : x)))} />}</td>
                   <td>{locked ? fmt(it.moisture) : <input type="number" min="0" max="100" value={it.moisture} aria-label="Moisture" onChange={(e) => editItem(i, e.target.value)} />}</td>
                   <td><button type="button" className="wbc__link wbc__link--blue" disabled={!saved} onClick={print}>Print</button></td>
                   <td /><td />

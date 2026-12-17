@@ -60,7 +60,17 @@ export async function logout(req, res) {
 }
 
 export async function changePassword(req, res) {
-  await authService.changePassword(req.user.id, req.body?.currentPassword, req.body?.newPassword);
+  // the current password is a guessable secret too: too many wrong tries lock this for a while
+  const ip = req.ip || 'unknown'; const key = `pw:${req.user.id}`;
+  const wait = lockedMinutes(ip, key);
+  if (wait) throw new AppError(`Too many wrong passwords. Try again in ${wait} minute${wait === 1 ? '' : 's'}.`, 429);
+  try {
+    await authService.changePassword(req.user.id, req.body?.currentPassword, req.body?.newPassword);
+  } catch (error) {
+    if (error.message === 'Your current password is wrong.') recordFailure(ip, key);
+    throw error;
+  }
+  recordSuccess(ip, key);
   await authService.revokeTokens(req.user.id);
   forgetUser(req.user.id);
   await recordAudit({ req, module: 'auth', action: 'password_changed', summary: 'Changed own password', recordType: 'users', recordId: typeof req.user.id === 'number' ? req.user.id : null, recordLabel: req.user.username });

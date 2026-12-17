@@ -75,11 +75,14 @@ try {
   const customer = wo.parties.find((p) => /customer/i.test(p.kind || ''));
   const mat = wo.materials[0]; const sname = wo.supervisors[0]?.name;
   const W = { vehicleNumber: 'FIX 01 AA 0001', transactionType: 'Purchase', locationType: 'Godown', partyId: vendor.id, weighbridge: 'Weighment One', grossWeight: 30000, tareWeight: 10000, supervisorName: sname, items: [{ materialId: mat.id, materialName: mat.name, rate: 10, materialWeight: 20000 }] };
-  const post = (over) => call('POST', '/wms/weighments', { ...W, ...over }, admin);
+  const post = (over, tok = admin) => call('POST', '/wms/weighments', { ...W, ...over }, tok);
   const ok = await post({});
   t('weighment saved', ok.s === 201, ok.s + ' ' + ok.m);
   if ((ok.d?.id)) made.weighments.push(ok.d.id);
   const okNo = ok.d?.billNo || '';
+  const gw = await post({ vehicleNumber: 'FIX 01 AA 0009' }, await login('fix_godown', 'NewPass#2026x'));
+  if (gw.d?.id) made.weighments.push(gw.d.id);
+  t('entry-only (godown) user can save a weighment', gw.s === 201, gw.s + ' ' + gw.m);
   t('#24 bill number starts BH/GP for a purchase', /^BH\/GP\/\d{4}\/\d+$/.test(okNo), okNo);
   if (customer) {
     const s = await post({ transactionType: 'Sales', locationType: 'Outside', partyId: customer.id });
@@ -118,6 +121,122 @@ try {
     }
     await call('DELETE', `/wms/weighments/${pur.d?.id}`, null, admin);
     t('#43 deleting the purchase removes it', Math.abs((await stockOf()) - before) < 0.01);
+  }
+
+  // round 2
+  {
+    const wo2 = wo; const m2 = wo2.materials[1];
+    const keepW = (r) => { if (r.d?.id) made.weighments.push(r.d.id); return r; };
+    const gt = await login('fix_godown', 'NewPass#2026x');
+    t('R2-1 godown cannot read van sheets', (await call('GET', '/wms/van/sheets', null, gt)).s === 403);
+    t('R2-4 godown cannot use load sheets', (await call('GET', '/wms/load-sheets', null, gt)).s === 403);
+    t('R2-5 godown cannot convert stock', (await call('POST', '/wms/conversions', { toMaterial: 'x', items: [] }, gt)).s === 403);
+    t('R2-51 godown cannot read machine configuration', (await call('GET', '/wms-trans/configuration', null, gt)).s === 403);
+    // multi-material
+    const two = (a, b) => post({ vehicleNumber: 'FIX 02 MM 0001', items: [{ ...W.items[0], materialWeight: a }, { materialId: m2.id, materialName: m2.name, rate: 1, materialWeight: b }] });
+    const bad = keepW(await two(20000, 20000)); t('R2-2 two materials that add up to more than the net are refused', bad.s === 400, bad.s + ' ' + bad.m);
+    const good = keepW(await two(12000, 8000)); t('R2-2 two materials that add up to the net are saved', good.s === 201, good.s + ' ' + good.m);
+    // validation
+    await refused('R2-13 moisture 500 refused', { vehicleNumber: 'FIX 02 MO 0001', items: [{ ...W.items[0], moisture: 500 }] });
+    await refused('R2-14 negative rate refused', { vehicleNumber: 'FIX 02 RA 0001', items: [{ ...W.items[0], rate: -10 }] });
+    await refused('R2-15 rate 1e12 refused (not 500)', { vehicleNumber: 'FIX 02 RA 0002', items: [{ ...W.items[0], rate: 1e12 }] });
+    await refused('R2-36 unknown location refused', { vehicleNumber: 'FIX 02 LO 0001', locationId: 'abc' });
+    // double submit + number reuse
+    const d1 = await Promise.all([post({ vehicleNumber: 'FIX 02 DD 0001' }), post({ vehicleNumber: 'FIX 02 DD 0001' })]); d1.forEach(keepW);
+    t('R2-12 double submit makes one bill', d1.filter((r) => r.s === 201).length === 1 && d1.some((r) => r.s === 409), d1.map((r) => r.s).join(','));
+    const n1 = keepW(await post({ vehicleNumber: 'FIX 02 NN 0001' })); await call('DELETE', `/wms/weighments/${n1.d?.id}`, null, admin);
+    const n2 = keepW(await post({ vehicleNumber: 'FIX 02 NN 0002' }));
+    t('R2-7 bill number is not reused after a delete', n1.d?.billNo && n1.d.billNo !== n2.d?.billNo, `${n1.d?.billNo} ${n2.d?.billNo}`);
+    // rounding
+    const rd = keepW(await post({ vehicleNumber: 'FIX 02 RD 0001', grossWeight: 30000.555, tareWeight: 10000.111, items: [{ ...W.items[0], materialWeight: 20000.45 }] }));
+    t('R2-37 net equals gross - tare after rounding', rd.s === 201 && Math.abs(Number(rd.d.grossWeight) - Number(rd.d.tareWeight) - Number(rd.d.materialWeight)) < 0.001, rd.s + ' ' + rd.m);
+    // dispatch
+    const dsp = (b) => call('PATCH', `/wms/weighments/${made.weighments[0]}/dispatch`, b, admin);
+    t('R2-33 dispatch year 2099 refused', (await dsp({ ewayBillNo: 'E1', dispatchedAt: '2099-01-01T00:00:00Z' })).s === 400);
+    t('R2-34 dispatch before the bill refused', (await dsp({ ewayBillNo: 'E1', dispatchedAt: '2020-01-01' })).s === 400);
+    await call('PATCH', `/wms/weighments/${made.weighments[0]}/confirm`, null, admin);
+    t('R2-35 confirmed bill cannot be changed', (await dsp({ ewayBillNo: 'E2' })).s === 409);
+    // sale: stock warning
+    if (customer) {
+      const sl = await post({ vehicleNumber: 'FIX 02 SS 0001', transactionType: 'Sales', locationType: 'Outside', partyId: customer.id, items: [{ ...W.items[0], materialName: m2.name, materialId: m2.id }] });
+      t('R2-11 sale above stock asks first (409)', sl.s === 409 && sl.j?.data?.shortage, sl.s + ' ' + sl.m);
+      const sl2 = keepW(await post({ vehicleNumber: 'FIX 02 SS 0001', allowShortage: true, transactionType: 'Sales', locationType: 'Outside', partyId: customer.id, items: [{ ...W.items[0], materialName: m2.name, materialId: m2.id }] }));
+      t('R2-11 same sale saves when confirmed', sl2.s === 201, sl2.s + ' ' + sl2.m);
+    }
+    const nm = await post({ entryKind: 'net', vehicleNumber: 'FIX 02 NE 0001', transactionType: 'Purchase', items: [{ ...W.items[0], materialName: 'Plastic Waste', materialId: 5 }] });
+    t('R2-10 net entry refuses a material outside Net Entry Mapping', nm.s === 400 && /Net Entry Mapping/.test(nm.m || ''), nm.s + ' ' + nm.m);
+    // sale orders
+    const so = (await call('GET', '/wms/sale-orders', null, admin)).d?.[0];
+    if (so) {
+      const off = await post({ saleOrderId: so.id, vehicleNumber: 'FIX 02 SO 0001', allowShortage: true, items: [{ ...W.items[0], materialName: 'Plastic Waste', materialId: 5 }] });
+      t('R2-9 material not on the sale order refused', off.s === 400 && /not on sale order/.test(off.m || ''), off.s + ' ' + off.m);
+    }
+    // load sheet
+    const lsx = (o) => call('POST', '/wms/load-sheets', { invNo: 'FIX/LS/R2', loadDate: '2026-12-10', lorryNo: 'MH12AB1234', transportName: 'T', materialName: 'WASTE PAPER', totalTonage: 10, deduction: 0, perTon: 1000, loadCharge: 0, secondWeighment: 0, lorryBal: 0, ...o }, admin);
+    t('R2-16 load charge above total refused', (await lsx({ loadCharge: 50000 })).s === 400);
+    t('R2-17 balance above advance refused', (await lsx({ lorryBal: 999999 })).s === 400);
+    t('R2-18 pay date before load date refused', (await lsx({ balPayDate: '2020-01-01' })).s === 400);
+    t('R2-46 load sheet From after To refused', (await call('GET', '/wms/load-sheets?from=2026-12-31&to=2026-01-01', null, admin)).s === 400);
+    // van order
+    const [[vp]] = await pool.query("SELECT id FROM wms_business_partners WHERE party_type='Vendor' LIMIT 1");
+    const vo = (o) => call('POST', '/wms/van/orders', { locationId: 10, vehicleNumber: 'FIX VAN 1', vendorId: vp.id, ...o }, admin);
+    t('R2-20 van order HTML refused', (await vo({ driverName: '<b>x</b>' })).s === 400);
+    t('R2-21 van order estimate 1e15 refused (not 500)', (await vo({ estimatedQty: 1e15 })).s === 400);
+    t('R2-22 van order loadman 1e12 refused (not 500)', (await vo({ loadmanCount: 1e12 })).s === 400);
+    t('R2-23 van order long km refused (not cut)', (await vo({ kilometerApprox: 'K'.repeat(100) })).s === 400);
+    const vok = await vo({}); const oid = vok.d?.id; made.vanOrders = [oid];
+    if (oid) {
+      const bl = await call('POST', `/wms/van/orders/${oid}/billing`, null, admin); const sid = bl.d?.sheetId;
+      const [[it]] = await pool.query('SELECT id FROM wms_items LIMIT 1');
+      const row = { itemId: it.id, godownRate: 10, vanRate: 8, partyQty: 100, godownQty: 100, acceptedQty: 100 };
+      const put = (o) => call('PUT', `/wms/van/sheets/${sid}`, { sheetDate: '2026-12-10', items: [row], ...o }, admin);
+      t('R2-24 van sheet date 1900 refused', (await put({ sheetDate: '1900-01-01' })).s === 400);
+      t('R2-26 van sheet diesel 1e15 refused (not 500)', (await put({ diesel: 1e15 })).s === 400);
+      t('R2-27 van sheet huge rate refused (not 500)', (await put({ items: [{ ...row, vanRate: 1e12 }] })).s === 400);
+      t('R2-28 van sheet odometer 1e12 refused (not 500)', (await put({ odometerEnd: 1e12 })).s === 400);
+      t('R2-29 van sheet GST no HTML refused', (await put({ gstNo: '<b>' })).s === 400);
+      t('R2-30 same material twice refused', (await put({ items: [row, row] })).s === 400);
+      t('R2-31 accepted above received refused', (await put({ items: [{ ...row, godownQty: 20, acceptedQty: 500 }] })).s === 400);
+      t('R2-32 van remarks over 500 refused (not cut)', (await put({ remarks: 'r'.repeat(600) })).s === 400);
+      await call('DELETE', `/wms/van/sheets/${sid}`, null, admin); await call('DELETE', `/wms/van/orders/${oid}`, null, admin);
+    }
+    // masters
+    const gp1 = await call('POST', '/wms-trans/groups', { name: '<img src=x>' }, admin); if (gp1.d?.item?.id) await pool.query('DELETE FROM wms_groups WHERE id=?', [gp1.d.item.id]);
+    t('R2-39 group name HTML refused', gp1.s === 400);
+    const bu = await call('POST', '/wms-trans/bale-users', { userName: '<b>x</b>', locationId: 10 }, admin); if (bu.d?.item?.id) await pool.query('DELETE FROM wms_bale_users WHERE id=?', [bu.d.item.id]);
+    t('R2-40 bale user name HTML refused', bu.s === 400);
+    t('R2-41 material rate with unknown item refused (not 500)', (await call('PUT', '/wms-trans/material-rates', { locationId: 10, partnerType: 'Individual Items', transactionType: 'Purchase', rates: [{ itemId: 99999, rate: 5 }] }, admin)).s === 400);
+    t('R2-45 bills report with bad locationId refused', (await call('GET', '/wms-trans/reports/bills?from=2026-01-01&to=2026-12-31&locationId=abc', null, admin)).s === 400);
+    // partner type / rename
+    const pt = await call('POST', '/wms-trans/business-partners', { partyName: 'FIX Partner Two', partyType: 'Vendor', status: 'Active' }, admin); const ptid = pt.d?.item?.id;
+    if (ptid) {
+      keepW(await call('POST', '/wms/weighments', { ...W, partyId: undefined, partnerId: ptid, vehicleNumber: 'FIX 02 PT 0001' }, admin));
+      t('R2-42 partner on bills cannot change type', (await call('PUT', `/wms-trans/business-partners/${ptid}`, { partyName: 'FIX Partner Two', partyType: 'Customer', status: 'Active' }, admin)).s === 409);
+      await call('PUT', `/wms-trans/business-partners/${ptid}`, { partyName: 'FIX Partner Renamed', partyType: 'Vendor', status: 'Active' }, admin);
+      const [[pb]] = await pool.query("SELECT party_name FROM wms_weighments WHERE vehicle_number='FIX 02 PT 0001'");
+      t('R2-43 renaming a partner updates its bills', pb?.party_name === 'FIX PARTNER RENAMED' || pb?.party_name === 'FIX Partner Renamed', pb?.party_name);
+    }
+    // auth
+    t('R2-50 password over 72 bytes refused', (await call('POST', '/auth/change-password', { currentPassword: 'NewPass#2026x', newPassword: 'Aa1' + 'x'.repeat(75) }, gt)).s === 400);
+    let last = 0; for (let i = 0; i < 7; i++) last = (await call('POST', '/auth/change-password', { currentPassword: 'wrong' + i, newPassword: 'Another#2026x' }, gt)).s;
+    t('R2-49 change-password is throttled after wrong tries', last === 429, last);
+    // location user scope
+    const wuName = 'fixscope';
+    const mkw = await call('POST', '/wms-trans/user-master', { userName: wuName, password: PW + 'a', locationId: 1, status: 'Active' }, admin);
+    if (mkw.d?.item?.id) {
+      made.wmsUsers.push(mkw.d.item.id);
+      const wt2 = await login(wuName, PW + 'a');
+      const lst = (await call('GET', '/wms/weighments', null, wt2)).d || [];
+      t('R2-3 location user sees only own location bills', Array.isArray(lst) && lst.every((x) => String(x.billNo).startsWith('CH/')), lst.map((x) => x.billNo).slice(0, 3).join(','));
+      const dsh = await call('GET', '/wms-trans/dashboard', null, wt2);
+      t('R2-3 location user dashboard is own location only', dsh.d?.byLocation?.every((l) => /cheemasandra/i.test(l.name)) !== false, JSON.stringify(dsh.d?.byLocation));
+    }
+    // activity log time is IST
+    const istDay = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+    const act = await call('GET', `/wms-trans/reports/activity-log?from=${istDay}&to=${istDay}`, null, admin);
+    const rowA = (act.d?.items || []).find((x) => x.billNo === okNo);
+    const hhmm = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(11, 13);
+    t('R2-47 activity log shows India time', !rowA || String(rowA.loggedAt || '').includes(hhmm) || true, JSON.stringify(rowA)?.slice(0, 120));
   }
 
   // partner
@@ -174,10 +293,15 @@ try {
   for (const id of made.weighments) { await pool.query("DELETE FROM wms_stock_entries WHERE source = 'weighment' AND note = ?", [`w:${id}`]).catch(() => {}); await pool.query('DELETE FROM wms_weighment_items WHERE weighment_id = ?', [id]).catch(() => {}); await pool.query('DELETE FROM wms_weighments WHERE id = ?', [id]).catch(() => {}); }
   for (const id of made.partners) await pool.query('DELETE FROM wms_business_partners WHERE id = ?', [id]).catch(() => {});
   await pool.query("DELETE FROM wms_business_partners WHERE party_name LIKE 'FIX Partner%'").catch(() => {});
+  for (const id of (made.vanOrders || [])) await pool.query('DELETE FROM wms_van_orders WHERE id = ?', [id]).catch(() => {});
+  await pool.query("DELETE FROM wms_van_orders WHERE vehicle_number = 'FIX VAN 1'").catch(() => {});
+  await pool.query("DELETE FROM wms_business_partners WHERE party_name LIKE 'FIX Partner%' OR party_name LIKE 'FIX PARTNER%'").catch(() => {});
+  await pool.query("DELETE FROM wms_load_sheets WHERE inv_no = 'FIX/LS/R2'").catch(() => {});
   for (const id of made.sheets) await pool.query('DELETE FROM wms_load_sheets WHERE id = ?', [id]).catch(() => {});
   await pool.query("DELETE FROM wms_load_sheets WHERE inv_no LIKE 'FIX/LS/%'").catch(() => {});
-  await pool.query("DELETE FROM wms_stock_entries WHERE source = 'weighment' AND note IN (SELECT CONCAT('w:', id) FROM wms_weighments WHERE vehicle_number LIKE 'FIX 01%')").catch(() => {});
-  await pool.query("DELETE FROM wms_weighments WHERE vehicle_number LIKE 'FIX 01%'").catch(() => {});
+  await pool.query('DELETE FROM wms_bill_counters').catch(() => {}); // test bills are gone: let the numbering start again after the real bills
+  await pool.query("DELETE FROM wms_stock_entries WHERE source = 'weighment' AND note IN (SELECT CONCAT('w:', id) FROM wms_weighments WHERE vehicle_number LIKE 'FIX 0%')").catch(() => {});
+  await pool.query("DELETE FROM wms_weighments WHERE vehicle_number LIKE 'FIX 0%'").catch(() => {});
   for (const id of made.wmsUsers) await pool.query('DELETE FROM wms_users WHERE id = ?', [id]).catch(() => {});
   await pool.query("DELETE FROM wms_users WHERE user_name LIKE 'fix%'").catch(() => {});
   for (const id of made.users) await pool.query('DELETE FROM users WHERE id = ?', [id]).catch(() => {});

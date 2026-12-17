@@ -8,7 +8,7 @@ import { isStrongPassword } from '../auth/auth.service.js';
 import { AppError } from '../../utils/AppError.js';
 import { diffValues, recordAudit } from '../audit-logs/audit-logs.service.js';
 
-const PASSWORD_RULE = 'Use at least 8 characters with a letter and a digit';
+const PASSWORD_RULE = 'Use 8 to 72 characters with a letter and a digit';
 const STATUSES = ['Active', 'Inactive'];
 
 const SELECT = `

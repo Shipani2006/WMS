@@ -4,6 +4,8 @@ import { AppError } from '../../utils/AppError.js';
 import { recordAudit } from '../audit-logs/audit-logs.service.js';
 
 const clean = (v) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ').toUpperCase() : '');
+// a name needs a letter or digit and no < >
+const badName = (v) => /[<>]/.test(v) || !/[A-Z0-9]/i.test(v);
 const fail = (msg, status = 400) => new AppError('Check the highlighted fields.', status, { errors: { name: msg } });
 
 const audit = (req, action, summary, g, oldValues, newValues) =>
@@ -19,6 +21,7 @@ function validName(body) {
   const name = clean(body.name);
   if (!name) throw fail('Group name is required');
   if (name.length > 80) throw fail('Keep it under 80 characters');
+  if (badName(name)) throw fail('Use letters and digits; < and > are not allowed');
   return name;
 }
 

@@ -8,6 +8,8 @@ const SELECT = `
     FROM wms_bale_users b JOIN wms_locations l ON l.id = b.location_id`;
 
 const clean = (v) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ').toUpperCase() : '');
+// a name needs a letter or digit and no < >
+const badName = (v) => /[<>]/.test(v) || !/[A-Z0-9]/i.test(v);
 const check = (errors) => { if (Object.keys(errors).length) throw new AppError('Check the highlighted fields.', 400, { errors }); };
 
 export async function listBaleUsers() {
@@ -26,6 +28,7 @@ async function validate(body) {
   const userName = clean(body.userName);
   if (!userName) errors.userName = 'User name is required';
   else if (userName.length > 80) errors.userName = 'Keep it under 80 characters';
+  else if (badName(userName)) errors.userName = 'Use letters and digits; < and > are not allowed';
   const [[loc]] = await pool.query('SELECT id FROM wms_locations WHERE id = ?', [Number(body.locationId) || 0]);
   if (!loc) errors.locationId = 'Choose a location';
   check(errors);

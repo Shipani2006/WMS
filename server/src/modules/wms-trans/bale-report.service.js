@@ -1,6 +1,6 @@
 /** WMS Trans > Reports: Stock Report, Bale Conversion Report and Bale Transaction Report. */
 import { pool } from '../../config/db.js';
-import { isRealDate } from '../../utils/validate.js';
+import { isRealDate, optId } from '../../utils/validate.js';
 import { AppError } from '../../utils/AppError.js';
 
 const text = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
@@ -37,7 +37,7 @@ const ALL_STOCK = `(
 
 export async function stockReport(q) {
   const where = []; const args = [];
-  const loc = Number(q.locationId) || 0; if (loc) { where.push('s.location_id = ?'); args.push(loc); }
+  const loc = optId(q.locationId); if (loc) { where.push('s.location_id = ?'); args.push(loc); }
   const material = text(q.material, 120); if (material) { where.push('s.material_name = ?'); args.push(material); }
   const [rows] = await pool.query(
     `SELECT s.material_name AS materialName, SUM(s.quantity) AS quantity, l.name AS location, DATE_FORMAT(MAX(s.at), '%Y-%m-%d %H:%i') AS asOf
@@ -57,7 +57,7 @@ export async function stockMaterials() {
 export async function baleConversions(q) {
   const where = []; const args = [];
   dateRange(q, where, args, 'c.bill_date');
-  const loc = Number(q.locationId) || 0; if (loc) { where.push('c.location_id = ?'); args.push(loc); }
+  const loc = optId(q.locationId); if (loc) { where.push('c.location_id = ?'); args.push(loc); }
   const billNo = text(q.billNo, 40); if (billNo) { where.push('c.bill_no LIKE ?'); args.push(like(billNo)); }
   const [rows] = await pool.query(
     `SELECT c.id, c.bill_no AS billNo, DATE_FORMAT(c.bill_date, '%d/%m/%Y') AS billDate, c.from_material AS fromMaterial, c.to_material AS toMaterial,
@@ -75,7 +75,7 @@ export async function baleFilters() {
 export async function baleTransactions(q) {
   const where = []; const args = [];
   dateRange(q, where, args, 'b.scanned_date');
-  const loc = Number(q.locationId) || 0; if (loc) { where.push('b.location_id = ?'); args.push(loc); }
+  const loc = optId(q.locationId); if (loc) { where.push('b.location_id = ?'); args.push(loc); }
   const material = text(q.material, 120); if (material) { where.push('b.material_name = ?'); args.push(material); }
   const supervisor = text(q.supervisor, 80); if (supervisor) { where.push('b.supervisor = ?'); args.push(supervisor); }
   const [rows] = await pool.query(

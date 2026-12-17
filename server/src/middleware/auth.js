@@ -67,7 +67,7 @@ export async function authenticate(req, _res, next) {
     if (!user) return next(new AppError('Your session is not valid. Sign in again.', 401));
     // a token issued before the last sign out / password change is no longer accepted
     if ((payload.tv ?? 0) !== user.tv) return next(new AppError('Your session has ended. Sign in again.', 401));
-    req.user = { id: user.id, dbId: typeof user.id === 'number' ? user.id : null, role: user.role, username: user.username, locationId: user.locationId }; // role comes from the database, not the token
+    req.user = { id: user.id, dbId: typeof user.id === 'number' ? user.id : null, role: user.role, username: user.username, locationId: user.locationId, scopeLocation: user.role === 'godown' && user.locationId ? user.locationId : 0 }; // role comes from the database, not the token
     return next();
   } catch (error) {
     return next(error);

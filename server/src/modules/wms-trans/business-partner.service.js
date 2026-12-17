@@ -111,6 +111,10 @@ export async function createParty(req, body) {
 export async function updateParty(req, id, body) {
   const before = await get(id);
   const v = await clean(body);
+  if (v.partyType !== before.partyType) {
+    const [[used]] = await pool.query('SELECT (SELECT COUNT(*) FROM wms_weighments WHERE partner_id = ?) + (SELECT COUNT(*) FROM wms_van_orders WHERE partner_id = ?) AS c', [before.id, before.id]);
+    if (Number(used.c) > 0) throw fieldError({ partyType: 'This party is already on bills. Its type cannot be changed.' }, 409);
+  }
   await checkNotDuplicate(v, before.id);
   try {
     await pool.query(
@@ -118,6 +122,8 @@ export async function updateParty(req, id, body) {
       [...values(v), before.id]
     );
   } catch (e) { return dup(e); }
+  // bills keep a copy of the party name: keep it the same as the master
+  if (v.partyName !== before.partyName) await pool.query('UPDATE wms_weighments SET party_name = ? WHERE partner_id = ?', [v.partyName, before.id]);
   const after = await get(id);
   const changed = FIELDS.filter((k) => (before[k] ?? null) !== (after[k] ?? null));
   if (changed.length) {

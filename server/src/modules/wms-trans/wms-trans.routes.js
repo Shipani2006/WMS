@@ -9,6 +9,7 @@
  *   Setting > User Master         GET/POST/PUT/DELETE /api/wms-trans/user-master, GET /api/wms-trans/locations
  */
 import { Router } from 'express';
+import { LOCATION_CODES } from '../wms/wms.service.js';
 import { ROLES } from '../../config/roles.js';
 import { authenticate, authorize } from '../../middleware/auth.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
@@ -30,19 +31,21 @@ import * as dashboard from './dashboard.service.js';
 
 const router = Router();
 router.use(authenticate);
+// A person from User Master works at one location: every report and the dashboard are limited to it.
+router.use((req, _res, next) => { if (req.user?.scopeLocation) req.query.locationId = String(req.user.scopeLocation); next(); });
 // Every :id in this module is a number; anything else is simply not found (not a database error).
 router.param('id', (_req, res, next, id) => (/^\d+$/.test(id) ? next() : res.status(404).json({ success: false, message: 'Record not found.' })));
 
 // ---- Dashboard (every role)
 router.get('/dashboard', asyncHandler(async (req, res) => {
-  const data = await dashboard.getDashboard();
+  const data = await dashboard.getDashboard({ locationId: req.user.scopeLocation });
   // van profit / loss is not for the entry-only (godown) role
   if (req.user.role === ROLES.GODOWN) data.van = { openOrders: data.van.openOrders, draftSheets: data.van.draftSheets, profit: null };
   return sendSuccess(res, { data });
 }));
 
 // ---- Setting > WMS Configuration -------------------------------------------
-router.get('/configuration', asyncHandler(async (_req, res) => sendSuccess(res, { data: { items: await configuration.listMachines() } })));
+router.get('/configuration', authorize(ROLES.ADMIN, ROLES.HEAD, ROLES.SUPERVISOR), asyncHandler(async (_req, res) => sendSuccess(res, { data: { items: await configuration.listMachines() } })));
 router.put('/configuration/:id', authorize(ROLES.ADMIN, ROLES.HEAD), asyncHandler(async (req, res) => sendSuccess(res, { message: 'Machine updated.', data: { item: await configuration.updateMachine(req, req.params.id, req.body) } })));
 router.delete('/configuration/:id', authorize(ROLES.ADMIN, ROLES.HEAD), asyncHandler(async (req, res) => {
   await configuration.deleteMachine(req, req.params.id);
@@ -124,7 +127,11 @@ router.put('/bills/:id/bill-no', canChange, asyncHandler(async (req, res) => sen
 
 // ---- Reports (any signed-in user) ----
 router.get('/reports/bills', asyncHandler(async (req, res) => sendSuccess(res, { data: await billReport.listBills(req.query) })));
-router.get('/reports/bills/legs', asyncHandler(async (req, res) => sendSuccess(res, { data: await billReport.billLegs(req.query.billNo) })));
+router.get('/reports/bills/legs', asyncHandler(async (req, res) => {
+  const code = req.user.scopeLocation ? LOCATION_CODES[req.user.scopeLocation] : null;
+  if (code && !String(req.query.billNo || '').startsWith(`${code}/`)) return res.status(404).json({ success: false, message: 'Bill not found.' });
+  return sendSuccess(res, { data: await billReport.billLegs(req.query.billNo) });
+}));
 router.get('/reports/stock', asyncHandler(async (req, res) => sendSuccess(res, { data: await baleReport.stockReport(req.query) })));
 router.get('/reports/stock/materials', asyncHandler(async (_req, res) => sendSuccess(res, { data: { items: await baleReport.stockMaterials() } })));
 router.get('/reports/bale-conversions', asyncHandler(async (req, res) => sendSuccess(res, { data: await baleReport.baleConversions(req.query) })));

@@ -4,6 +4,7 @@
  * stock-ledger rows: the weighed loose materials go out, the bale material comes in. Owned by the WMS developer.
  */
 import { pool } from '../../config/db.js';
+import * as v from '../../utils/validate.js';
 import { AppError } from '../../utils/AppError.js';
 import { recordAudit } from '../audit-logs/audit-logs.service.js';
 import { BALE_MATERIALS, looseReport } from './stock.service.js';
@@ -13,9 +14,10 @@ const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const r2 = (v) => Math.round(v * 100) / 100;
 const SOURCE = 'conversion';
 
-function financialYear(d = new Date()) {
-  const y = d.getFullYear();
-  const s = d.getMonth() >= 3 ? y : y - 1;
+function financialYear(d = v.istNow()) {
+  // India time, whatever the server's own time zone is
+  const y = d.getUTCFullYear();
+  const s = d.getUTCMonth() >= 3 ? y : y - 1;
   return `${String(s).slice(2)}${String(s + 1).slice(2)}`;
 }
 

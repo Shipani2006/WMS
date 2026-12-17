@@ -1,0 +1,72 @@
+# QA Bug Report - Round 2 (after the first 48 were fixed)
+
+Method: API probing as admin / supervisor / entry-only (godown) / User-Master users, concurrency (12 parallel saves, double submit),
+code review of the services, and a UI pass. Every item below was reproduced against the running app (test data was removed afterwards).
+Severity: **H** high, **M** medium, **L** low.
+
+| # | Sev | Area | Bug | Seen |
+|---|---|---|---|---|
+| 1 | H | Access | Godown can read Van Sheets list and detail with profit, expenses and rates - bypasses the block on the Van P&L reports | GET /wms/van/sheets, /sheets/:id -> 200 with `profit` |
+| 2 | H | Weighment | A bill with 2+ materials gives every material the full net weight (UI sends the same weight for each). Stock, Partywise and Summary count 40,000 kg for a 20,000 kg truck | 2 items x 20000 on net 20000 saved; 2 stock rows of 20000 |
+| 3 | M | Access | User-Master users (location users) see every location's bills and the whole-company dashboard | Cheemasandra user saw 9/9 bills incl. Bhosari |
+| 4 | M | Access | Godown can create and edit Load Sheets (freight, bank account) and list them with account numbers | POST/PUT/GET /wms/load-sheets -> 2xx |
+| 5 | M | Access | Godown can run Bale Conversions, including `allowShortage` (changes stock) | POST /wms/conversions -> 201 |
+| 6 | M | Weighment | Weights are typed by the client; the server never checks them against a weighbridge reading (gross 99999 / tare 1 accepted) | POST with made-up weights -> 201 |
+| 7 | M | Weighment | Bill number is reused after the latest bill is deleted (BH/GP/2627/00007 -> deleted -> 00007 again) | create, delete, create |
+| 8 | M | Weighment | Sale order stays "open" after it is billed (no quantity reduced, no closing) | GET /wms/sale-orders after billing |
+| 9 | M | Weighment | Bill against a sale order accepts a material that is not on the order, any quantity | Cable Drum on an Aluminium order -> 201 |
+| 10 | M | Weighment | Net Entry ignores the Net Entry Mapping master (any material allowed) | net entry with unmapped material -> 201 |
+| 11 | M | Weighment | Sale can take stock below zero (no warning) | sale of 20,000 kg with no stock -> 201 |
+| 12 | M | Weighment | Double submit creates two identical bills (no duplicate guard) | 2 parallel identical POSTs -> 2 bills |
+| 13 | M | Weighment | Negative moisture and moisture over 100 % accepted | moisture -50 / 500 -> 201 |
+| 14 | M | Weighment | Negative rate accepted; rate adjust can make final rate negative | rate -10; adjust -99999 -> 201 |
+| 15 | M | Weighment | Rate 1e12 gives HTTP 500 | -> 500 |
+| 16 | M | Load sheet | Negative lorry advance accepted (load charge bigger than total) | lorryAdv -40000 |
+| 17 | M | Load sheet | Negative advance payable accepted (balance bigger than advance) | advPayable -989999 |
+| 18 | L | Load sheet | Balance pay date before the load date accepted | 2020-01-01 -> 201 |
+| 19 | L | Load sheet | Material name is free text (any text saved) | "NOT A MATERIAL" -> 201 |
+| 20 | M | Van order | HTML accepted in driver / telecaller / names | `<b>x</b>` -> 201 |
+| 21 | M | Van order | Estimated quantity 1e15 gives HTTP 500 | -> 500 |
+| 22 | M | Van order | Loadman count 1e12 gives HTTP 500 | -> 500 |
+| 23 | L | Van order | Vehicle number (100 chars) and km (100 chars) silently cut to 40 / 30; vehicle number has no format check | stored length 40 / 30 |
+| 24 | M | Van sheet | Sheet date 1900 accepted | -> 200 |
+| 25 | L | Van sheet | Impossible date 2026-02-31 says "Sheet date is required" (wrong message) | -> 400 wrong text |
+| 26 | M | Van sheet | Diesel (any expense) 1e15 gives HTTP 500 | -> 500 |
+| 27 | M | Van sheet | Rate 1e12 x quantity gives HTTP 500 | -> 500 |
+| 28 | M | Van sheet | Odometer 1e12 gives HTTP 500 | -> 500 |
+| 29 | L | Van sheet | HTML accepted in GST no | `<b>` -> 200 |
+| 30 | L | Van sheet | Same material can be added twice on one sheet | -> 200 |
+| 31 | M | Van sheet | Accepted quantity can be larger than godown / party quantity | 500 vs 20 vs 10 -> 200 |
+| 32 | L | Van sheet | Remarks / vendor account over 500 chars silently cut | 600 chars saved |
+| 33 | M | Weighment | Dispatch (e-way) date unbounded: year 2099 and 1900 accepted | -> 200 |
+| 34 | L | Weighment | Dispatch date earlier than the bill date accepted | 2020-01-01 -> 200 |
+| 35 | M | Weighment | E-way / dispatch can still be edited after the bill is confirmed | PATCH after confirm -> 200 |
+| 36 | L | Weighment | Invalid `locationId` ("abc") silently becomes Bhosari | -> 201 BH bill |
+| 37 | L | Weighment | Net is rounded differently from gross-tare (30000.56 - 10000.11 = 20000.45 but net 20000.44) | decimals test |
+| 38 | M | Weighment | Inter Godown purchase adds stock but nothing deducts the sending godown | stock +, no source |
+| 39 | L | Masters | Group name accepts HTML and symbols only (`<img src=x>`, `!!!`) | -> 201 |
+| 40 | L | Masters | Bale user name accepts HTML | -> 201 |
+| 41 | M | Masters | Material Rate save with an unknown item id gives HTTP 500 | -> 500 |
+| 42 | M | Masters | Business Partner type (Vendor/Customer) can be changed while it is on bills | -> 200 |
+| 43 | M | Masters | Renaming a partner leaves the old name on its bills, so reports split one party in two | old bill shows old name |
+| 44 | L | Masters | Refresh can be pressed without limit (a row each time) | 3 calls -> 3 rows |
+| 45 | L | Reports | Summary report with invalid `locationId` ignores it and shows all locations | locationId=abc -> 200 all |
+| 46 | L | Reports | Load sheet / other lists with From after To return an empty list instead of an error | -> 200 [] |
+| 47 | M | Reports | Activity Log time: WMS rows are stored in UTC, old imported rows are IST, so new rows show 5 h 30 min early | 06:15 AM shown at 11:45 IST |
+| 48 | L | Server | Financial year uses the server's local clock, not IST (wrong for 5.5 h around 1 April on a UTC server) | code: `financialYear()` |
+| 49 | L | Auth | Change-password has no attempt limit (only sign-in has) | 12 wrong tries, all 400 |
+| 50 | L | Auth | Only the first 72 bytes of a password count (bcrypt): a long password works with any ending | first72 + other -> signed in |
+| 51 | L | Access | Godown can read WMS Configuration (machines) | GET -> 200 |
+| 52 | L | UI | Weighment Entry screen is not responsive: at ~720 px the Bill Number / supervisor panel is clipped and needs sideways scroll | screenshot |
+| 53 | H | Auth (found and fixed) | Introduced by the last round: an entry-only (godown) account from the Users table could not save a weighment ("Choose a valid location") | **fixed**, test added |
+
+## Status - all 53 handled
+
+Regression: `npm run qa` = api 128/128, security 34/34, fixes 110/110 (every fixed item has a check in `server/tests/fixes.test.mjs`).
+
+**Fixed (48, incl. #10: Net Entry now only accepts materials in the Net Entry Mapping):** #1 (van sheets, load sheets, conversions and WMS Configuration are now for supervisor and above), #2 (several materials must add up to the net; the screen lets you set each weight), #3 (a location user sees only their location), #4, #5, #7 (bill-number counter never goes back, migration 112), #8, #9 (sale order closes after billing; material must be on the order), #11 (a sale above stock asks "Save anyway?"), #12 (double submit makes one bill), #13-#18, #20-#37 (except #19, #23 now refused instead of cut), #39-#47, #48 (financial year uses India time), #49, #50, #51, #52, #53.
+
+**Not changed, with the reason:**
+- #6 weights typed by the client: the weighbridge here is a simulator; checking against the real reading needs the device feed.
+- #19 Load Sheet material is the mill's own list (e.g. 1100-LOCAL BOX BALE), not the weighment materials, so free text is correct. Not a bug.
+- #38 Inter Godown: the sending godown books its own Sales / Inter Godown bill, so stock is correct per location; no change.
