@@ -59,6 +59,11 @@ export async function createUser(req, body) {
   if (!password) errors.password = 'Password is required';
   else if (!isStrongPassword(password)) errors.password = PASSWORD_RULE;
   if (!STATUSES.includes(status)) errors.status = 'Choose a status';
+  if (!errors.userName) {
+    // a main account (admin, head ...) signs in first, so a User Master name must not shadow it
+    const [[main]] = await pool.query('SELECT 1 AS x FROM users WHERE username = ? LIMIT 1', [userName.toLowerCase()]);
+    if (main) errors.userName = 'This name belongs to a main account. Choose another';
+  }
   await checkLocation(body.locationId, errors);
   check(errors);
 

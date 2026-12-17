@@ -90,3 +90,13 @@ Also swept 30 id routes x 8 odd ids, 13 create routes x 11 odd bodies and 23 lis
 | R4-2 | Three sales saved together against stock that fits only one: the stock check ran before each save, so all could pass. | Sales hold a per-location stock lock from the check to the commit; the others get the "Not enough stock" 409. |
 
 Checked and fine: all 21 screens load without a JS error; dashboard month figures (1,737 bills, 4,041,618 kg) equal the bills report and the database; 3 legacy Net Entry bills have no load/empty weight by design.
+
+## Round 5 (masters and data integrity, all fixed)
+
+| # | Bug | Fix |
+|---|---|---|
+| R5-1 | Group Item Mapping accepted the same item in two groups. The stock reports join items to groups, so that item's stock would show twice. | An item can be in one group only (409). No existing item is in two groups. |
+| R5-2 | User Master accepted the name `admin` (a main account). Sign-in tries main accounts first and then User Master, so a second "admin" with another password could sign in as a limited user under the admin name. | User Master names that belong to a main account are refused (400). |
+
+Checked and fine: no orphan items or ledger rows, net = gross - tare on every bill, ledger matches bills, both Excel downloads are valid .xlsx with the right headers, from>to gives 400 and no token gives 401, inactive User Master users lose their token at once and cannot sign in.
+Note: test bill BH/GP/2627/00005 (made before the legacy-number check existed) has the same number as an imported legacy bill. New bills cannot clash now; delete or renumber that test bill if you want the Bills report free of the pair.

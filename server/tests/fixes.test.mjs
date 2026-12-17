@@ -255,6 +255,22 @@ try {
         t('R4-2 three sales together cannot use the same stock twice', ss.filter((r) => r.s === 201).length <= 1 && ss.every((r) => r.s === 201 || r.s === 409), ss.map((r) => r.s + ' ' + (r.m || '')).join(','));
       }
     }
+    // round 5
+    {
+      const itm = ((await call('GET', '/wms-trans/items', null, admin)).d?.items || [])[0];
+      const gA = await call('POST', '/wms-trans/groups', { name: 'FIX R5 GA' }, admin); const gB = await call('POST', '/wms-trans/groups', { name: 'FIX R5 GB' }, admin);
+      const ids5 = { m: [], g: [gA.d?.item?.id, gB.d?.item?.id].filter(Boolean) };
+      if (itm && ids5.g.length === 2) {
+        const m1 = await call('POST', '/wms-trans/group-items', { groupId: ids5.g[0], itemId: itm.id }, admin); if (m1.d?.item?.id) ids5.m.push(m1.d.item.id);
+        const m2 = await call('POST', '/wms-trans/group-items', { groupId: ids5.g[1], itemId: itm.id }, admin); if (m2.d?.item?.id) ids5.m.push(m2.d.item.id);
+        t('R5-1 an item cannot be in two groups', m1.s === 201 && m2.s === 409, `${m1.s} ${m2.s}`);
+      }
+      for (const id of ids5.m) await call('DELETE', `/wms-trans/group-items/${id}`, undefined, admin);
+      for (const id of ids5.g) await call('DELETE', `/wms-trans/groups/${id}`, undefined, admin);
+      const sh = await call('POST', '/wms-trans/user-master', { userName: 'admin', password: PW + 'a', locationId: 1, status: 'Active' }, admin);
+      if (sh.d?.item?.id) made.wmsUsers.push(sh.d.item.id);
+      t('R5-2 a User Master name cannot copy a main account (admin)', sh.s === 400, sh.s + ' ' + sh.m);
+    }
     // activity log time is IST
     const istDay = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
     const act = await call('GET', `/wms-trans/reports/activity-log?from=${istDay}&to=${istDay}`, null, admin);
