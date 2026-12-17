@@ -133,3 +133,10 @@ Known and left: deleting the same group three times at once returns 200 each tim
 | # | Bug | Fix |
 |---|---|---|
 | R9-1 | Add two materials (weights split), delete the first row: the one row left kept its partial weight, and Finish failed with "With one material its weight must equal the net weight". Same on the Sales Order screen. | Deleting a row down to one material gives it the whole net weight, and Finish sends the net weight for a single material. Checked in the browser: 1000 + 5225 -> delete first -> 6225 -> Finish saved. |
+
+## Round 10 (Net Entry screen, a regression from Round 2)
+
+| # | Bug | Fix |
+|---|---|---|
+| R10-1 | Round 2 made the server refuse Net Entry materials that are not in Net Entry Mapping (#10). But the Purchase (Net Entry) screen still listed the five weighment materials (Iron Scrap ...), so every save from that screen was refused. | `/wms/options` now returns `netMaterials` (the mapped items) and the screen lists only those: 1001-LOCAL BOX, 2001-WHITE RECORD, 2002-UNSORTED TEXTBOOK, 3001-OLD NEWS PAPER, 4001-NOTE BOOK, 5001-COLOUR RECORD / SIZE. Checked in the browser and by API tests (R10-1, R10-2). |
+| R10-2 | Duplicate `aria-label` on the Bill No box of the Conversion screen (vite warning). | Removed the second one. |

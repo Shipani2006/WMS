@@ -48,7 +48,9 @@ export async function getOptions() {
     `SELECT u.id, u.name FROM users u JOIN roles r ON r.id = u.role_id
       WHERE u.is_active = 1 AND r.code IN ('supervisor','head','admin') ORDER BY u.name`
   );
-  return { parties, materials, supervisors, bridges: BRIDGES, locationTypes: LOCATION_TYPES };
+  // Purchase Net Entry offers only the materials set in WMS Trans > Net Entry Mapping
+  const [netMaterials] = await pool.query("SELECT i.id, i.name, 'Net entry' AS materialType FROM wms_net_entry_items n JOIN wms_items i ON i.id = n.item_id ORDER BY i.name");
+  return { parties, materials, netMaterials, supervisors, bridges: BRIDGES, locationTypes: LOCATION_TYPES };
 }
 
 /**

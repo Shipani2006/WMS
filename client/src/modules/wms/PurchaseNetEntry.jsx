@@ -11,7 +11,7 @@ const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('en-GB') : '');
 const fmtDateTime = (d) => (d ? new Date(d).toLocaleString('en-GB') : '');
 
 export default function PurchaseNetEntry() {
-  const [opts, setOpts] = useState({ parties: [], materials: [] });
+  const [opts, setOpts] = useState({ parties: [], materials: [], netMaterials: [] });
   const [form, setForm] = useState(EMPTY);
   const [items, setItems] = useState([]);
   const [history, setHistory] = useState([]);
@@ -53,7 +53,7 @@ export default function PurchaseNetEntry() {
 
   const addItem = () => {
     setMsg(null);
-    const m = opts.materials.find((x) => String(x.id) === String(form.materialId));
+    const m = opts.netMaterials.find((x) => String(x.id) === String(form.materialId));
     if (!m) return fail('Select a material.');
     if (!form.weight) return fail('Get the weight before adding a material.');
     setItems((list) => [...list, {
@@ -181,7 +181,7 @@ export default function PurchaseNetEntry() {
             <label htmlFor="ne-mat">Material</label>
             <select id="ne-mat" value={form.materialId} onChange={set('materialId')}>
               <option value="" />
-              {opts.materials.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+              {opts.netMaterials.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
             </select>
           </div>
           <div className="wbc__row"><label>Weight</label><output className="wbc__big">{fmt(form.weight)}</output></div>

@@ -119,7 +119,7 @@ export default function ConversionEntry() {
               {opts.toMaterials.map((m) => <option key={m}>{m}</option>)}
             </select>
           </div>
-          <div className="wbc__row"><label>Bill No</label><input aria-label="Bill No" value={billNo} readOnly aria-label="Bill No" /></div>
+          <div className="wbc__row"><label>Bill No</label><input aria-label="Bill No" value={billNo} readOnly /></div>
           <div className="wbc__row"><label>Weight</label><output className="wbc__big wbc__big--grey">{total ? fmt(total) : ''}</output></div>
           <div className="wbc__btns wbc__btns--left">
             <button type="button" className="wbc__btn wbc__btn--red" disabled={busy} onClick={convert}>{busy ? 'Converting…' : 'Convert'}</button>

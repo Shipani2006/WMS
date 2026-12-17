@@ -300,6 +300,15 @@ try {
       for (const r of p8) if (r.d?.item?.id) await call('DELETE', `/wms-trans/business-partners/${r.d.item.id}`, undefined, admin);
       await pool.query("DELETE FROM wms_load_sheets WHERE inv_no = 'FIX/LS/R8'");
     }
+    // round 10: Purchase Net Entry works with the materials of the Net Entry Mapping
+    {
+      const nm10 = (await call('GET', '/wms/options', null, admin)).d?.netMaterials || [];
+      t('R10-1 options list the Net Entry Mapping materials', nm10.length > 0, nm10.length);
+      if (nm10.length) {
+        const ne = keepW(await post({ entryKind: 'net', vehicleNumber: 'FIX 10 NE 0001', grossWeight: 5000, tareWeight: 1000, items: [{ materialId: nm10[0].id, materialName: nm10[0].name, rate: 5, materialWeight: 4000 }] }));
+        t('R10-2 a net entry with a mapped material saves', ne.s === 201, ne.s + ' ' + ne.m);
+      }
+    }
     // activity log time is IST
     const istDay = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
     const act = await call('GET', `/wms-trans/reports/activity-log?from=${istDay}&to=${istDay}`, null, admin);
