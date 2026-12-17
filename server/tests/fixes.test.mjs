@@ -229,6 +229,8 @@ try {
       const lst = (await call('GET', '/wms/weighments', null, wt2)).d || [];
       t('R2-3 location user sees only own location bills', Array.isArray(lst) && lst.every((x) => String(x.billNo).startsWith('CH/')), lst.map((x) => x.billNo).slice(0, 3).join(','));
       const dsh = await call('GET', '/wms-trans/dashboard', null, wt2);
+      const bu = (await call('GET', '/wms-trans/bale-users', null, wt2)).d?.items || [];
+      t('R12-1 location user sees only own location bale users', bu.length > 0 && bu.every((x) => /cheemasandra/i.test(x.locationName)), bu.length + ' ' + [...new Set(bu.map((x) => x.locationName))].join(','));
       t('R2-3 location user dashboard is own location only', dsh.d?.byLocation?.every((l) => /cheemasandra/i.test(l.name)) !== false, JSON.stringify(dsh.d?.byLocation));
     }
     // round 3

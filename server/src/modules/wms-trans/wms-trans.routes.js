@@ -86,7 +86,7 @@ router.delete('/group-items/:id', canChange, asyncHandler(async (req, res) => {
 }));
 
 // ---- Masters > Bale User Mapping (everyone can read; Administrator and Head office can change) ---
-router.get('/bale-users', asyncHandler(async (_req, res) => sendSuccess(res, { data: { items: await baleUser.listBaleUsers() } })));
+router.get('/bale-users', asyncHandler(async (req, res) => sendSuccess(res, { data: { items: await baleUser.listBaleUsers(req.user.scopeLocation) } })));
 router.post('/bale-users', canChange, asyncHandler(async (req, res) => sendSuccess(res, { status: 201, message: 'Bale user added.', data: { item: await baleUser.createBaleUser(req, req.body) } })));
 router.put('/bale-users/:id', canChange, asyncHandler(async (req, res) => sendSuccess(res, { message: 'Bale user updated.', data: { item: await baleUser.updateBaleUser(req, req.params.id, req.body) } })));
 router.delete('/bale-users/:id', canChange, asyncHandler(async (req, res) => {

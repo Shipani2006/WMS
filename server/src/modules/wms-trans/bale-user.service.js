@@ -12,8 +12,10 @@ const clean = (v) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ').toUp
 const badName = (v) => /[<>]/.test(v) || !/[A-Z0-9]/i.test(v);
 const check = (errors) => { if (Object.keys(errors).length) throw new AppError('Check the highlighted fields.', 400, { errors }); };
 
-export async function listBaleUsers() {
-  const [rows] = await pool.query(`${SELECT} ORDER BY b.id`);
+export async function listBaleUsers(locationId) {
+  // a godown user sees only the bale users of their own location
+  const loc = Number(locationId) || 0;
+  const [rows] = await pool.query(`${SELECT} ${loc ? 'WHERE b.location_id = ?' : ''} ORDER BY b.id`, loc ? [loc] : []);
   return rows;
 }
 

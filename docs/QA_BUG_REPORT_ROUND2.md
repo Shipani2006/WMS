@@ -152,3 +152,11 @@ Walked a purchase bill, a conversion, the WMS Trans reports and masters in the b
 | R11-3 | Update Bill No / Update Bill Status list only the latest 1,000 bills without saying so. | Sub-title now says it and points to the filters. |
 
 Checked and fine: Aluminium Scrap 3,413 kg shows in Stock Summary after the purchase; the conversion (with the "Not enough stock, convert anyway?" prompt) appears in the Bale Conversion report; all 17 report/master screens load and search with no error.
+
+## Round 12 (fuzz of every list and save endpoint + location-user access)
+
+About 550 requests with wrong types, arrays, objects, huge or negative numbers and odd query strings against the WMS and WMS Trans APIs: no server error (500). Location-user access checked on 16 list endpoints and 5 write endpoints.
+
+| # | Bug | Fix |
+|---|---|---|
+| R12-1 | Bale User Mapping list showed every location's bale users to a location (godown) user. | List is limited to the user's own location. |
