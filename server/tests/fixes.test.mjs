@@ -99,6 +99,27 @@ try {
   await refused('#23 e-way over 30 refused (not cut)', { ewayBillNo: '1'.repeat(40) });
   await refused('#9 unknown supervisor refused', { supervisorName: '<img src=x>' });
 
+  // 43 stock follows the bill
+  {
+    const stockOf = async () => {
+      const r = await call('GET', '/wms-trans/reports/stock', null, admin);
+      return Number((r.d?.items || []).filter((x) => x.materialName === mat.name && /bhosari/i.test(x.location)).reduce((a, x) => a + x.quantity, 0));
+    };
+    const before = await stockOf();
+    const pur = await post({ vehicleNumber: 'FIX 01 ST 0001' });
+    if (pur.d?.id) made.weighments.push(pur.d.id);
+    t('#43 purchase adds to stock', Math.abs((await stockOf()) - (before + 20000)) < 0.01, `${before} -> ${await stockOf()}`);
+    if (customer) {
+      const sl = await post({ vehicleNumber: 'FIX 01 ST 0002', transactionType: 'Sales', locationType: 'Outside', partyId: customer.id });
+      if (sl.d?.id) made.weighments.push(sl.d.id);
+      t('#43 sale takes from stock', Math.abs((await stockOf()) - before) < 0.01, `${before} -> ${await stockOf()}`);
+      await call('DELETE', `/wms/weighments/${sl.d?.id}`, null, admin);
+      t('#43 deleting the sale puts stock back', Math.abs((await stockOf()) - (before + 20000)) < 0.01);
+    }
+    await call('DELETE', `/wms/weighments/${pur.d?.id}`, null, admin);
+    t('#43 deleting the purchase removes it', Math.abs((await stockOf()) - before) < 0.01);
+  }
+
   // partner
   const P = { partyName: 'FIX Partner One', partyType: 'Vendor', status: 'Active' };
   const pp = async (label, over, code = 400) => { const r = await call('POST', '/wms-trans/business-partners', { ...P, ...over }, admin); if (r.d?.item?.id || r.d?.id) made.partners.push(r.d?.item?.id || r.d?.id); t(label, r.s === code, r.s + ' ' + r.m); return r; };
@@ -150,11 +171,12 @@ try {
   const hr = new Date().toISOString().slice(11, 13);
   t('#26 bill date is the IST date', ok.d && (await call('GET', `/wms-trans/bills?billNo=${encodeURIComponent(okNo)}`, null, admin)).d?.items?.[0]?.billDate === new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10));
 } finally {
-  for (const id of made.weighments) { await pool.query('DELETE FROM wms_weighment_items WHERE weighment_id = ?', [id]).catch(() => {}); await pool.query('DELETE FROM wms_weighments WHERE id = ?', [id]).catch(() => {}); }
+  for (const id of made.weighments) { await pool.query("DELETE FROM wms_stock_entries WHERE source = 'weighment' AND note = ?", [`w:${id}`]).catch(() => {}); await pool.query('DELETE FROM wms_weighment_items WHERE weighment_id = ?', [id]).catch(() => {}); await pool.query('DELETE FROM wms_weighments WHERE id = ?', [id]).catch(() => {}); }
   for (const id of made.partners) await pool.query('DELETE FROM wms_business_partners WHERE id = ?', [id]).catch(() => {});
   await pool.query("DELETE FROM wms_business_partners WHERE party_name LIKE 'FIX Partner%'").catch(() => {});
   for (const id of made.sheets) await pool.query('DELETE FROM wms_load_sheets WHERE id = ?', [id]).catch(() => {});
   await pool.query("DELETE FROM wms_load_sheets WHERE inv_no LIKE 'FIX/LS/%'").catch(() => {});
+  await pool.query("DELETE FROM wms_stock_entries WHERE source = 'weighment' AND note IN (SELECT CONCAT('w:', id) FROM wms_weighments WHERE vehicle_number LIKE 'FIX 01%')").catch(() => {});
   await pool.query("DELETE FROM wms_weighments WHERE vehicle_number LIKE 'FIX 01%'").catch(() => {});
   for (const id of made.wmsUsers) await pool.query('DELETE FROM wms_users WHERE id = ?', [id]).catch(() => {});
   await pool.query("DELETE FROM wms_users WHERE user_name LIKE 'fix%'").catch(() => {});

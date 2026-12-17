@@ -4,6 +4,7 @@
 import { pool } from '../../config/db.js';
 import { AppError } from '../../utils/AppError.js';
 import * as v from '../../utils/validate.js';
+import { BALE_MATERIALS } from './stock.service.js';
 import { recordAudit } from '../audit-logs/audit-logs.service.js';
 
 export const BRIDGES = ['Weighment One', 'Weighment Two'];
@@ -213,6 +214,24 @@ export async function createWeighment(rawInput, req) {
       );
     }
 
+    // Stock follows the bill: a purchase brings the material in, a sale takes it out (bales count as bale stock).
+    // A purchase brought in by van is skipped: its stock arrives when the van sheet is submitted, so adding it here would count it twice.
+    if (!(input.transactionType === 'Purchase' && input.locationType === 'Van')) {
+      const sign = input.transactionType === 'Purchase' ? 1 : -1;
+      for (const it of items) {
+        const name = String(it.materialName).trim();
+        const [[item]] = await conn.query('SELECT id FROM wms_items WHERE name = ? LIMIT 1', [name]);
+        const isBale = BALE_MATERIALS.includes(name);
+        const kg = Math.round((num(it.materialWeight) || materialWeight) * 100) / 100;
+        const bales = isBale ? Math.max(0, Math.min(1_000_000, Math.trunc(num(it.bales)))) : 0;
+        await conn.query(
+          `INSERT INTO wms_stock_entries (entry_date, location_id, kind, item_id, item_name, bale_count, weight, source, note)
+           VALUES (DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+05:30')), ?, ?, ?, ?, ?, ?, 'weighment', ?)`,
+          [locationId, isBale ? 'bale' : 'loose', item?.id ?? null, name.slice(0, 120), sign * bales, sign * kg, `w:${id}`]
+        );
+      }
+    }
+
     await recordAudit({
       req, conn, module: 'wms', action: 'weighment_created',
       summary: `Weighment ${billNo} finished for vehicle ${vehicle} (${input.transactionType}, net ${materialWeight} kg)`,
@@ -276,6 +295,8 @@ export async function confirmWeighment(id, req) {
 export async function deleteWeighment(id, req) {
   const w = await getWeighment(id);
   if (w.status === 'confirmed') throw new AppError('A confirmed bill cannot be deleted.', 400);
+  // the stock the bill moved goes back
+  await pool.query("DELETE FROM wms_stock_entries WHERE source = 'weighment' AND note = ?", [`w:${id}`]);
   await pool.query('DELETE FROM wms_weighments WHERE id = ?', [id]);
   await recordAudit({
     req, module: 'wms', action: 'weighment_deleted', summary: `Bill ${w.billNo} (vehicle ${w.vehicleNumber}) deleted`,
