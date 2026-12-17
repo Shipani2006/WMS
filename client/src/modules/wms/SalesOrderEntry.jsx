@@ -90,7 +90,7 @@ export default function SalesOrderEntry() {
       const w = await wmsService.create({
         saleOrderId: order.id, vehicleNumber: form.vehicleNumber, weighbridge: form.weighbridge,
         grossWeight: gross, tareWeight: tare, remarks: form.remarks, ewayBillNo: form.ewayBillNo,
-        items: items.map((it) => ({ ...it, moisture: Number(it.moisture) || 0 })),
+        items: items.map((it) => ({ ...it, ...(items.length === 1 ? { materialWeight } : {}), moisture: Number(it.moisture) || 0 })),
       });
       setSaved(w);
       setItems(w.items);
@@ -285,7 +285,7 @@ export default function SalesOrderEntry() {
                   <td>{locked ? fmt(it.moisture) : <input type="number" min="0" max="100" value={it.moisture} aria-label="Moisture" onChange={(e) => editItem(i, e.target.value)} />}</td>
                   <td><button type="button" className="wbc__link wbc__link--blue" disabled={!saved} onClick={print}>Print</button></td>
                   <td /><td />
-                  <td>{!locked && <button type="button" className="wbc__icon" aria-label="Delete row" onClick={() => setItems((l) => l.filter((_, idx) => idx !== i))}><Trash2 size={13} aria-hidden="true" /></button>}</td>
+                  <td>{!locked && <button type="button" className="wbc__icon" aria-label="Delete row" onClick={() => setItems((l) => { const rest = l.filter((_, idx) => idx !== i); return rest.length === 1 ? [{ ...rest[0], materialWeight }] : rest; })}><Trash2 size={13} aria-hidden="true" /></button>}</td>
                 </tr>
               ))}
               {items.length === 0 && <tr><td colSpan={11} className="wbc__empty">No materials added.</td></tr>}

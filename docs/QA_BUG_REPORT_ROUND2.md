@@ -127,3 +127,9 @@ Note: the Bills report and dashboard show status "Closed" for both finished and 
 
 Checked and fine: identical groups and User Master users at once (409 from the database key), billing one van order three times at once (one sheet), 15 van orders / conversions at once.
 Known and left: deleting the same group three times at once returns 200 each time and writes three audit lines (nothing is lost).
+
+## Round 9 (Weighment screen)
+
+| # | Bug | Fix |
+|---|---|---|
+| R9-1 | Add two materials (weights split), delete the first row: the one row left kept its partial weight, and Finish failed with "With one material its weight must equal the net weight". Same on the Sales Order screen. | Deleting a row down to one material gives it the whole net weight, and Finish sends the net weight for a single material. Checked in the browser: 1000 + 5225 -> delete first -> 6225 -> Finish saved. |
