@@ -21,7 +21,8 @@ const ALL_PARTYWISE = `(
   SELECT i.id + 1000000000, DATE(CONVERT_TZ(w.created_at, '+00:00', '+05:30')), ${LOCATION_BY_PREFIX}, COALESCE(w.party_name, ''),
          COALESCE((SELECT g.name FROM wms_items it JOIN wms_group_items gi ON gi.item_id = it.id JOIN wms_groups g ON g.id = gi.group_id
                     WHERE it.name = i.material_name LIMIT 1), ''),
-         i.material_name, i.material_weight, i.moisture
+         -- the old rows hold moisture in kg; a live bill holds a percent, so split its weight the same way (quantity + moisture = material weight)
+         i.material_name, ROUND(i.material_weight * (1 - i.moisture / 100), 2), ROUND(i.material_weight * i.moisture / 100, 2)
     FROM wms_weighment_items i JOIN wms_weighments w ON w.id = i.weighment_id
    WHERE w.transaction_type = 'Purchase' AND w.bill_no IS NOT NULL AND w.bill_no NOT IN (SELECT bill_no FROM wms_trans_bills)
 ) p`;

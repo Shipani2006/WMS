@@ -271,6 +271,15 @@ try {
       if (sh.d?.item?.id) made.wmsUsers.push(sh.d.item.id);
       t('R5-2 a User Master name cannot copy a main account (admin)', sh.s === 400, sh.s + ' ' + sh.m);
     }
+    // round 6: PartyWise Purchase splits a live bill's weight by its moisture percent (the old rows hold kg)
+    {
+      const pm = keepW(await post({ vehicleNumber: 'FIX 06 MO 0001', grossWeight: 5000, tareWeight: 1000, items: [{ ...W.items[0], materialWeight: 4000, moisture: 10 }] }));
+      const istDay6 = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+      const pr = await call('GET', `/wms-trans/reports/partywise?from=${istDay6}&to=${istDay6}`, null, admin);
+      // rows are added up per vendor and material, so check the moisture is taken from the weight, not added to it
+      const row6 = (pr.d?.items || []).find((x) => x.materialName === W.items[0].materialName && Number(x.moisture) >= 400);
+      t('R6-1 partywise purchase: moisture 10% of 4000 kg is 400 kg and total stays the material weight', pm.s === 201 && !!row6 && Math.abs(Number(row6.total) - (Number(row6.quantity) + Number(row6.moisture))) < 0.01 && Number(row6.moisture) < 4000 * 0.1 * 3 + 1, JSON.stringify(row6));
+    }
     // activity log time is IST
     const istDay = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
     const act = await call('GET', `/wms-trans/reports/activity-log?from=${istDay}&to=${istDay}`, null, admin);

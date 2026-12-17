@@ -100,3 +100,11 @@ Checked and fine: all 21 screens load without a JS error; dashboard month figure
 
 Checked and fine: no orphan items or ledger rows, net = gross - tare on every bill, ledger matches bills, both Excel downloads are valid .xlsx with the right headers, from>to gives 400 and no token gives 401, inactive User Master users lose their token at once and cannot sign in.
 Note: test bill BH/GP/2627/00005 (made before the legacy-number check existed) has the same number as an imported legacy bill. New bills cannot clash now; delete or renumber that test bill if you want the Bills report free of the pair.
+
+## Round 6 (reports and client)
+
+| # | Bug | Fix |
+|---|---|---|
+| R6-1 | PartyWise Purchase report (screen and Excel) added a live bill's moisture percent to its weight in kg: 4000 kg at 10% showed quantity 4000, moisture 10, total 4010. The old rows hold moisture in kg (up to 1175). | Live bills are split the same way as the old rows: 3600 + 400 = 4000. |
+
+Checked and fine: no `innerHTML`, `dangerouslySetInnerHTML`, `document.write` or `eval` anywhere in the client (no stored-XSS path); the token is the only item in localStorage.
