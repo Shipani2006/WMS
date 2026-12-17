@@ -44,6 +44,12 @@ export async function listConversions() {
   return rows.map((r) => ({ ...r, weight: Number(r.weight), deletable: !!r.deletable }));
 }
 
+async function namedLock(conn, name) {
+  // one at a time for the same series / stock; a range lock on the table deadlocked when two people saved together
+  const [[g]] = await conn.query('SELECT GET_LOCK(?, 10) AS ok', [name]);
+  if (!Number(g.ok)) throw new AppError('The system is busy. Try again.', 503);
+}
+
 export async function createConversion(input, req) {
   const toMaterial = String(input.toMaterial || '').trim();
   if (!BALE_MATERIALS.includes(toMaterial)) throw new AppError('Select the material to convert to.', 400);
@@ -63,7 +69,9 @@ export async function createConversion(input, req) {
   const fromText = names.join(', ').slice(0, 120);
 
   const conn = await pool.getConnection();
+  let locked = false;
   try {
+    await namedLock(conn, 'conv'); locked = true;
     await conn.beginTransaction();
     const loc = await site(conn);
     // Stock guard: converting more than the loose stock on hand needs an explicit OK (the app only sees ledger + van sheet stock).
@@ -80,7 +88,7 @@ export async function createConversion(input, req) {
     }
     const prefix = `${SITE.code}/ASM/${financialYear()}/`;
     const [[m]] = await conn.query(
-      "SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(bill_no, '/', -1) AS UNSIGNED)), 0) AS mx FROM wms_trans_bale_conversions WHERE bill_no LIKE ? FOR UPDATE", [`${prefix}%`]);
+      "SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(bill_no, '/', -1) AS UNSIGNED)), 0) AS mx FROM wms_trans_bale_conversions WHERE bill_no LIKE ?", [`${prefix}%`]);
     const billNo = `${prefix}${String(Number(m.mx) + 1).padStart(4, '0')}`;
     const [r] = await conn.query(
       "INSERT INTO wms_trans_bale_conversions (bill_no, location_id, bill_date, from_material, to_material, bale_count, weight, status) VALUES (?, ?, DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+05:30')), ?, ?, 1, ?, 'Open')",
@@ -97,6 +105,7 @@ export async function createConversion(input, req) {
     await conn.rollback();
     throw e;
   } finally {
+    if (locked) await conn.query('SELECT RELEASE_LOCK(?)', ['conv']).catch(() => {});
     conn.release();
   }
 }

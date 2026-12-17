@@ -88,13 +88,21 @@ async function cleanOrder(input) {
   };
 }
 
+async function namedLock(conn, name) {
+  // one at a time for the same series / stock; a range lock on the table deadlocked when two people saved together
+  const [[g]] = await conn.query('SELECT GET_LOCK(?, 10) AS ok', [name]);
+  if (!Number(g.ok)) throw new AppError('The system is busy. Try again.', 503);
+}
+
 export async function createOrder(input, req) {
   const d = await cleanOrder(input);
   const conn = await pool.getConnection();
+  let lockKey = null;
   try {
-    await conn.beginTransaction();
     const prefix = `${codeFor(d.loc.name)}/VPO/${financialYear()}/`;
-    const [[m]] = await conn.query('SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(po_no, \'/\', -1) AS UNSIGNED)), 0) AS mx FROM wms_van_orders WHERE po_no LIKE ? FOR UPDATE', [`${prefix}%`]);
+    lockKey = `vpo:${prefix}`; await namedLock(conn, lockKey);
+    await conn.beginTransaction();
+    const [[m]] = await conn.query('SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(po_no, \'/\', -1) AS UNSIGNED)), 0) AS mx FROM wms_van_orders WHERE po_no LIKE ?', [`${prefix}%`]);
     const poNo = `${prefix}${String(Number(m.mx) + 1).padStart(4, '0')}`;
     const [r] = await conn.query(
       `INSERT INTO wms_van_orders (po_no, location_id, vehicle_number, driver_name, telecaller_name, loadman_count, loadman_names, partner_id, material_types, estimated_qty, vendor_location, kilometer_approx, created_by)
@@ -108,6 +116,7 @@ export async function createOrder(input, req) {
     await conn.rollback();
     throw e;
   } finally {
+    if (lockKey) await conn.query('SELECT RELEASE_LOCK(?)', [lockKey]).catch(() => {});
     conn.release();
   }
 }

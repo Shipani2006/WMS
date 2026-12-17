@@ -240,6 +240,21 @@ try {
     }
     const wc = await call('GET', '/wms/weighments?q=%25', null, admin);
     t('R3-3 a typed % in search is plain text', Array.isArray(wc.d) && wc.d.length === 0, wc.d?.length);
+    // round 4: people saving at the same time
+    {
+      const par = await Promise.all([1, 2, 3, 4, 5].map((i) => post({ vehicleNumber: `FIX 04 PA 000${i}` }))); par.forEach(keepW);
+      t('R4-1 five bills saved together all succeed with different numbers', par.every((r) => r.s === 201) && new Set(par.map((r) => r.d?.billNo)).size === 5, par.map((r) => r.s).join(','));
+      if (customer) {
+        // stock of the material right now (earlier checks also made bills): each sale is 60% of it, so only one can fit
+        const sr = await call('GET', '/wms/stock/loose?locationId=10', null, admin);
+        const have = Number((Array.isArray(sr.d) ? sr.d : sr.d?.rows || []).find((x) => x.materialName === W.items[0].materialName)?.weight || 0);
+        const part = Math.floor(have * 0.6);
+        const one = [{ ...W.items[0], materialWeight: part }];
+        const sell = (i) => post({ vehicleNumber: `FIX 04 SS 000${i}`, transactionType: 'Sales', locationType: 'Outside', partyId: customer.id, grossWeight: part + 1000, tareWeight: 1000, items: one });
+        const ss = await Promise.all([1, 2, 3].map(sell)); ss.forEach(keepW);
+        t('R4-2 three sales together cannot use the same stock twice', ss.filter((r) => r.s === 201).length <= 1 && ss.every((r) => r.s === 201 || r.s === 409), ss.map((r) => r.s + ' ' + (r.m || '')).join(','));
+      }
+    }
     // activity log time is IST
     const istDay = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
     const act = await call('GET', `/wms-trans/reports/activity-log?from=${istDay}&to=${istDay}`, null, admin);

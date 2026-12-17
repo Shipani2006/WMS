@@ -81,3 +81,12 @@ Regression: `npm run qa` = api 128/128, security 34/34, fixes 110/110 (every fix
 | R3-4 | Typing `%` in the bill search matched every bill. | `%` and `_` are escaped. |
 
 Also swept 30 id routes x 8 odd ids, 13 create routes x 11 odd bodies and 23 list/report routes x 12 odd query strings: no other 5xx.
+
+## Round 4 (people saving at the same time, all fixed)
+
+| # | Bug | Fix |
+|---|---|---|
+| R4-1 | Two weighments, two conversions or two van orders saved together: the running-number query locked a range of the table, MySQL found a deadlock and most requests failed with 500 (3 of 4 conversions, 2 of 3 weighments). | Numbers are now given one at a time per series with a named lock (`GET_LOCK`), taken in the same order everywhere (vehicle, stock, series). |
+| R4-2 | Three sales saved together against stock that fits only one: the stock check ran before each save, so all could pass. | Sales hold a per-location stock lock from the check to the commit; the others get the "Not enough stock" 409. |
+
+Checked and fine: all 21 screens load without a JS error; dashboard month figures (1,737 bills, 4,041,618 kg) equal the bills report and the database; 3 legacy Net Entry bills have no load/empty weight by design.

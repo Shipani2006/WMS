@@ -213,35 +213,42 @@ export async function createWeighment(rawInput, req) {
 
   if (input.transactionType === 'Sales' && !party) throw new AppError('Select the customer for a sales bill.', 400);
 
-  // A sale of more than the stock on hand asks for an explicit OK (the stock figures can be behind the real godown).
-  if (input.transactionType === 'Sales' && !input.allowShortage && input.locationType !== 'Van') {
-    const need = new Map();
-    for (const it of items) need.set(String(it.materialName).trim(), r2((need.get(String(it.materialName).trim()) || 0) + it.materialWeight));
-    const short = [];
-    for (const [nm, w] of need) {
-      const { items: have } = await stockReport({ locationId: locationId, material: nm });
-      const avail = have.reduce((a2, x) => a2 + x.quantity, 0);
-      if (w > avail + 0.001) short.push({ materialName: nm, available: r2(avail), needed: w });
-    }
-    if (short.length) throw new AppError(`Not enough stock: ${short.map((x) => `${x.materialName} has ${x.available} kg, needs ${x.needed} kg`).join('; ')}.`, 409, { shortage: short });
-  }
-
   const conn = await pool.getConnection();
-  let lockName = null;
+  const locks = [];
+  // named locks, always taken in the same order (vehicle, stock, bill series) so they cannot deadlock
+  const lock = async (name) => {
+    const key = name.slice(0, 60);
+    const [[g]] = await conn.query('SELECT GET_LOCK(?, 10) AS ok', [key]);
+    if (!Number(g.ok)) throw new AppError('The system is busy. Try again.', 503);
+    locks.push(key);
+  };
   try {
     // one save at a time per vehicle, so a double click cannot make two bills
-    lockName = `wb:${vehicle}`.slice(0, 60);
-    await conn.query('SELECT GET_LOCK(?, 5)', [lockName]);
+    await lock(`wb:${vehicle}`);
     const [[dupe]] = await conn.query(
       `SELECT bill_no AS billNo FROM wms_weighments WHERE vehicle_number = ? AND transaction_type = ? AND gross_weight = ? AND tare_weight = ? AND material_weight = ?
           AND COALESCE(party_name, '') = ? AND created_at > UTC_TIMESTAMP() - INTERVAL 30 SECOND LIMIT 1`,
       [vehicle, input.transactionType, gross, tare, materialWeight, party?.name ?? '']);
     if (dupe) throw new AppError(`The same bill was just saved as ${dupe.billNo}.`, 409);
+    // A sale of more than the stock on hand asks for an explicit OK (the stock figures can be behind the real godown).
+    if (input.transactionType === 'Sales' && !input.allowShortage && input.locationType !== 'Van') {
+      await lock(`st:${locationId}`); // one sale at a time per location, so two sales cannot both use the same stock
+      const need = new Map();
+      for (const it of items) need.set(String(it.materialName).trim(), r2((need.get(String(it.materialName).trim()) || 0) + it.materialWeight));
+      const short = [];
+      for (const [nm, w] of need) {
+        const { items: have } = await stockReport({ locationId: locationId, material: nm });
+        const avail = have.reduce((a2, x) => a2 + x.quantity, 0);
+        if (w > avail + 0.001) short.push({ materialName: nm, available: r2(avail), needed: w });
+      }
+      if (short.length) throw new AppError(`Not enough stock: ${short.map((x) => `${x.materialName} has ${x.available} kg, needs ${x.needed} kg`).join('; ')}.`, 409, { shortage: short });
+    }
     await conn.beginTransaction();
     // <location code>/<GP for purchases, DC for deliveries>/<financial year>/<running number>; continues after the old system's numbers
     const prefix = `${LOCATION_CODES[locationId]}/${input.transactionType === 'Sales' ? 'DC' : 'GP'}/${financialYear()}/`;
+    await lock(`bn:${prefix}`); // numbers are given one at a time per series (a range lock on the table deadlocked)
     const [[last]] = await conn.query(
-      "SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(bill_no, '/', -1) AS UNSIGNED)), 0) AS mx FROM wms_weighments WHERE bill_no LIKE ? FOR UPDATE", [`${prefix}%`]);
+      "SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(bill_no, '/', -1) AS UNSIGNED)), 0) AS mx FROM wms_weighments WHERE bill_no LIKE ?", [`${prefix}%`]);
     const [[old]] = await conn.query(
       "SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(bill_no, '/', -1) AS UNSIGNED)), 0) AS mx FROM wms_trans_bills WHERE bill_no LIKE ?", [`${prefix}%`]);
     // the counter only goes up, so the number of a deleted bill is not given to another bill
@@ -310,7 +317,7 @@ export async function createWeighment(rawInput, req) {
     await conn.rollback();
     throw error;
   } finally {
-    if (lockName) await conn.query('SELECT RELEASE_LOCK(?)', [lockName]).catch(() => {});
+    for (const k of locks) await conn.query('SELECT RELEASE_LOCK(?)', [k]).catch(() => {});
     conn.release();
   }
 }
