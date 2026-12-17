@@ -25,7 +25,7 @@ export async function getOptions() {
   return { locations, groups, items, baleMaterials: BALE_MATERIALS };
 }
 
-export async function looseReport({ asOf, locationIds, groupIds, itemIds } = {}) {
+export async function looseReport({ asOf, locationIds, groupIds, itemIds, db = pool } = {}) {
   checkDate(asOf, 'As-on date');
   const date = isDate(asOf) ? asOf : istNow().toISOString().slice(0, 10);
   const where = [];
@@ -34,7 +34,7 @@ export async function looseReport({ asOf, locationIds, groupIds, itemIds } = {})
   if (loc.length) { where.push('m.location_id IN (?)'); args.push(loc); }
   if (grp.length) { where.push('g.id IN (?)'); args.push(grp); }
   if (itm.length) { where.push('m.item_id IN (?)'); args.push(itm); }
-  const [rows] = await pool.query(
+  const [rows] = await db.query(
     `SELECT l.name AS location,
             COALESCE(g.name, CASE WHEN m.item_name LIKE '10%' THEN 'LOCAL BOX' ELSE 'NON GROUP' END) AS materialGroup,
             m.item_name AS materialName, ROUND(SUM(m.w), 2) AS weight

@@ -108,3 +108,12 @@ Note: test bill BH/GP/2627/00005 (made before the legacy-number check existed) h
 | R6-1 | PartyWise Purchase report (screen and Excel) added a live bill's moisture percent to its weight in kg: 4000 kg at 10% showed quantity 4000, moisture 10, total 4010. The old rows hold moisture in kg (up to 1175). | Live bills are split the same way as the old rows: 3600 + 400 = 4000. |
 
 Checked and fine: no `innerHTML`, `dangerouslySetInnerHTML`, `document.write` or `eval` anywhere in the client (no stored-XSS path); the token is the only item in localStorage.
+
+## Round 7 (load)
+
+| # | Bug | Fix |
+|---|---|---|
+| R7-1 | With more saves at once than database connections (10), a sale held one connection for its stock lock and then asked for a second one for the stock check. The connections ran out, the holder waited, the others waited for the lock, and after 10 seconds 18 of 25 sales failed with "The system is busy" (503). Conversions had the same pattern. | The stock check now runs on the connection the save already holds (`stockReport(q, conn)`, `looseReport({ db: conn })`). 25 sales / 25 purchases / 15 conversions / 15 van orders at once all succeed in under 0.3 s with unique numbers. |
+
+Checked and fine: a live bill shows the same in Bills report, Legs, Activity Log, Stock report, dashboard and the WMS list (weights, location, party, type).
+Note: the Bills report and dashboard show status "Closed" for both finished and confirmed live bills.

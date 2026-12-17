@@ -76,7 +76,7 @@ export async function createConversion(input, req) {
     const loc = await site(conn);
     // Stock guard: converting more than the loose stock on hand needs an explicit OK (the app only sees ledger + van sheet stock).
     if (!input.allowShortage) {
-      const onHand = await looseReport({ locationIds: [loc.id], itemIds: [...ids.values()] });
+      const onHand = await looseReport({ locationIds: [loc.id], itemIds: [...ids.values()], db: conn });
       const have = new Map(onHand.map((o) => [o.materialName, Number(o.weight)]));
       const need = new Map();
       for (const x of rows) need.set(x.name, r2((need.get(x.name) || 0) + x.weight));

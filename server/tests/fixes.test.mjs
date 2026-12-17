@@ -280,6 +280,15 @@ try {
       const row6 = (pr.d?.items || []).find((x) => x.materialName === W.items[0].materialName && Number(x.moisture) >= 400);
       t('R6-1 partywise purchase: moisture 10% of 4000 kg is 400 kg and total stays the material weight', pm.s === 201 && !!row6 && Math.abs(Number(row6.total) - (Number(row6.quantity) + Number(row6.moisture))) < 0.01 && Number(row6.moisture) < 4000 * 0.1 * 3 + 1, JSON.stringify(row6));
     }
+    // round 7: more people than database connections saving sales together must not get stuck
+    if (customer) {
+      const big = [{ ...W.items[0], materialWeight: 99000 }];
+      keepW(await post({ vehicleNumber: 'FIX 07 BG 0000', grossWeight: 100000, tareWeight: 1000, items: big }));
+      const small = [{ ...W.items[0], materialWeight: 2000 }];
+      const many = await Promise.all(Array.from({ length: 15 }, (_, i) => post({ vehicleNumber: `FIX 07 SL ${String(i).padStart(4, '0')}`, transactionType: 'Sales', locationType: 'Outside', partyId: customer.id, grossWeight: 3000, tareWeight: 1000, items: small })));
+      many.forEach(keepW);
+      t('R7-1 15 sales saved together (more than the 10 database connections) all succeed', many.every((r) => r.s === 201), [...new Set(many.map((r) => r.s + ' ' + (r.m || '')))].join(' | '));
+    }
     // activity log time is IST
     const istDay = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
     const act = await call('GET', `/wms-trans/reports/activity-log?from=${istDay}&to=${istDay}`, null, admin);

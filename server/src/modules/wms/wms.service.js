@@ -237,7 +237,7 @@ export async function createWeighment(rawInput, req) {
       for (const it of items) need.set(String(it.materialName).trim(), r2((need.get(String(it.materialName).trim()) || 0) + it.materialWeight));
       const short = [];
       for (const [nm, w] of need) {
-        const { items: have } = await stockReport({ locationId: locationId, material: nm });
+        const { items: have } = await stockReport({ locationId: locationId, material: nm }, conn);
         const avail = have.reduce((a2, x) => a2 + x.quantity, 0);
         if (w > avail + 0.001) short.push({ materialName: nm, available: r2(avail), needed: w });
       }

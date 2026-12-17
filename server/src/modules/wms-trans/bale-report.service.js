@@ -35,11 +35,11 @@ const ALL_STOCK = `(
    WHERE vi.item_id IS NOT NULL
 ) s`;
 
-export async function stockReport(q) {
+export async function stockReport(q, db = pool) { // db: a connection the caller already holds, so no second one is needed
   const where = []; const args = [];
   const loc = optId(q.locationId); if (loc) { where.push('s.location_id = ?'); args.push(loc); }
   const material = text(q.material, 120); if (material) { where.push('s.material_name = ?'); args.push(material); }
-  const [rows] = await pool.query(
+  const [rows] = await db.query(
     `SELECT s.material_name AS materialName, SUM(s.quantity) AS quantity, l.name AS location, DATE_FORMAT(MAX(s.at), '%Y-%m-%d %H:%i') AS asOf
        FROM ${ALL_STOCK} JOIN wms_locations l ON l.id = s.location_id ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
       GROUP BY l.id, l.name, s.material_name ORDER BY l.name, s.material_name`, args);
