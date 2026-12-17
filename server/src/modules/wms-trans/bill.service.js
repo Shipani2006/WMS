@@ -28,7 +28,8 @@ export async function searchBills(q) {
     if (from) { where.push(`${dateCol} >= ?`); args.push(from); }
     if (to) { where.push(`${dateCol} <= ?`); args.push(to); }
     if (billNo) { where.push(`${billCol} LIKE ?`); args.push(like(billNo)); }
-    if (vehicleNo) { where.push(`${vehCol} LIKE ?`); args.push(like(vehicleNo)); }
+    // spaces do not matter: AK53AA6440 finds AK 53 AA 6440
+    if (vehicleNo) { where.push(`REPLACE(${vehCol}, ' ', '') LIKE ?`); args.push(like(vehicleNo.replace(/\s+/g, ''))); }
     return { where, args };
   };
   const w = build("DATE(CONVERT_TZ(w.created_at, '+00:00', '+05:30'))", 'w.bill_no', 'w.vehicle_number');

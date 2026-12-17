@@ -71,7 +71,7 @@ export async function listWeighments({ q = '', kind = '', locationId = 0 } = {})
             party_name AS partyName, direction, gross_weight AS grossWeight, tare_weight AS tareWeight,
             material_weight AS materialWeight, status, created_at AS createdAt
        FROM wms_weighments
-      WHERE (? = '' OR bill_no LIKE ? OR vehicle_number LIKE ? OR party_name LIKE ?)
+      WHERE (? = '' OR bill_no LIKE ? OR REPLACE(vehicle_number, ' ', '') LIKE REPLACE(?, ' ', '') OR party_name LIKE ?)
         AND (? = '' OR entry_kind = ?)
         AND bill_no LIKE ?
       ORDER BY id DESC LIMIT 500`,

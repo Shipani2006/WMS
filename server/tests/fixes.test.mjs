@@ -367,6 +367,14 @@ try {
   // 26 IST date
   const hr = new Date().toISOString().slice(11, 13);
   t('#26 bill date is the IST date', ok.d && (await call('GET', `/wms-trans/bills?billNo=${encodeURIComponent(okNo)}`, null, admin)).d?.items?.[0]?.billDate === new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10));
+  // Round 11: spaces in a vehicle number do not stop a search; a party name must have a letter or digit
+  const nsp = await call('GET', '/wms-trans/bills?vehicleNo=' + encodeURIComponent('FIX 01 AA 0001'.replace(/ /g, '')), null, admin);
+  t('R11-1 bill search ignores spaces in the vehicle number', nsp.d?.items?.some((b) => b.billNo === okNo), nsp.s + ' ' + JSON.stringify(nsp.d?.items?.length));
+  const wsp = await call('GET', '/wms/weighments?q=' + encodeURIComponent('FIX 01 AA 0001'.replace(/ /g, '')), null, admin);
+  t('R11-1b weighment history search ignores spaces', wsp.d?.items?.some((b) => b.billNo === okNo) || wsp.d?.some?.((b) => b.billNo === okNo), wsp.s);
+  const dash = await call('POST', '/wms-trans/business-partners', { partyName: '---', partyType: 'Vendor', status: 'Active' }, admin);
+  if (dash.d?.item?.id) made.partners.push(dash.d.item.id);
+  t('R11-2 party name of only symbols refused', dash.s === 400, dash.s + ' ' + dash.m);
 } finally {
   for (const id of made.weighments) { await pool.query("DELETE FROM wms_stock_entries WHERE source = 'weighment' AND note = ?", [`w:${id}`]).catch(() => {}); await pool.query('DELETE FROM wms_weighment_items WHERE weighment_id = ?', [id]).catch(() => {}); await pool.query('DELETE FROM wms_weighments WHERE id = ?', [id]).catch(() => {}); }
   for (const id of made.partners) await pool.query('DELETE FROM wms_business_partners WHERE id = ?', [id]).catch(() => {});

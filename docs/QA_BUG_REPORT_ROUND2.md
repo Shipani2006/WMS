@@ -140,3 +140,15 @@ Known and left: deleting the same group three times at once returns 200 each tim
 |---|---|---|
 | R10-1 | Round 2 made the server refuse Net Entry materials that are not in Net Entry Mapping (#10). But the Purchase (Net Entry) screen still listed the five weighment materials (Iron Scrap ...), so every save from that screen was refused. | `/wms/options` now returns `netMaterials` (the mapped items) and the screen lists only those: 1001-LOCAL BOX, 2001-WHITE RECORD, 2002-UNSORTED TEXTBOOK, 3001-OLD NEWS PAPER, 4001-NOTE BOOK, 5001-COLOUR RECORD / SIZE. Checked in the browser and by API tests (R10-1, R10-2). |
 | R10-2 | Duplicate `aria-label` on the Bill No box of the Conversion screen (vite warning). | Removed the second one. |
+
+## Round 11 (full exploratory run through the real screens)
+
+Walked a purchase bill, a conversion, the WMS Trans reports and masters in the browser.
+
+| # | Bug | Fix |
+|---|---|---|
+| R11-1 | A bill saved as `TN 09 AB 1234` could not be found by typing `TN09AB1234` in the Update Bill No / Update Bill Status screens or the Weighment/Sales/Net Entry history boxes (the old data has both spaced and unspaced numbers). | Vehicle searches now ignore spaces (server and the three history boxes). |
+| R11-2 | A business partner named only `---` was accepted. | A party name needs at least one letter or digit. |
+| R11-3 | Update Bill No / Update Bill Status list only the latest 1,000 bills without saying so. | Sub-title now says it and points to the filters. |
+
+Checked and fine: Aluminium Scrap 3,413 kg shows in Stock Summary after the purchase; the conversion (with the "Not enough stock, convert anyway?" prompt) appears in the Bale Conversion report; all 17 report/master screens load and search with no error.

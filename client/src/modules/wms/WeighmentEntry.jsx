@@ -269,7 +269,7 @@ export default function WeighmentEntry() {
             <table className="wbc__table">
               <thead><tr><th>Bill No</th><th>Vehicle Number</th><th>Transaction Type</th><th>InvoiceDate</th><th>{partyKind === 'vendor' ? 'Vendor' : 'Party'} Name</th></tr></thead>
               <tbody>
-                {history.filter((h) => !q || JSON.stringify(h).toLowerCase().includes(q.toLowerCase())).map((h) => (
+                {history.filter((h) => !q || JSON.stringify(h).toLowerCase().replace(/\s+/g, '').includes(q.toLowerCase().replace(/\s+/g, ''))).map((h) => (
                   <tr key={h.id} className={saved?.id === h.id ? 'is-active' : ''} onClick={() => openRow(h)}>
                     <td>{h.billNo}</td><td>{h.vehicleNumber}</td><td>{h.transactionType}</td><td>{fmtDate(h.createdAt)}</td><td>{h.partyName}</td>
                   </tr>

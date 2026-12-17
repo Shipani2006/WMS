@@ -62,6 +62,7 @@ async function clean(body) {
     bankName: text(body.bankName, 80), branch: text(body.branch, 80), status: body.status || 'Active', locationId: null,
   };
   if (!v.partyName) errors.partyName = 'Party name is required';
+  else if (!/[\p{L}\p{N}]/u.test(v.partyName)) errors.partyName = 'Party name needs a letter or a digit';
   if (!PARTY_TYPES.includes(v.partyType)) errors.partyType = 'Choose a party type';
   if (!STATUSES.includes(v.status)) errors.status = 'Choose a status';
   if (v.contactNo && !/^[0-9+()\-\s]{6,30}$/.test(v.contactNo)) errors.contactNo = 'Enter a valid contact number';

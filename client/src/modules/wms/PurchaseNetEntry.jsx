@@ -229,7 +229,7 @@ export default function PurchaseNetEntry() {
             <table className="wbc__table">
               <thead><tr><th>Bill No</th><th>InvoiceDate</th><th>Vendor Name</th><th>Vehicle Number</th><th>Delete</th></tr></thead>
               <tbody>
-                {history.filter((h) => !q || JSON.stringify(h).toLowerCase().includes(q.toLowerCase())).map((h) => (
+                {history.filter((h) => !q || JSON.stringify(h).toLowerCase().replace(/\s+/g, '').includes(q.toLowerCase().replace(/\s+/g, ''))).map((h) => (
                   <tr key={h.id} className={saved?.id === h.id ? 'is-active' : ''} onClick={() => openRow(h)}>
                     <td>{h.billNo}</td><td>{fmtDate(h.createdAt)}</td><td>{h.partyName}</td><td>{h.vehicleNumber}</td>
                     <td><button type="button" className="wbc__icon" aria-label="Delete bill" disabled={h.status === 'confirmed'} onClick={(e) => removeRow(h, e)}><Trash2 size={13} aria-hidden="true" /></button></td>

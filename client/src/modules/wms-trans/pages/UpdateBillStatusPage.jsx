@@ -42,7 +42,7 @@ export default function UpdateBillStatusPage() {
 
   return (
     <div style={{ display: 'grid', gap: 'var(--space-4)', gridTemplateColumns: 'minmax(0, 1fr)' }}>
-      <PageHeader title="Update Bill Status" subtitle="Revoke confirmed bills so they are open (finished) again" />
+      <PageHeader title="Update Bill Status" subtitle="Revoke confirmed bills so they are open (finished) again. The latest 1,000 bills are listed; use the filters to find older ones." />
       <Card>
         <BillSearch onSearch={(f) => { setParams(toParams(f)); setSelected(new Set()); setMessage(''); }} />
         {error && <Alert tone="danger">{error}</Alert>}
