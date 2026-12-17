@@ -1,6 +1,7 @@
 /** WMS Trans > Masters > Group Item Mapping: which item (material) belongs to which group. */
 import { pool } from '../../config/db.js';
 import { AppError } from '../../utils/AppError.js';
+import { withKeyLock } from '../../utils/keyedLock.js';
 import { recordAudit } from '../audit-logs/audit-logs.service.js';
 
 const SELECT = `
@@ -27,7 +28,7 @@ async function getMapping(id) {
   return row;
 }
 
-async function validate(body) {
+async function validate(body, selfId = 0) {
   const errors = {};
   const groupId = Number(body.groupId); const itemId = Number(body.itemId);
   const [[g]] = await pool.query('SELECT id FROM wms_groups WHERE id = ?', [groupId || 0]);
@@ -35,6 +36,9 @@ async function validate(body) {
   if (!g) errors.groupId = 'Choose a group';
   if (!i) errors.itemId = 'Choose an item';
   check(errors);
+  // an item sits in one group only: in two, its stock would be counted twice in the stock reports
+  const [[other]] = await pool.query('SELECT g2.name FROM wms_group_items m2 JOIN wms_groups g2 ON g2.id = m2.group_id WHERE m2.item_id = ? AND m2.id <> ? LIMIT 1', [itemId, Number(selfId) || 0]);
+  if (other) check({ itemId: `This item is already in the group ${other.name}` }, 409);
   return { groupId, itemId };
 }
 
@@ -44,7 +48,11 @@ const audit = (req, action, summary, m, oldValues, newValues) =>
 const dup = (e) => { if (e.code === 'ER_DUP_ENTRY') check({ itemId: 'This item is already in that group' }, 409); throw e; };
 
 export async function createMapping(req, body) {
-  const { groupId, itemId } = await validate(body);
+  return withKeyLock(`gi:${Number(body?.itemId) || 0}`, () => createMappingNow(req, body));
+}
+
+async function createMappingNow(req, body) {
+  const { groupId, itemId } = await validate(body, 0);
   try {
     const [res] = await pool.query('INSERT INTO wms_group_items (group_id, item_id) VALUES (?,?)', [groupId, itemId]);
     const m = await getMapping(res.insertId);
@@ -54,8 +62,12 @@ export async function createMapping(req, body) {
 }
 
 export async function updateMapping(req, id, body) {
+  return withKeyLock(`gi:${Number(body?.itemId) || 0}`, () => updateMappingNow(req, id, body));
+}
+
+async function updateMappingNow(req, id, body) {
   const before = await getMapping(id);
-  const { groupId, itemId } = await validate(body);
+  const { groupId, itemId } = await validate(body, before.id);
   try {
     await pool.query('UPDATE wms_group_items SET group_id = ?, item_id = ? WHERE id = ?', [groupId, itemId, before.id]);
   } catch (e) { return dup(e); }

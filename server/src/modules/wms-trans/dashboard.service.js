@@ -3,14 +3,19 @@
  * Bills come from the same source as the Reports (imported bills + live WMS weighments).
  */
 import { pool } from '../../config/db.js';
+import { istNow } from '../../utils/validate.js';
 import { ALL_BILLS } from './bill-report.service.js';
 import * as van from '../wms/van.service.js';
 
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const num = (v) => Number(v) || 0;
 
-export async function getDashboard() {
-  const now = new Date();
+export async function getDashboard({ locationId = 0 } = {}) {
+  // a location user sees only their own location
+  const SRC = locationId ? `(SELECT * FROM ${ALL_BILLS} WHERE b.location_id = ${Number(locationId)}) b` : ALL_BILLS;
+  // today in India, whatever the server's own time zone is (bills are dated in IST)
+  const ist = istNow();
+  const now = new Date(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate());
   const today = iso(now);
   const monthStart = iso(new Date(now.getFullYear(), now.getMonth(), 1));
   const prevStart = iso(new Date(now.getFullYear(), now.getMonth() - 1, 1));
@@ -18,12 +23,12 @@ export async function getDashboard() {
   const prevEnd = iso(new Date(now.getFullYear(), now.getMonth() - 1, Math.min(now.getDate(), new Date(now.getFullYear(), now.getMonth(), 0).getDate())));
   const trendStart = iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 13));
 
-  const [[day]] = await pool.query(`SELECT COUNT(*) AS bills, COALESCE(SUM(net_weight),0) AS kg FROM ${ALL_BILLS} WHERE b.bill_date = ?`, [today]);
-  const [[month]] = await pool.query(`SELECT COUNT(*) AS bills, COALESCE(SUM(net_weight),0) AS kg FROM ${ALL_BILLS} WHERE b.bill_date BETWEEN ? AND ?`, [monthStart, today]);
-  const [[prev]] = await pool.query(`SELECT COUNT(*) AS bills, COALESCE(SUM(net_weight),0) AS kg FROM ${ALL_BILLS} WHERE b.bill_date BETWEEN ? AND ?`, [prevStart, prevEnd]);
+  const [[day]] = await pool.query(`SELECT COUNT(*) AS bills, COALESCE(SUM(net_weight),0) AS kg FROM ${SRC} WHERE b.bill_date = ?`, [today]);
+  const [[month]] = await pool.query(`SELECT COUNT(*) AS bills, COALESCE(SUM(net_weight),0) AS kg FROM ${SRC} WHERE b.bill_date BETWEEN ? AND ?`, [monthStart, today]);
+  const [[prev]] = await pool.query(`SELECT COUNT(*) AS bills, COUNT(DISTINCT b.bill_date) AS days, COALESCE(SUM(net_weight),0) AS kg FROM ${SRC} WHERE b.bill_date BETWEEN ? AND ?`, [prevStart, prevEnd]);
 
   const [trendRows] = await pool.query(
-    `SELECT DATE_FORMAT(b.bill_date,'%Y-%m-%d') AS d, COUNT(*) AS bills, COALESCE(SUM(b.net_weight),0) AS kg FROM ${ALL_BILLS} WHERE b.bill_date BETWEEN ? AND ? GROUP BY b.bill_date`,
+    `SELECT DATE_FORMAT(b.bill_date,'%Y-%m-%d') AS d, COUNT(*) AS bills, COALESCE(SUM(b.net_weight),0) AS kg FROM ${SRC} WHERE b.bill_date BETWEEN ? AND ? GROUP BY b.bill_date`,
     [trendStart, today]
   );
   const byDay = new Map(trendRows.map((r) => [r.d, r]));
@@ -36,15 +41,15 @@ export async function getDashboard() {
 
   const [locRows] = await pool.query(
     `SELECT COALESCE(l.name,'Other') AS name, COUNT(*) AS bills, COALESCE(SUM(b.net_weight),0) AS kg
-       FROM ${ALL_BILLS} LEFT JOIN wms_locations l ON l.id = b.location_id
+       FROM ${SRC} LEFT JOIN wms_locations l ON l.id = b.location_id
       WHERE b.bill_date BETWEEN ? AND ? GROUP BY name ORDER BY kg DESC`, [monthStart, today]);
   const [typeRows] = await pool.query(
     `SELECT COALESCE(NULLIF(b.p_type,''),'Other') AS name, COUNT(*) AS bills, COALESCE(SUM(b.net_weight),0) AS kg
-       FROM ${ALL_BILLS} WHERE b.bill_date BETWEEN ? AND ? GROUP BY name ORDER BY kg DESC`, [monthStart, today]);
+       FROM ${SRC} WHERE b.bill_date BETWEEN ? AND ? GROUP BY name ORDER BY kg DESC`, [monthStart, today]);
   const [recent] = await pool.query(
     `SELECT b.bill_no AS billNo, DATE_FORMAT(b.bill_date,'%Y-%m-%d') AS billDate, b.p_type AS pType, b.vehicle_no AS vehicleNo, b.party_name AS partyName,
             b.net_weight AS netWeight, b.status, COALESCE(l.name,'') AS location
-       FROM ${ALL_BILLS} LEFT JOIN wms_locations l ON l.id = b.location_id ORDER BY b.bill_date DESC, b.id DESC LIMIT 8`);
+       FROM ${SRC} LEFT JOIN wms_locations l ON l.id = b.location_id ORDER BY b.bill_date DESC, b.id DESC LIMIT 8`);
 
   const [[orders]] = await pool.query("SELECT SUM(status = 'open') AS open, COUNT(*) AS total FROM wms_van_orders WHERE created_at >= ?", [monthStart]);
   const [[sheets]] = await pool.query("SELECT COUNT(*) AS draft FROM wms_van_sheets WHERE status = 'draft'");
@@ -58,7 +63,7 @@ export async function getDashboard() {
     asOf: today,
     today: { bills: num(day.bills), kg: num(day.kg) },
     month: { bills: num(month.bills), kg: num(month.kg) },
-    prevMonth: { bills: num(prev.bills), kg: num(prev.kg) },
+    prevMonth: { bills: num(prev.bills), kg: num(prev.kg), days: num(prev.days) },
     trend,
     byLocation: locRows.map((r) => ({ name: r.name, bills: num(r.bills), kg: num(r.kg) })),
     byType: typeRows.map((r) => ({ name: r.name, bills: num(r.bills), kg: num(r.kg) })),

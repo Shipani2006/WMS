@@ -19,7 +19,7 @@
 .wbc__msg--ok { background: #dcf3e1; color: #17612c; }
 
 .wbc__grid { display: grid; grid-template-columns: minmax(300px, 0.95fr) minmax(360px, 1.15fr) minmax(320px, 1fr); gap: 12px; align-items: start; }
-@media (max-width: 1250px) { .wbc__grid { grid-template-columns: 1fr; } }
+@media (max-width: 1250px) { .wbc__grid { grid-template-columns: minmax(0, 1fr); } .wbc__grid > * { min-width: 0; } }
 
 .wbc__panel { border: 1px solid #cfc6b8; background: #faf7f2; padding: 10px 12px; margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .wbc__panel legend, .wbc__legend { font-size: 12px; font-weight: 600; color: #444; padding: 0 4px; }
@@ -89,8 +89,8 @@
 
 /* ---- Sales Order To Sales screen ---- */
 .wbc__grid--so { grid-template-columns: minmax(300px, 1fr) minmax(280px, 0.9fr) minmax(200px, 0.6fr) minmax(280px, 1fr); }
-@media (max-width: 1350px) { .wbc__grid--so { grid-template-columns: 1fr 1fr; } }
-@media (max-width: 800px) { .wbc__grid--so { grid-template-columns: 1fr; } }
+@media (max-width: 1350px) { .wbc__grid--so { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+@media (max-width: 800px) { .wbc__grid--so { grid-template-columns: minmax(0, 1fr); } }
 .wbc__btn--lime { background: #8dc63f; }
 .wbc__btn--navy { background: #1d4fa0; }
 .wbc__tablewrap--tall { min-height: 260px; }
@@ -316,7 +316,7 @@
 .deskapp .wbc__convgrid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; align-items: start; }
 .deskapp .wbc__convgrid .wbc__panel { min-height: 215px; }
 .deskapp .wbc__convgrid .wbc__tablewrap { min-height: 150px; }
-@media (max-width: 900px) { .deskapp .wbc__convgrid { grid-template-columns: 1fr; } .deskapp.deskapp .wbc__grid { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .deskapp .wbc__convgrid { grid-template-columns: minmax(0, 1fr); } .deskapp.deskapp .wbc__grid { grid-template-columns: minmax(0, 1fr); } .deskapp.deskapp .wbc__grid > * { min-width: 0; } }
 .deskapp { min-width: 0; overflow-x: auto; }
 .deskapp.deskapp .wbc__grid { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr) minmax(0, 1.3fr); }
 .deskapp.deskapp .wbc__panel { min-width: 0; }
@@ -402,7 +402,42 @@
 
 
 /* ---- home: the animated scene fills the whole screen area ---- */
-.deskapp__body:has(.wms-home) { padding: 0; display: flex; }
+.deskapp__body--home { padding: 0; display: flex; }
 .deskapp .wms-home { position: relative; flex: 1; min-height: calc(100vh - 215px); padding: 0; overflow: hidden; }
 .deskapp .wms-home .wscene { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; border: 0; box-shadow: none; }
 .deskapp .wms-home .wbc__btn { position: absolute; z-index: 2; left: 50%; bottom: 26px; transform: translateX(-50%); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); }
+
+/* the controls of a saved entry are disabled, but the panel's Clear button must stay usable */
+.wbc__inner { display: contents; border: 0; margin: 0; padding: 0; min-width: 0; }
+
+/* party type-ahead (Weighbridge Entry) */
+.wbc__picker { position: relative; min-width: 0; }
+.wbc__picker input { width: 100%; }
+.wbc__picklist { position: absolute; z-index: 30; left: 0; right: 0; top: 100%; max-height: 220px; overflow: auto; margin: 0; padding: 2px 0; list-style: none; background: #fff; border: 1px solid #a9a9a9; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2); }
+.wbc__picklist li { padding: 3px 8px; font-size: 12px; cursor: pointer; }
+.wbc__picklist li:hover { background: #cfe2f7; }
+.wbc__picklist li.is-empty { color: #888; cursor: default; }
+.wbc__picklist li.is-empty:hover { background: none; }
+
+/* accessibility: page title is a real heading; link-buttons meet the 24px minimum target size */
+h1.wbc__crumb { margin: 0 0 6px; }
+.wbc__link, .wbc__icon { display: inline-flex; align-items: center; justify-content: center; min-height: 24px; min-width: 24px; padding: 0 6px; }
+
+/* accessibility: white text on every button colour of the desktop screens reaches 4.5:1 */
+.deskapp.deskapp .wbc__btn--blue, .deskapp.deskapp .wbc__btn--navy { background: #1a6bd1; }
+.deskapp.deskapp .wbc__btn--green, .deskapp.deskapp .wbc__btn--darkgreen { background: #1c7f35; }
+.deskapp.deskapp .wbc__btn--lime { background: #2f7d0c; }
+.deskapp__tool--weigh { background: #5f6a75; }
+.deskapp.deskapp .wbc__btn:disabled { opacity: 0.6; }
+
+/* keyboard focus is always visible on the desktop screens */
+.deskapp :is(button, input, select, textarea, a):focus-visible { outline: 2px solid #1a6bd1; outline-offset: 1px; }
+.deskapp .deskapp__bar :is(button):focus-visible, .deskapp .deskapp__list button:focus-visible { outline-color: #111; }
+
+/* accessibility: darker greens so white-on-green buttons and the big green weights reach 4.5:1 */
+.wbc__btn--green { background: #15803d; }
+.wbc__big { color: #11700f; }
+
+/* Edit/Print/Submit link-buttons in the van and load-sheet grids: readable blue (>= 4.5:1) */
+.wbc__link--blue { color: #1a56b0; }
+.wbc__crumb { color: #4a4f63; }

@@ -4,7 +4,7 @@ import { wmsService } from './wmsService';
 import './wms.css';
 
 const EMPTY = {
-  vehicleNumber: '', transactionType: '', locationType: '', partyId: '', weighType: '',
+  vehicleNumber: '', transactionType: '', locationType: '', partnerId: '', partyName: '', weighType: '',
   weighbridge: 'Weighment One', materialId: '', weight: 0, supervisorName: '', remarks: '',
 };
 
@@ -21,6 +21,29 @@ function printDoc(setPrintMode, mode) {
     document.body.classList.remove('wms-printing');
     setPrintMode(null);
   }, 50);
+}
+
+/** Type-ahead box: searches the Business Partner master as you type and only accepts a picked party. */
+function PartnerPicker({ id, kind, text, disabled, onText, onPick }) {
+  const [list, setList] = useState([]);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open || disabled) return undefined;
+    const t = setTimeout(() => wmsService.partners(kind, text).then(setList).catch(() => setList([])), 200);
+    return () => clearTimeout(t);
+  }, [text, kind, open, disabled]);
+  return (
+    <div className="wbc__picker">
+      <input id={id} value={text} disabled={disabled} autoComplete="off" placeholder="Type to search" role="combobox" aria-expanded={open}
+        onChange={(e) => { onText(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)} />
+      {open && !disabled && (
+        <ul className="wbc__picklist" role="listbox">
+          {list.map((p) => <li key={p.id} role="option" onMouseDown={() => { onPick(p); setOpen(false); }}>{p.name}</li>)}
+          {list.length === 0 && <li className="is-empty">No match</li>}
+        </ul>
+      )}
+    </div>
+  );
 }
 
 export default function WeighmentEntry() {
@@ -47,7 +70,6 @@ export default function WeighmentEntry() {
 
   const direction = form.transactionType === 'Purchase' ? 'IN' : form.transactionType === 'Sales' ? 'OUT' : 'OUT';
   const partyKind = form.transactionType === 'Purchase' ? 'vendor' : 'customer';
-  const parties = useMemo(() => opts.parties.filter((p) => p.kind === partyKind), [opts.parties, partyKind]);
   const materialWeight = gross > 0 && tare > 0 && gross > tare ? gross - tare : 0;
   const locked = Boolean(saved);
 
@@ -71,9 +93,12 @@ export default function WeighmentEntry() {
     const m = opts.materials.find((x) => String(x.id) === String(form.materialId));
     if (!m) return fail('Select a material.');
     if (!materialWeight) return fail('Get both the Load and the Empty weight before adding a material.');
+    const used = items.reduce((s, it) => s + Number(it.materialWeight || 0), 0);
+    const remaining = Math.round((materialWeight - used) * 100) / 100;
+    if (items.length > 0 && remaining <= 0.01) return fail('The whole net weight is already given to the materials above. Reduce the Material Weight of a row, then add the next material.');
     setItems((list) => [...list, {
       materialId: m.id, materialType: m.materialType, materialName: m.name, weighbridge: form.weighbridge,
-      grossWeight: gross, materialWeight, rate: 0, rateAdjust: 0, moisture: 0,
+      grossWeight: gross, materialWeight: items.length === 0 ? materialWeight : remaining, rate: 0, rateAdjust: 0, moisture: 0,
     }]);
     setForm((f) => ({ ...f, materialId: '' }));
   };
@@ -85,16 +110,21 @@ export default function WeighmentEntry() {
     if (!form.vehicleNumber.trim()) return fail('Enter the vehicle number.');
     if (!form.transactionType) return fail('Select the transaction type.');
     if (!form.locationType) return fail('Select the type.');
-    if (!form.partyId) return fail(`Select the ${partyKind === 'vendor' ? 'vendor' : 'customer'}.`);
+    if (!form.partnerId) return fail(`Select the ${partyKind === 'vendor' ? 'vendor' : 'customer'}.`);
     if (!gross || !tare) return fail('Get both the Load (gross) and Empty (tare) weights.');
     if (items.length === 0) return fail('Add at least one material.');
+    {
+      const sum = Math.round(items.reduce((s, it) => s + Number(it.materialWeight || 0), 0) * 100) / 100;
+      const net = Math.round(materialWeight * 100) / 100;
+      if (items.length > 1 && Math.abs(sum - net) > 0.01) return fail(`The material weights add up to ${sum} kg but the net weight is ${net} kg. Make them equal.`);
+    }
     setBusy(true);
     try {
       const w = await wmsService.create({
         vehicleNumber: form.vehicleNumber, transactionType: form.transactionType, locationType: form.locationType,
-        partyId: Number(form.partyId), supervisorName: form.supervisorName, weighbridge: form.weighbridge,
+        partnerId: Number(form.partnerId), supervisorName: form.supervisorName, weighbridge: form.weighbridge,
         grossWeight: gross, tareWeight: tare, remarks: form.remarks,
-        items: items.map((it) => ({ ...it, rate: Number(it.rate) || 0, rateAdjust: Number(it.rateAdjust) || 0, moisture: Number(it.moisture) || 0 })),
+        items: items.map((it) => ({ ...it, ...(items.length === 1 ? { materialWeight } : {}), rate: Number(it.rate) || 0, rateAdjust: Number(it.rateAdjust) || 0, moisture: Number(it.moisture) || 0 })),
       });
       setSaved(w);
       setItems(w.items);
@@ -118,7 +148,7 @@ export default function WeighmentEntry() {
       setTare(Number(w.tareWeight));
       setForm({
         ...EMPTY, vehicleNumber: w.vehicleNumber, transactionType: w.transactionType, locationType: w.locationType,
-        partyId: w.partyId || '', weighbridge: w.weighbridge, supervisorName: w.supervisorName || '',
+        partnerId: w.partnerId || '', partyName: w.partyName || '', weighbridge: w.weighbridge, supervisorName: w.supervisorName || '',
         remarks: w.remarks || '', weight: Number(w.tareWeight),
       });
       setMsg(null);
@@ -129,13 +159,14 @@ export default function WeighmentEntry() {
 
   return (
     <div className="wbc">
-      <div className="wbc__crumb">Weighment &gt; Weighment Entry&gt;</div>
+      <h1 className="wbc__crumb">Weighment &gt; Weighment Entry&gt;</h1>
       {msg && <div className={`wbc__msg wbc__msg--${msg.type}`} role="status">{msg.text}</div>}
 
       <div className="wbc__grid">
         {/* ---------- Entry ---------- */}
-        <fieldset className="wbc__panel" disabled={locked}>
+        <fieldset className="wbc__panel">
           <legend>Entry</legend>
+          <fieldset className="wbc__inner" disabled={locked}>
           <div className="wbc__row">
             <label htmlFor="wb-veh">Vehicle Number</label>
             <div className="wbc__vehicle">
@@ -145,7 +176,7 @@ export default function WeighmentEntry() {
           </div>
           <div className="wbc__row">
             <label htmlFor="wb-tt">Transaction Type</label>
-            <select id="wb-tt" value={form.transactionType} onChange={(e) => setForm((f) => ({ ...f, transactionType: e.target.value, partyId: '' }))}>
+            <select id="wb-tt" value={form.transactionType} onChange={(e) => setForm((f) => ({ ...f, transactionType: e.target.value, partnerId: '', partyName: '' }))}>
               <option value="">--Select Transaction Type --</option>
               <option>Purchase</option>
               <option>Sales</option>
@@ -160,10 +191,9 @@ export default function WeighmentEntry() {
           </div>
           <div className="wbc__row">
             <label htmlFor="wb-party">{partyKind === 'vendor' ? 'Vendor Name' : 'Customer Name'}</label>
-            <select id="wb-party" value={form.partyId} onChange={set('partyId')} disabled={!form.transactionType}>
-              <option value="" />
-              {parties.map((p) => <option key={p.id} value={p.id}>{p.code ? `${p.code} ` : ''}{p.name}</option>)}
-            </select>
+            <PartnerPicker id="wb-party" kind={partyKind} disabled={!form.transactionType || locked} text={form.partyName}
+              onText={(t) => setForm((f) => ({ ...f, partyName: t, partnerId: '' }))}
+              onPick={(p) => setForm((f) => ({ ...f, partnerId: p.id, partyName: p.name }))} />
           </div>
           <div className="wbc__row">
             <label htmlFor="wb-wt">Type</label>
@@ -191,10 +221,11 @@ export default function WeighmentEntry() {
             <label>Weight</label>
             <output className="wbc__big">{fmt(form.weight)}</output>
           </div>
+          </fieldset>
           <div className="wbc__btns">
             <button type="button" className="wbc__btn wbc__btn--blue" onClick={clear}>Clear</button>
-            <button type="button" className="wbc__btn wbc__btn--green" data-key="F1" onClick={getWeight}>Get Weight</button>
-            <button type="button" className="wbc__btn wbc__btn--blue" data-key="F2" onClick={addItem}>Add</button>
+            <button type="button" className="wbc__btn wbc__btn--green" data-key="F1" disabled={locked} onClick={getWeight}>Get Weight</button>
+            <button type="button" className="wbc__btn wbc__btn--blue" data-key="F2" disabled={locked} onClick={addItem}>Add</button>
           </div>
         </fieldset>
 
@@ -202,7 +233,7 @@ export default function WeighmentEntry() {
         <div className="wbc__panel wbc__bill">
           <div className="wbc__billgrid">
             <div className="wbc__billfields">
-              <div className="wbc__row"><label>Bill Number</label><input value={saved?.billNo || ''} readOnly /></div>
+              <div className="wbc__row"><label>Bill Number</label><input aria-label="Bill Number" value={saved?.billNo || ''} readOnly /></div>
               <div className="wbc__row">
                 <label htmlFor="wb-sup">Grd Supervisor Name</label>
                 <select id="wb-sup" value={form.supervisorName} onChange={set('supervisorName')} disabled={locked}>
@@ -210,8 +241,8 @@ export default function WeighmentEntry() {
                   {opts.supervisors.map((s) => <option key={s.id}>{s.name}</option>)}
                 </select>
               </div>
-              <div className="wbc__row"><label>No Of Material</label><input value={items.length} readOnly /></div>
-              <div className="wbc__row"><label>Type</label><input value={direction} readOnly /></div>
+              <div className="wbc__row"><label>No Of Material</label><input aria-label="No Of Material" value={items.length} readOnly /></div>
+              <div className="wbc__row"><label>Type</label><input aria-label="Type" value={direction} readOnly /></div>
               <div className="wbc__row"><label>Material Weight</label><output className="wbc__big">{fmt(saved ? saved.materialWeight : materialWeight)}</output></div>
               <div className="wbc__row"><label>Gross Weight</label><output className="wbc__big">{fmt(gross)}</output></div>
               <div className="wbc__row"><label>Tare Weight</label><output className="wbc__big">{fmt(tare)}</output></div>
@@ -238,7 +269,7 @@ export default function WeighmentEntry() {
             <table className="wbc__table">
               <thead><tr><th>Bill No</th><th>Vehicle Number</th><th>Transaction Type</th><th>InvoiceDate</th><th>{partyKind === 'vendor' ? 'Vendor' : 'Party'} Name</th></tr></thead>
               <tbody>
-                {history.filter((h) => !q || JSON.stringify(h).toLowerCase().includes(q.toLowerCase())).map((h) => (
+                {history.filter((h) => !q || JSON.stringify(h).toLowerCase().replace(/\s+/g, '').includes(q.toLowerCase().replace(/\s+/g, ''))).map((h) => (
                   <tr key={h.id} className={saved?.id === h.id ? 'is-active' : ''} onClick={() => openRow(h)}>
                     <td>{h.billNo}</td><td>{h.vehicleNumber}</td><td>{h.transactionType}</td><td>{fmtDate(h.createdAt)}</td><td>{h.partyName}</td>
                   </tr>
@@ -269,14 +300,14 @@ export default function WeighmentEntry() {
               {items.map((it, i) => (
                 <tr key={it.id || i}>
                   <td>{i + 1}</td><td>{it.materialType}</td><td>{it.materialName}</td><td>{it.weighbridge}</td>
-                  <td>{fmt(it.grossWeight)}</td><td>{fmt(it.materialWeight)}</td>
+                  <td>{fmt(it.grossWeight)}</td><td>{locked ? fmt(it.materialWeight) : <input type="number" min="0" step="0.01" value={it.materialWeight} aria-label="Material weight" onChange={(e) => setItems((l) => l.map((x, idx) => (idx === i ? { ...x, materialWeight: e.target.value } : x)))} />}</td>
                   <td>{locked ? fmt(it.rate) : <input type="number" min="0" value={it.rate} aria-label="Rate" onChange={(e) => editItem(i, 'rate', e.target.value)} />}</td>
                   <td>{locked ? fmt(it.rateAdjust) : <input type="number" value={it.rateAdjust} aria-label="Rate adjust" onChange={(e) => editItem(i, 'rateAdjust', e.target.value)} />}</td>
                   <td>{!locked && <button type="button" className="wbc__icon" aria-label="Edit rate" onClick={(e) => e.currentTarget.closest('tr').querySelector('input[aria-label="Rate"]')?.focus()}><Pencil size={12} aria-hidden="true" /></button>}</td>
                   <td>{fmt(locked ? it.finalRate : (Number(it.rate) || 0) + (Number(it.rateAdjust) || 0))}</td>
                   <td>{locked ? fmt(it.moisture) : <input type="number" min="0" max="100" value={it.moisture} aria-label="Moisture" onChange={(e) => editItem(i, 'moisture', e.target.value)} />}</td>
                   <td /><td /><td><button type="button" className="wbc__link wbc__link--blue" disabled={!saved} onClick={printIf('weighment')}>Print</button></td>
-                  <td>{!locked && <button type="button" className="wbc__icon" aria-label="Delete row" onClick={() => setItems((l) => l.filter((_, idx) => idx !== i))}><Trash2 size={13} aria-hidden="true" /></button>}</td>
+                  <td>{!locked && <button type="button" className="wbc__icon" aria-label="Delete row" onClick={() => setItems((l) => { const rest = l.filter((_, idx) => idx !== i); return rest.length === 1 ? [{ ...rest[0], materialWeight }] : rest; })}><Trash2 size={13} aria-hidden="true" /></button>}</td>
                 </tr>
               ))}
               {items.length === 0 && <tr><td colSpan={15} className="wbc__empty">No materials added.</td></tr>}

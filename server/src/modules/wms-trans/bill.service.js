@@ -6,33 +6,61 @@
  * They never touch weights, rates or anything else on the bill.
  */
 import { pool } from '../../config/db.js';
+import { isRealDate } from '../../utils/validate.js';
 import { AppError } from '../../utils/AppError.js';
 import { recordAudit } from '../audit-logs/audit-logs.service.js';
 
 const text = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
-const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+const isDate = (v) => isRealDate(v);
 const like = (v) => `%${v.replace(/[\\%_]/g, '\\$&')}%`;
 
+const IMPORTED = 2_000_000_000; // ids of bills from the old system (wms_trans_bills) are shown as IMPORTED + id
+
 export async function searchBills(q) {
-  const where = []; const args = [];
   const from = text(q.from, 10); const to = text(q.to, 10);
-  if (from) { if (!isDate(from)) throw new AppError('From date is not valid.', 400); where.push('DATE(w.created_at) >= ?'); args.push(from); }
-  if (to) { if (!isDate(to)) throw new AppError('To date is not valid.', 400); where.push('DATE(w.created_at) <= ?'); args.push(to); }
-  const billNo = text(q.billNo, 40); if (billNo) { where.push('w.bill_no LIKE ?'); args.push(like(billNo)); }
-  const vehicleNo = text(q.vehicleNo, 20); if (vehicleNo) { where.push('w.vehicle_number LIKE ?'); args.push(like(vehicleNo)); }
-  const status = text(q.status, 10); if (['finished', 'confirmed'].includes(status)) { where.push('w.status = ?'); args.push(status); }
-  const [rows] = await pool.query(
+  if (from && !isDate(from)) throw new AppError('From date is not valid.', 400);
+  if (to && !isDate(to)) throw new AppError('To date is not valid.', 400);
+  if (from && to && from > to) throw new AppError('From date must not be after To Date.', 400);
+  const billNo = text(q.billNo, 40); const vehicleNo = text(q.vehicleNo, 20);
+  const status = text(q.status, 10);
+  const build = (dateCol, billCol, vehCol) => {
+    const where = []; const args = [];
+    if (from) { where.push(`${dateCol} >= ?`); args.push(from); }
+    if (to) { where.push(`${dateCol} <= ?`); args.push(to); }
+    if (billNo) { where.push(`${billCol} LIKE ?`); args.push(like(billNo)); }
+    // spaces do not matter: AK53AA6440 finds AK 53 AA 6440
+    if (vehicleNo) { where.push(`REPLACE(${vehCol}, ' ', '') LIKE ?`); args.push(like(vehicleNo.replace(/\s+/g, ''))); }
+    return { where, args };
+  };
+  const w = build("DATE(CONVERT_TZ(w.created_at, '+00:00', '+05:30'))", 'w.bill_no', 'w.vehicle_number');
+  if (['finished', 'confirmed'].includes(status)) { w.where.push('w.status = ?'); w.args.push(status); }
+  const t = build('t.bill_date', 't.bill_no', 't.vehicle_no');
+  // Bills from the old system have no confirm step: they are listed as finished.
+  const includeImported = !status || status === 'finished';
+  const parts = [
     `SELECT w.id, w.bill_no AS billNo, w.vehicle_number AS vehicleNo, w.transaction_type AS transactionType, w.party_name AS partyName,
-            w.status, DATE_FORMAT(w.created_at, '%Y-%m-%d') AS billDate
-       FROM wms_weighments w ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
-      ORDER BY w.created_at DESC, w.id DESC LIMIT 1000`,
-    args
-  );
+            w.status, DATE_FORMAT(CONVERT_TZ(w.created_at, '+00:00', '+05:30'), '%Y-%m-%d') AS billDate, w.created_at AS sortAt
+       FROM wms_weighments w ${w.where.length ? `WHERE ${w.where.join(' AND ')}` : ''}`,
+  ];
+  let args = [...w.args];
+  if (includeImported) {
+    parts.push(`SELECT t.id + ${IMPORTED}, t.bill_no, t.vehicle_no, IF(t.p_type LIKE 'Purchase%', 'Purchase', 'Sales'), t.party_name,
+            'finished', DATE_FORMAT(t.bill_date, '%Y-%m-%d'), t.bill_date
+       FROM wms_trans_bills t ${t.where.length ? `WHERE ${t.where.join(' AND ')}` : ''}`);
+    args = [...args, ...t.args];
+  }
+  const [rows] = await pool.query(`SELECT x.id, x.billNo, x.vehicleNo, x.transactionType, x.partyName, x.status, x.billDate FROM (${parts.join(' UNION ALL ')}) x ORDER BY x.sortAt DESC, x.id DESC LIMIT 1000`, args);
   return rows;
 }
 
 async function get(id) {
-  const [[row]] = await pool.query('SELECT id, bill_no AS billNo, status FROM wms_weighments WHERE id = ?', [Number(id)]);
+  const n = Number(id);
+  if (n >= IMPORTED) {
+    const [[row]] = await pool.query("SELECT id, bill_no AS billNo, 'finished' AS status FROM wms_trans_bills WHERE id = ?", [n - IMPORTED]);
+    if (!row) throw new AppError('Bill not found.', 404);
+    return { ...row, imported: true };
+  }
+  const [[row]] = await pool.query('SELECT id, bill_no AS billNo, status FROM wms_weighments WHERE id = ?', [n]);
   if (!row) throw new AppError('Bill not found.', 404);
   return row;
 }
@@ -56,14 +84,21 @@ export async function updateBillNo(req, id, body) {
   const before = await get(id);
   const billNo = text(body.billNo, 40);
   if (!billNo) throw new AppError('Check the highlighted fields.', 400, { errors: { billNo: 'Bill no is required' } });
-  if (!/^[A-Za-z0-9/_.\- ]+$/.test(billNo)) throw new AppError('Check the highlighted fields.', 400, { errors: { billNo: 'Use letters, digits, / - _ . only' } });
+  if (String(body.billNo).trim().length > 40) throw new AppError('Check the highlighted fields.', 400, { errors: { billNo: 'Bill no is too long (most 40 characters)' } });
+  // same shape as every bill: LOCATION/TYPE/FINANCIAL YEAR/NUMBER, e.g. BH/GP/2627/00012
+  if (!/^[A-Z]{2}\/[A-Z]{2,4}\/\d{4}\/\d{1,8}$/.test(billNo)) throw new AppError('Check the highlighted fields.', 400, { errors: { billNo: 'Bill no looks like BH/GP/2627/00012' } });
   if (billNo === before.billNo) return before;
+  // the number stays in its own location's series, so a bill cannot move to another location
+  if (billNo.split('/')[0] !== String(before.billNo).split('/')[0]) throw new AppError('Check the highlighted fields.', 400, { errors: { billNo: `Bill no must start with ${String(before.billNo).split('/')[0]}/ (this bill's location)` } });
   try {
-    await pool.query('UPDATE wms_weighments SET bill_no = ? WHERE id = ?', [billNo, before.id]);
+    const [[clash]] = await pool.query('SELECT 1 AS x FROM wms_weighments WHERE bill_no = ? UNION SELECT 1 FROM wms_trans_bills WHERE bill_no = ? LIMIT 1', [billNo, billNo]);
+    if (clash) throw Object.assign(new Error('dup'), { code: 'ER_DUP_ENTRY' });
+    if (before.imported) await pool.query('UPDATE wms_trans_bills SET bill_no = ? WHERE id = ?', [billNo, before.id - IMPORTED]);
+    else await pool.query('UPDATE wms_weighments SET bill_no = ? WHERE id = ?', [billNo, before.id]);
   } catch (e) {
     if (e.code === 'ER_DUP_ENTRY') throw new AppError('Check the highlighted fields.', 409, { errors: { billNo: 'This bill no is already used' } });
     throw e;
   }
-  await recordAudit({ req, module: 'wms-trans', action: 'updated', summary: `Changed bill no ${before.billNo} to ${billNo}`, recordType: 'wms_weighments', recordId: before.id, recordLabel: billNo, oldValues: { billNo: before.billNo }, newValues: { billNo } });
+  await recordAudit({ req, module: 'wms-trans', action: 'updated', summary: `Changed bill no ${before.billNo} to ${billNo}`, recordType: before.imported ? 'wms_trans_bills' : 'wms_weighments', recordId: before.imported ? before.id - IMPORTED : before.id, recordLabel: billNo, oldValues: { billNo: before.billNo }, newValues: { billNo } });
   return { ...before, billNo };
 }

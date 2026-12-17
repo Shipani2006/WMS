@@ -31,7 +31,7 @@ function ReportShell({ crumb, title, load, columns, mapRows }) {
 
   return (
     <div className="wbc">
-      <div className="wbc__crumb">{crumb}</div>
+      <h1 className="wbc__crumb">{crumb}</h1>
       {msg && <div className={`wbc__msg wbc__msg--${msg.type}`} role="status">{msg.text}</div>}
       <form className="wbc__panel wsx__filters" onSubmit={search}>
         <div className="wsx__field"><label htmlFor="vr-from">From Date</label><input id="vr-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></div>

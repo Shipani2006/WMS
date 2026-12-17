@@ -3,18 +3,37 @@
  */
 import { pool } from '../../config/db.js';
 import { AppError } from '../../utils/AppError.js';
+import * as v from '../../utils/validate.js';
+import { stockReport } from '../wms-trans/bale-report.service.js';
+import { BALE_MATERIALS } from './stock.service.js';
 import { recordAudit } from '../audit-logs/audit-logs.service.js';
 
 export const BRIDGES = ['Weighment One', 'Weighment Two'];
 export const LOCATION_TYPES = ['Godown', 'Van', 'Inter Godown', 'Outside'];
 export const TRANSACTION_TYPES = ['Purchase', 'Sales'];
 
-const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+const num = (x) => (Number.isFinite(Number(x)) ? Number(x) : 0);
+const r2 = (x) => Math.round(x * 100) / 100;
+
+/** Bill-number prefix of each location (same codes as the old system). */
+export const LOCATION_CODES = { 1: 'CH', 2: 'MV', 3: 'KD', 4: 'PD', 5: 'CO', 6: 'HA', 7: 'TJ', 8: 'DA', 9: 'WG', 10: 'BH', 11: 'HY' };
+const DEFAULT_LOCATION = 10;
+
+/** The location a bill belongs to: a signed-in godown person works at their own location; admin / head / supervisor may choose one. */
+async function resolveLocation(input, req) {
+  const asked = input.locationId === undefined || input.locationId === null || input.locationId === '' ? 0 : Number(input.locationId);
+  if (Number.isNaN(asked)) throw new AppError('Choose a valid location.', 400);
+  if (req.user?.role !== 'godown' && asked && !LOCATION_CODES[asked]) throw new AppError('Choose a valid location.', 400);
+  const id = req.user?.role === 'godown' ? (req.user.locationId || DEFAULT_LOCATION) : asked || req.user?.locationId || DEFAULT_LOCATION;
+  if (!LOCATION_CODES[id]) throw new AppError('Choose a valid location.', 400);
+  return id;
+}
 
 /** Financial year code, e.g. 2627 for Apr 2026 - Mar 2027. */
-function financialYear(date = new Date()) {
-  const y = date.getFullYear();
-  const start = date.getMonth() >= 3 ? y : y - 1;
+function financialYear(date = v.istNow()) {
+  // India time, whatever the server's own time zone is
+  const y = date.getUTCFullYear();
+  const start = date.getUTCMonth() >= 3 ? y : y - 1;
   return `${String(start).slice(2)}${String(start + 1).slice(2)}`;
 }
 
@@ -29,7 +48,9 @@ export async function getOptions() {
     `SELECT u.id, u.name FROM users u JOIN roles r ON r.id = u.role_id
       WHERE u.is_active = 1 AND r.code IN ('supervisor','head','admin') ORDER BY u.name`
   );
-  return { parties, materials, supervisors, bridges: BRIDGES, locationTypes: LOCATION_TYPES };
+  // Purchase Net Entry offers only the materials set in WMS Trans > Net Entry Mapping
+  const [netMaterials] = await pool.query("SELECT i.id, i.name, 'Net entry' AS materialType FROM wms_net_entry_items n JOIN wms_items i ON i.id = n.item_id ORDER BY i.name");
+  return { parties, materials, netMaterials, supervisors, bridges: BRIDGES, locationTypes: LOCATION_TYPES };
 }
 
 /**
@@ -42,17 +63,19 @@ export function readWeighbridge(bridge, below = 0) {
   return { bridge, weight, simulated: true };
 }
 
-export async function listWeighments({ q = '', kind = '' } = {}) {
-  const like = `%${q}%`;
+export async function listWeighments({ q = '', kind = '', locationId = 0 } = {}) {
+  const like = `%${String(q).replace(/[\\%_]/g, '\\$&')}%`; // a typed % or _ is just text
+  const scope = locationId && LOCATION_CODES[locationId] ? `${LOCATION_CODES[locationId]}/%` : '%';
   const [rows] = await pool.query(
     `SELECT id, bill_no AS billNo, vehicle_number AS vehicleNumber, transaction_type AS transactionType,
             party_name AS partyName, direction, gross_weight AS grossWeight, tare_weight AS tareWeight,
             material_weight AS materialWeight, status, created_at AS createdAt
        FROM wms_weighments
-      WHERE (? = '' OR bill_no LIKE ? OR vehicle_number LIKE ? OR party_name LIKE ?)
+      WHERE (? = '' OR bill_no LIKE ? OR REPLACE(vehicle_number, ' ', '') LIKE REPLACE(?, ' ', '') OR party_name LIKE ?)
         AND (? = '' OR entry_kind = ?)
-      ORDER BY id DESC LIMIT 100`,
-    [q, like, like, like, kind, kind]
+        AND bill_no LIKE ?
+      ORDER BY id DESC LIMIT 500`,
+    [q, like, like, like, kind, kind, scope]
   );
   return rows;
 }
@@ -60,7 +83,7 @@ export async function listWeighments({ q = '', kind = '' } = {}) {
 export async function getWeighment(id) {
   const [[w]] = await pool.query(
     `SELECT id, bill_no AS billNo, vehicle_number AS vehicleNumber, transaction_type AS transactionType,
-            location_type AS locationType, party_id AS partyId, party_name AS partyName, direction,
+            location_type AS locationType, party_id AS partyId, partner_id AS partnerId, party_name AS partyName, direction,
             supervisor_name AS supervisorName, weighbridge, gross_weight AS grossWeight,
             tare_weight AS tareWeight, material_weight AS materialWeight, remarks,
             eway_bill_no AS ewayBillNo, dispatched_at AS dispatchedAt, sale_order_id AS saleOrderId, entry_kind AS entryKind,
@@ -87,66 +110,172 @@ export async function createWeighment(rawInput, req) {
     if (!so) throw new AppError('Sale order not found.', 400);
     if (so.status !== 'open') throw new AppError('This sale order is closed.', 400);
     saleOrder = so;
+    const [soItems] = await pool.query('SELECT item_name AS name FROM wms_sale_order_items WHERE sale_order_id = ?', [so.id]);
+    saleOrder.materials = new Set(soItems.map((r) => String(r.name).toLowerCase()));
     input = { ...input, transactionType: 'Sales', locationType: input.locationType || 'Outside', partyId: so.party_id };
   }
   if (!saleOrder && input.entryKind === 'net') input = { ...input, transactionType: 'Purchase' };
-  const vehicle = String(input.vehicleNumber || '').trim().toUpperCase();
-  if (!vehicle) throw new AppError('Enter the vehicle number.', 400);
+  const vehicle = v.str(input.vehicleNumber, 20, 'Vehicle number', { required: true, pattern: /^[A-Za-z0-9][A-Za-z0-9 \-]*$/, patternMessage: 'Vehicle number may have letters, digits, space and - only.' }).toUpperCase();
   if (!TRANSACTION_TYPES.includes(input.transactionType)) throw new AppError('Select the transaction type.', 400);
   if (!LOCATION_TYPES.includes(input.locationType)) throw new AppError('Select the type.', 400);
   if (!BRIDGES.includes(input.weighbridge)) throw new AppError('Select the weighbridge.', 400);
+  const remarks = v.str(input.remarks, 500, 'Remarks');
+  const eway = v.str(input.ewayBillNo, 30, 'Eway bill number', { pattern: /^[A-Za-z0-9 \-/]+$/, patternMessage: 'Eway bill number may have letters, digits, space, - and / only.' });
+  const locationId = await resolveLocation(input, req);
+
+  let supervisorName = null;
+  if (input.supervisorName) {
+    const name = v.str(input.supervisorName, 120, 'Supervisor');
+    const [[sup]] = await pool.query(
+      `SELECT u.name FROM users u JOIN roles r ON r.id = u.role_id WHERE u.is_active = 1 AND r.code IN ('supervisor','head','admin') AND u.name = ? LIMIT 1`, [name]);
+    if (!sup) throw new AppError('Choose the supervisor from the list.', 400);
+    supervisorName = sup.name;
+  }
 
   const net = !saleOrder && input.entryKind === 'net';
   const items = Array.isArray(input.items) ? input.items : [];
   if (items.length === 0) throw new AppError('Add at least one material.', 400);
+  if (items.length > 100) throw new AppError('Too many materials on one bill (most 100).', 400);
 
   let gross = 0;
   let tare = 0;
   let materialWeight;
   if (net) {
     // Net entry: the weight is taken directly, there is no gross / tare pair.
-    materialWeight = items.reduce((sum, it) => sum + num(it.materialWeight), 0);
+    for (const it of items) it.materialWeight = r2(v.number(it.materialWeight, 'Material weight', { min: 0.01, max: 1_000_000 }));
+    materialWeight = r2(items.reduce((sum, it) => sum + it.materialWeight, 0));
     if (materialWeight <= 0) throw new AppError('Material weight is required. Get the weight first.', 400);
+    if (materialWeight > 1_000_000) throw new AppError('Material weight is too large.', 400);
   } else {
-    gross = num(input.grossWeight);
-    tare = num(input.tareWeight);
+    // weights are rounded to 2 decimals first so gross - tare = net always holds on the bill
+    gross = r2(v.number(input.grossWeight, 'Gross weight', { min: 0, max: 1_000_000 }));
+    tare = r2(v.number(input.tareWeight, 'Tare weight', { min: 0, max: 1_000_000 }));
     if (gross <= 0) throw new AppError('Gross weight is required. Get the loaded weight first.', 400);
     if (tare <= 0) throw new AppError('Tare weight is required. Get the empty weight first.', 400);
     if (tare >= gross) throw new AppError('Tare weight must be less than the gross weight.', 400);
-    materialWeight = gross - tare;
+    materialWeight = r2(gross - tare);
+    if (items.length === 1) {
+      const given = items[0].materialWeight;
+      if (given !== undefined && given !== null && given !== '') {
+        const w = r2(v.number(given, 'Material weight', { min: 0.01, max: 1_000_000 }));
+        if (Math.abs(w - materialWeight) > 0.01) throw new AppError(`With one material its weight must equal the net weight (${materialWeight} kg).`, 400);
+      }
+      items[0].materialWeight = materialWeight; // one material carries the whole net
+    } else {
+      // several materials share the net: each has its own weight and together they equal the net
+      for (const it of items) it.materialWeight = r2(v.number(it.materialWeight, 'Material weight', { min: 0.01, max: 1_000_000 }));
+      const sum = r2(items.reduce((a2, it) => a2 + it.materialWeight, 0));
+      if (Math.abs(sum - materialWeight) > 0.01) throw new AppError(`The material weights add up to ${sum} kg but the net weight is ${materialWeight} kg. They must match.`, 400);
+    }
+  }
+  for (const it of items) {
+    it.moisture = v.number(it.moisture ?? 0, 'Moisture', { min: 0, max: 100 });
+    it.rate = v.number(it.rate ?? 0, 'Rate', { min: 0, max: 10_000_000 });
+    it.rateAdjust = v.number(it.rateAdjust ?? 0, 'Rate adjust', { min: -10_000_000, max: 10_000_000 });
+    if (it.rate + it.rateAdjust < 0) throw new AppError('Rate plus rate adjust cannot be less than 0.', 400);
+    if (it.bales !== undefined && it.bales !== null && it.bales !== '') it.bales = v.number(it.bales, 'Bales', { min: 0, max: 1_000_000, integer: true });
+  }
+  // every material must be one of the masters (by name)
+  const names = [...new Set(items.map((it) => v.str(it.materialName, 150, 'Material name')).filter(Boolean))];
+  if (items.some((it) => !String(it.materialName || '').trim())) throw new AppError('Choose a material for every line.', 400);
+  const [known] = await pool.query('SELECT name FROM wms_materials WHERE name IN (?) UNION SELECT name FROM wms_items WHERE name IN (?)', [names, names]);
+  const knownSet = new Set(known.map((r) => String(r.name).toLowerCase()));
+  const unknown = names.find((nm) => !knownSet.has(nm.toLowerCase()));
+  if (unknown) throw new AppError(`Material "${unknown}" is not in the material list.`, 400);
+  if (net) {
+    // Net Entry only handles the materials set in the Net Entry Mapping master
+    const [mapped] = await pool.query('SELECT i.name FROM wms_net_entry_items n JOIN wms_items i ON i.id = n.item_id');
+    const ok = new Set(mapped.map((r) => String(r.name).toLowerCase()));
+    const bad = names.find((nm) => !ok.has(nm.toLowerCase()));
+    if (bad) throw new AppError(`Material "${bad}" is not in the Net Entry Mapping.`, 400);
+  }
+  if (saleOrder) {
+    const off = names.find((nm) => !saleOrder.materials.has(nm.toLowerCase()));
+    if (off) throw new AppError(`Material "${off}" is not on sale order ${saleOrder.order_no}.`, 400);
   }
 
   const direction = input.transactionType === 'Purchase' ? 'IN' : 'OUT';
 
   let party = null;
-  if (input.partyId) {
+  let partnerId = null;
+  if (input.partnerId) {
+    // customer / vendor picked from the Business Partner master
+    const wanted = input.transactionType === 'Purchase' ? 'Vendor' : 'Customer';
+    const [[bp]] = await pool.query('SELECT id, party_name AS name, party_type AS type, status FROM wms_business_partners WHERE id = ?', [input.partnerId]);
+    if (!bp) throw new AppError('Selected customer / vendor was not found.', 400);
+    if (bp.type !== wanted) throw new AppError(`Select a ${wanted.toLowerCase()} for a ${input.transactionType.toLowerCase()}.`, 400);
+    if (bp.status !== 'Active') throw new AppError('That party is inactive.', 400);
+    party = { id: null, name: bp.name };
+    partnerId = bp.id;
+  } else if (input.partyId) {
     const [[p]] = await pool.query('SELECT id, name FROM wms_parties WHERE id = ?', [input.partyId]);
     if (!p) throw new AppError('Selected customer / vendor was not found.', 400);
     party = p;
   }
 
+  if (input.transactionType === 'Sales' && !party) throw new AppError('Select the customer for a sales bill.', 400);
+
   const conn = await pool.getConnection();
+  const locks = [];
+  // named locks, always taken in the same order (vehicle, stock, bill series) so they cannot deadlock
+  const lock = async (name) => {
+    const key = name.slice(0, 60);
+    const [[g]] = await conn.query('SELECT GET_LOCK(?, 10) AS ok', [key]);
+    if (!Number(g.ok)) throw new AppError('The system is busy. Try again.', 503);
+    locks.push(key);
+  };
   try {
+    // one save at a time per vehicle, so a double click cannot make two bills
+    await lock(`wb:${vehicle}`);
+    const [[dupe]] = await conn.query(
+      `SELECT bill_no AS billNo FROM wms_weighments WHERE vehicle_number = ? AND transaction_type = ? AND gross_weight = ? AND tare_weight = ? AND material_weight = ?
+          AND COALESCE(party_name, '') = ? AND created_at > UTC_TIMESTAMP() - INTERVAL 30 SECOND LIMIT 1`,
+      [vehicle, input.transactionType, gross, tare, materialWeight, party?.name ?? '']);
+    if (dupe) throw new AppError(`The same bill was just saved as ${dupe.billNo}.`, 409);
+    // A sale of more than the stock on hand asks for an explicit OK (the stock figures can be behind the real godown).
+    if (input.transactionType === 'Sales' && !input.allowShortage && input.locationType !== 'Van') {
+      await lock(`st:${locationId}`); // one sale at a time per location, so two sales cannot both use the same stock
+      const need = new Map();
+      for (const it of items) need.set(String(it.materialName).trim(), r2((need.get(String(it.materialName).trim()) || 0) + it.materialWeight));
+      const short = [];
+      for (const [nm, w] of need) {
+        const { items: have } = await stockReport({ locationId: locationId, material: nm }, conn);
+        const avail = have.reduce((a2, x) => a2 + x.quantity, 0);
+        if (w > avail + 0.001) short.push({ materialName: nm, available: r2(avail), needed: w });
+      }
+      if (short.length) throw new AppError(`Not enough stock: ${short.map((x) => `${x.materialName} has ${x.available} kg, needs ${x.needed} kg`).join('; ')}.`, 409, { shortage: short });
+    }
     await conn.beginTransaction();
+    // <location code>/<GP for purchases, DC for deliveries>/<financial year>/<running number>; continues after the old system's numbers
+    const prefix = `${LOCATION_CODES[locationId]}/${input.transactionType === 'Sales' ? 'DC' : 'GP'}/${financialYear()}/`;
+    await lock(`bn:${prefix}`); // numbers are given one at a time per series (a range lock on the table deadlocked)
+    const [[last]] = await conn.query(
+      "SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(bill_no, '/', -1) AS UNSIGNED)), 0) AS mx FROM wms_weighments WHERE bill_no LIKE ?", [`${prefix}%`]);
+    const [[old]] = await conn.query(
+      "SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(bill_no, '/', -1) AS UNSIGNED)), 0) AS mx FROM wms_trans_bills WHERE bill_no LIKE ?", [`${prefix}%`]);
+    // the counter only goes up, so the number of a deleted bill is not given to another bill
+    await conn.query('INSERT IGNORE INTO wms_bill_counters (prefix, last_no) VALUES (?, 0)', [prefix]);
+    const [[ctr]] = await conn.query('SELECT last_no FROM wms_bill_counters WHERE prefix = ? FOR UPDATE', [prefix]);
+    const nextNo = Math.max(Number(ctr.last_no), Number(last.mx), Number(old.mx)) + 1;
+    await conn.query('UPDATE wms_bill_counters SET last_no = ? WHERE prefix = ?', [nextNo, prefix]);
+    const billNo = `${prefix}${String(nextNo).padStart(5, '0')}`;
     const [result] = await conn.query(
       `INSERT INTO wms_weighments
-         (vehicle_number, transaction_type, location_type, party_id, party_name, sale_order_id, entry_kind, direction, supervisor_name,
+         (bill_no, vehicle_number, transaction_type, location_type, party_id, partner_id, party_name, sale_order_id, entry_kind, direction, supervisor_name,
           weighbridge, gross_weight, tare_weight, material_weight, remarks, eway_bill_no, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        vehicle, input.transactionType, input.locationType, party?.id ?? null, party?.name ?? null, saleOrder?.id ?? null, saleOrder ? 'sale' : net ? 'net' : 'gross', direction,
-        input.supervisorName || null, input.weighbridge, gross, tare, materialWeight,
-        input.remarks ? String(input.remarks).slice(0, 500) : null,
-        input.ewayBillNo ? String(input.ewayBillNo).trim().slice(0, 30) : null, req.user.id,
+        billNo, vehicle, input.transactionType, input.locationType, party?.id ?? null, partnerId, party?.name ?? null, saleOrder?.id ?? null, saleOrder ? 'sale' : net ? 'net' : 'gross', direction,
+        supervisorName, input.weighbridge, gross, tare, materialWeight,
+        remarks || null,
+        eway || null, req.user.dbId ?? null,
       ]
     );
     const id = result.insertId;
-    const billNo = `BH/GP/${financialYear()}/${String(id).padStart(5, '0')}`;
-    await conn.query('UPDATE wms_weighments SET bill_no = ? WHERE id = ?', [billNo, id]);
 
     for (const it of items) {
-      const rate = num(it.rate);
-      const adjust = num(it.rateAdjust);
+      const rate = it.rate;
+      const adjust = it.rateAdjust;
       await conn.query(
         `INSERT INTO wms_weighment_items
            (weighment_id, material_id, material_type, material_name, weighbridge, gross_weight,
@@ -154,10 +283,30 @@ export async function createWeighment(rawInput, req) {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           id, it.materialId || null, it.materialType || null, String(it.materialName || '').slice(0, 150) || 'Material',
-          input.weighbridge, gross, num(it.materialWeight) || materialWeight, rate, adjust, rate + adjust, num(it.moisture),
+          input.weighbridge, gross, it.materialWeight, rate, adjust, rate + adjust, it.moisture,
         ]
       );
     }
+
+    // Stock follows the bill: a purchase brings the material in, a sale takes it out (bales count as bale stock).
+    // A purchase brought in by van is skipped: its stock arrives when the van sheet is submitted, so adding it here would count it twice.
+    if (!(input.transactionType === 'Purchase' && input.locationType === 'Van')) {
+      const sign = input.transactionType === 'Purchase' ? 1 : -1;
+      for (const it of items) {
+        const name = String(it.materialName).trim();
+        const [[item]] = await conn.query('SELECT id FROM wms_items WHERE name = ? LIMIT 1', [name]);
+        const isBale = BALE_MATERIALS.includes(name);
+        const kg = it.materialWeight;
+        const bales = isBale ? Math.trunc(num(it.bales)) : 0;
+        await conn.query(
+          `INSERT INTO wms_stock_entries (entry_date, location_id, kind, item_id, item_name, bale_count, weight, source, note)
+           VALUES (DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+05:30')), ?, ?, ?, ?, ?, ?, 'weighment', ?)`,
+          [locationId, isBale ? 'bale' : 'loose', item?.id ?? null, name.slice(0, 120), sign * bales, sign * kg, `w:${id}`]
+        );
+      }
+    }
+
+    if (saleOrder) await conn.query("UPDATE wms_sale_orders SET status = 'closed' WHERE id = ?", [saleOrder.id]);
 
     await recordAudit({
       req, conn, module: 'wms', action: 'weighment_created',
@@ -170,18 +319,20 @@ export async function createWeighment(rawInput, req) {
     await conn.rollback();
     throw error;
   } finally {
+    for (const k of locks) await conn.query('SELECT RELEASE_LOCK(?)', [k]).catch(() => {});
     conn.release();
   }
 }
 
 /** F3: record the Eway bill number and dispatch time of a finished weighment. */
 export async function updateDispatch(id, { ewayBillNo, dispatchedAt }, req) {
-  const eway = String(ewayBillNo || '').trim();
-  if (!eway) throw new AppError('Enter the Eway bill number.', 400);
-  if (eway.length > 30) throw new AppError('Eway bill number is too long.', 400);
+  const eway = v.str(ewayBillNo, 30, 'Eway bill number', { required: true, pattern: /^[A-Za-z0-9 \-/]+$/, patternMessage: 'Eway bill number may have letters, digits, space, - and / only.' });
   const when = dispatchedAt ? new Date(dispatchedAt) : new Date();
   if (Number.isNaN(when.getTime())) throw new AppError('Dispatch date is not valid.', 400);
   const before = await getWeighment(id);
+  if (before.status === 'confirmed') throw new AppError('A confirmed bill cannot be changed. Revoke it first.', 409);
+  if (when.getTime() > Date.now() + 864e5) throw new AppError('Dispatch time cannot be in the future.', 400);
+  if (when.getTime() < new Date(before.createdAt).getTime() - 864e5) throw new AppError('Dispatch time cannot be before the bill was made.', 400);
   await pool.query('UPDATE wms_weighments SET eway_bill_no = ?, dispatched_at = ? WHERE id = ?', [eway, when, id]);
   await recordAudit({
     req, module: 'wms', action: 'weighment_dispatched',
@@ -224,6 +375,8 @@ export async function confirmWeighment(id, req) {
 export async function deleteWeighment(id, req) {
   const w = await getWeighment(id);
   if (w.status === 'confirmed') throw new AppError('A confirmed bill cannot be deleted.', 400);
+  // the stock the bill moved goes back
+  await pool.query("DELETE FROM wms_stock_entries WHERE source = 'weighment' AND note = ?", [`w:${id}`]);
   await pool.query('DELETE FROM wms_weighments WHERE id = ?', [id]);
   await recordAudit({
     req, module: 'wms', action: 'weighment_deleted', summary: `Bill ${w.billNo} (vehicle ${w.vehicleNumber}) deleted`,
@@ -231,4 +384,16 @@ export async function deleteWeighment(id, req) {
     oldValues: { billNo: w.billNo, vehicleNumber: w.vehicleNumber, materialWeight: w.materialWeight },
   });
   return { id };
+}
+
+/** Type-ahead for the weighment party box: active vendors (purchase) or customers (sales) from the Business Partner master. */
+export async function searchPartners({ kind = 'customer', q = '' } = {}) {
+  const type = kind === 'vendor' ? 'Vendor' : 'Customer';
+  const like = `%${String(q).trim()}%`;
+  const [rows] = await pool.query(
+    `SELECT id, party_name AS name FROM wms_business_partners
+      WHERE party_type = ? AND status = 'Active' AND party_name LIKE ? ORDER BY party_name LIMIT 40`,
+    [type, like]
+  );
+  return rows;
 }

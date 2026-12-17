@@ -1,12 +1,13 @@
 /** WMS Trans > Reports: PartyWise Purchase Report, Delete Bale and Activity Log Report. */
 import ExcelJS from 'exceljs';
 import { pool } from '../../config/db.js';
+import { isRealDate, optId } from '../../utils/validate.js';
 import { AppError } from '../../utils/AppError.js';
 import { recordAudit } from '../audit-logs/audit-logs.service.js';
 import { LOCATION_BY_PREFIX } from './bill-report.service.js';
 
 const text = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
-const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+const isDate = (v) => isRealDate(v);
 const like = (v) => `%${v.replace(/[\\%_]/g, '\\$&')}%`;
 const MAX_ROWS = 20000;
 
@@ -17,10 +18,11 @@ const MAX_ROWS = 20000;
 const ALL_PARTYWISE = `(
   SELECT id, purchase_date, location_id, vendor_name, material_group, material_name, quantity, moisture FROM wms_trans_partywise
   UNION ALL
-  SELECT i.id + 1000000000, DATE(w.created_at), ${LOCATION_BY_PREFIX}, COALESCE(w.party_name, ''),
+  SELECT i.id + 1000000000, DATE(CONVERT_TZ(w.created_at, '+00:00', '+05:30')), ${LOCATION_BY_PREFIX}, COALESCE(w.party_name, ''),
          COALESCE((SELECT g.name FROM wms_items it JOIN wms_group_items gi ON gi.item_id = it.id JOIN wms_groups g ON g.id = gi.group_id
                     WHERE it.name = i.material_name LIMIT 1), ''),
-         i.material_name, i.material_weight, i.moisture
+         -- the old rows hold moisture in kg; a live bill holds a percent, so split its weight the same way (quantity + moisture = material weight)
+         i.material_name, ROUND(i.material_weight * (1 - i.moisture / 100), 2), ROUND(i.material_weight * i.moisture / 100, 2)
     FROM wms_weighment_items i JOIN wms_weighments w ON w.id = i.weighment_id
    WHERE w.transaction_type = 'Purchase' AND w.bill_no IS NOT NULL AND w.bill_no NOT IN (SELECT bill_no FROM wms_trans_bills)
 ) p`;
@@ -32,14 +34,14 @@ const ALL_PARTYWISE = `(
 const ALL_ACTIVITY = `(
   SELECT id, location_id, bill_no, transaction_type, material_type, material_name, material_weight, user_name, logged_at FROM wms_trans_activity
   UNION ALL
-  SELECT w.id * 10 + 1 + 1000000000, ${LOCATION_BY_PREFIX}, w.bill_no, w.transaction_type, 'Load', '', w.gross_weight, COALESCE(NULLIF(w.supervisor_name, ''), (SELECT u.name FROM users u WHERE u.id = w.created_by), ''), w.created_at FROM wms_weighments w WHERE w.bill_no IS NOT NULL
+  SELECT w.id * 10 + 1 + 1000000000, ${LOCATION_BY_PREFIX}, w.bill_no, w.transaction_type, 'Load', '', w.gross_weight, COALESCE(NULLIF(w.supervisor_name, ''), (SELECT u.name FROM users u WHERE u.id = w.created_by), ''), CONVERT_TZ(w.created_at, '+00:00', '+05:30') FROM wms_weighments w WHERE w.bill_no IS NOT NULL
   UNION ALL
-  SELECT w.id * 10 + 2 + 1000000000, ${LOCATION_BY_PREFIX}, w.bill_no, w.transaction_type, 'Empty', '', w.tare_weight, COALESCE(NULLIF(w.supervisor_name, ''), (SELECT u.name FROM users u WHERE u.id = w.created_by), ''), w.created_at FROM wms_weighments w WHERE w.bill_no IS NOT NULL
+  SELECT w.id * 10 + 2 + 1000000000, ${LOCATION_BY_PREFIX}, w.bill_no, w.transaction_type, 'Empty', '', w.tare_weight, COALESCE(NULLIF(w.supervisor_name, ''), (SELECT u.name FROM users u WHERE u.id = w.created_by), ''), CONVERT_TZ(w.created_at, '+00:00', '+05:30') FROM wms_weighments w WHERE w.bill_no IS NOT NULL
   UNION ALL
-  SELECT i.id * 10 + 3 + 2000000000, ${LOCATION_BY_PREFIX}, w.bill_no, w.transaction_type, 'Transaction', i.material_name, i.material_weight, COALESCE(NULLIF(w.supervisor_name, ''), (SELECT u.name FROM users u WHERE u.id = w.created_by), ''), w.created_at
+  SELECT i.id * 10 + 3 + 2000000000, ${LOCATION_BY_PREFIX}, w.bill_no, w.transaction_type, 'Transaction', i.material_name, i.material_weight, COALESCE(NULLIF(w.supervisor_name, ''), (SELECT u.name FROM users u WHERE u.id = w.created_by), ''), CONVERT_TZ(w.created_at, '+00:00', '+05:30')
     FROM wms_weighment_items i JOIN wms_weighments w ON w.id = i.weighment_id WHERE w.bill_no IS NOT NULL
   UNION ALL
-  SELECT w.id * 10 + 4 + 1000000000, ${LOCATION_BY_PREFIX}, w.bill_no, w.transaction_type, 'Finish', '', w.material_weight, COALESCE(NULLIF(w.supervisor_name, ''), (SELECT u.name FROM users u WHERE u.id = w.created_by), ''), w.created_at FROM wms_weighments w WHERE w.bill_no IS NOT NULL
+  SELECT w.id * 10 + 4 + 1000000000, ${LOCATION_BY_PREFIX}, w.bill_no, w.transaction_type, 'Finish', '', w.material_weight, COALESCE(NULLIF(w.supervisor_name, ''), (SELECT u.name FROM users u WHERE u.id = w.created_by), ''), CONVERT_TZ(w.created_at, '+00:00', '+05:30') FROM wms_weighments w WHERE w.bill_no IS NOT NULL
 ) a`;
 
 const CODE = '^[0-9]+S[0-9]+ '; // a vendor code such as 1S100
@@ -56,7 +58,7 @@ const num = (rows, keys) => rows.map((r) => { const o = { ...r }; for (const k o
 export async function partywise(q) {
   const where = []; const args = [];
   range(q, where, args, 'p.purchase_date');
-  const loc = Number(q.locationId) || 0; if (loc) { where.push('p.location_id = ?'); args.push(loc); }
+  const loc = optId(q.locationId); if (loc) { where.push('p.location_id = ?'); args.push(loc); }
   if (q.vendorFilter === 'with') where.push(`p.vendor_name REGEXP '${CODE}'`);
   if (q.vendorFilter === 'without') where.push(`p.vendor_name NOT REGEXP '${CODE}'`);
   const vendor = text(q.vendor, 80); if (vendor) { where.push('p.vendor_name LIKE ?'); args.push(like(vendor)); }
@@ -89,7 +91,7 @@ export async function partywiseWorkbook(q) {
 export async function stockBales(q) {
   const where = ["b.status <> 'Billed'"]; const args = [];
   range(q, where, args, 'b.scanned_date');
-  const loc = Number(q.locationId) || 0; if (!loc) throw new AppError('Check the highlighted fields.', 400, { errors: { locationId: 'Choose a branch' } });
+  const loc = optId(q.locationId); if (!loc) throw new AppError('Check the highlighted fields.', 400, { errors: { locationId: 'Choose a branch' } });
   where.push('b.location_id = ?'); args.push(loc);
   const material = text(q.material, 120); if (material) { where.push('b.material_name = ?'); args.push(material); }
   const [rows] = await pool.query(
@@ -115,7 +117,7 @@ export async function activityLog(q) {
   if (!isDate(from) || !isDate(to)) throw new AppError('Choose the From date and To Date.', 400);
   if (from > to) throw new AppError('From date must not be after To Date.', 400);
   where.push('a.logged_at >= ? AND a.logged_at < DATE_ADD(?, INTERVAL 1 DAY)'); args.push(from, to);
-  const loc = Number(q.locationId) || 0; if (loc) { where.push('a.location_id = ?'); args.push(loc); }
+  const loc = optId(q.locationId); if (loc) { where.push('a.location_id = ?'); args.push(loc); }
   const billNo = text(q.billNo, 40); if (billNo) { where.push('a.bill_no LIKE ?'); args.push(like(billNo)); }
   const [rows] = await pool.query(
     `SELECT a.id, a.bill_no AS billNo, l.name AS locationName, a.transaction_type AS transactionType, a.material_type AS materialType, a.material_name AS materialName,

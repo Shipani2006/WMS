@@ -17,18 +17,29 @@ const userCache = new Map(); // id -> { at, user | null }
 async function loadUser(id) {
   const hit = userCache.get(id);
   if (hit && Date.now() - hit.at < USER_CACHE_MS) return hit.user;
-  const [rows] = await pool.query(
-    `SELECT u.id, u.username, u.is_active, r.code AS role
-       FROM users u JOIN roles r ON r.id = u.role_id
-      WHERE u.id = ? LIMIT 1`,
-    [id]
-  );
-  const row = rows[0];
-  const user = row && row.is_active ? { id: row.id, role: row.role, username: row.username } : null;
+  let user = null;
+  if (String(id).startsWith('w')) {
+    // a person created in User Master: entry-only role, fixed location
+    const [rows] = await pool.query('SELECT id, user_name, location_id, status, token_version AS tv FROM wms_users WHERE id = ? LIMIT 1', [Number(String(id).slice(1))]);
+    const row = rows[0];
+    user = row && row.status === 'Active' ? { id: `w${row.id}`, role: 'godown', username: row.user_name.toLowerCase(), locationId: row.location_id, tv: row.tv } : null;
+  } else {
+    const [rows] = await pool.query(
+      `SELECT u.id, u.username, u.is_active, u.token_version AS tv, r.code AS role
+         FROM users u JOIN roles r ON r.id = u.role_id
+        WHERE u.id = ? LIMIT 1`,
+      [Number(id)]
+    );
+    const row = rows[0];
+    user = row && row.is_active ? { id: row.id, role: row.role, username: row.username, locationId: null, tv: row.tv } : null;
+  }
   userCache.set(id, { at: Date.now(), user });
   if (userCache.size > 5000) userCache.clear();
   return user;
 }
+
+/** Forget a user right away (after sign out / password change) instead of waiting for the cache to expire. */
+export function forgetUser(id) { userCache.delete(String(id)); userCache.delete(Number(id)); }
 
 /** Requires a valid "Authorization: Bearer <token>" header and sets req.user. */
 export async function authenticate(req, _res, next) {
@@ -51,9 +62,12 @@ export async function authenticate(req, _res, next) {
   }
 
   try {
-    const user = await loadUser(Number(payload.sub));
+    const sub = String(payload.sub);
+    const user = await loadUser(sub.startsWith('w') ? sub : Number(sub));
     if (!user) return next(new AppError('Your session is not valid. Sign in again.', 401));
-    req.user = user; // role comes from the database, not the token
+    // a token issued before the last sign out / password change is no longer accepted
+    if ((payload.tv ?? 0) !== user.tv) return next(new AppError('Your session has ended. Sign in again.', 401));
+    req.user = { id: user.id, dbId: typeof user.id === 'number' ? user.id : null, role: user.role, username: user.username, locationId: user.locationId, scopeLocation: user.role === 'godown' && user.locationId ? user.locationId : 0 }; // role comes from the database, not the token
     return next();
   } catch (error) {
     return next(error);

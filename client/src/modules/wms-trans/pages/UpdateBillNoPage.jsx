@@ -55,7 +55,7 @@ export default function UpdateBillNoPage() {
   ];
   return (
     <div style={{ display: 'grid', gap: 'var(--space-4)', gridTemplateColumns: 'minmax(0, 1fr)' }}>
-      <PageHeader title="Update Bill No" subtitle="Correct the bill number of a bill" />
+      <PageHeader title="Update Bill No" subtitle="Correct the bill number of a bill. The latest 1,000 bills are listed; use the filters to find older ones." />
       <Card>
         <BillSearch onSearch={(f) => setParams(toParams(f))} />
         <DataTable endpoint={BILLS_ENDPOINT} dataKey="items" columns={columns} params={params} />

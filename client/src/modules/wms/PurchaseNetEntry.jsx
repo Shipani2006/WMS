@@ -11,7 +11,7 @@ const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('en-GB') : '');
 const fmtDateTime = (d) => (d ? new Date(d).toLocaleString('en-GB') : '');
 
 export default function PurchaseNetEntry() {
-  const [opts, setOpts] = useState({ parties: [], materials: [] });
+  const [opts, setOpts] = useState({ parties: [], materials: [], netMaterials: [] });
   const [form, setForm] = useState(EMPTY);
   const [items, setItems] = useState([]);
   const [history, setHistory] = useState([]);
@@ -53,7 +53,7 @@ export default function PurchaseNetEntry() {
 
   const addItem = () => {
     setMsg(null);
-    const m = opts.materials.find((x) => String(x.id) === String(form.materialId));
+    const m = opts.netMaterials.find((x) => String(x.id) === String(form.materialId));
     if (!m) return fail('Select a material.');
     if (!form.weight) return fail('Get the weight before adding a material.');
     setItems((list) => [...list, {
@@ -138,13 +138,14 @@ export default function PurchaseNetEntry() {
 
   return (
     <div className="wbc">
-      <div className="wbc__crumb">Weighment &gt; Purchase (Net Entry)&gt;</div>
+      <h1 className="wbc__crumb">Weighment &gt; Purchase (Net Entry)&gt;</h1>
       {msg && <div className={`wbc__msg wbc__msg--${msg.type}`} role="status">{msg.text}</div>}
 
       <div className="wbc__grid">
         {/* ---------- Entry ---------- */}
-        <fieldset className="wbc__panel" disabled={locked}>
+        <fieldset className="wbc__panel">
           <legend>Entry</legend>
+          <fieldset className="wbc__inner" disabled={locked}>
           <div className="wbc__row">
             <label htmlFor="ne-veh">Vehicle Number</label>
             <div className="wbc__vehicle">
@@ -152,7 +153,7 @@ export default function PurchaseNetEntry() {
               <button type="button" aria-label="Edit vehicle number" onClick={() => document.getElementById('ne-veh')?.focus()}><Pencil size={16} /></button>
             </div>
           </div>
-          <div className="wbc__row"><label>Transaction Type</label><input value="Purchase" readOnly /></div>
+          <div className="wbc__row"><label>Transaction Type</label><input aria-label="Transaction Type" value="Purchase" readOnly /></div>
           <div className="wbc__row">
             <label htmlFor="ne-type">Type</label>
             <select id="ne-type" value={form.locationType} onChange={(e) => setForm((f) => ({ ...f, locationType: e.target.value, partyId: '' }))}>
@@ -180,14 +181,15 @@ export default function PurchaseNetEntry() {
             <label htmlFor="ne-mat">Material</label>
             <select id="ne-mat" value={form.materialId} onChange={set('materialId')}>
               <option value="" />
-              {opts.materials.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+              {opts.netMaterials.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
             </select>
           </div>
           <div className="wbc__row"><label>Weight</label><output className="wbc__big">{fmt(form.weight)}</output></div>
+          </fieldset>
           <div className="wbc__btns">
             <button type="button" className="wbc__btn wbc__btn--blue" onClick={clear}>Clear</button>
-            <button type="button" className="wbc__btn wbc__btn--green" data-key="F1" onClick={getWeight}>Get Weight</button>
-            <button type="button" className="wbc__btn wbc__btn--blue" data-key="F2" onClick={addItem}>Add</button>
+            <button type="button" className="wbc__btn wbc__btn--green" data-key="F1" disabled={locked} onClick={getWeight}>Get Weight</button>
+            <button type="button" className="wbc__btn wbc__btn--blue" data-key="F2" disabled={locked} onClick={addItem}>Add</button>
           </div>
         </fieldset>
 
@@ -195,9 +197,9 @@ export default function PurchaseNetEntry() {
         <div className="wbc__panel wbc__bill">
           <div className="wbc__billgrid">
             <div className="wbc__billfields">
-              <div className="wbc__row"><label>Bill Number</label><input value={saved?.billNo || ''} readOnly /></div>
-              <div className="wbc__row"><label>Type</label><input value="IN" readOnly /></div>
-              <div className="wbc__row"><label>No Of Material</label><input value={items.length} readOnly /></div>
+              <div className="wbc__row"><label>Bill Number</label><input aria-label="Bill Number" value={saved?.billNo || ''} readOnly /></div>
+              <div className="wbc__row"><label>Type</label><input aria-label="Type" value="IN" readOnly /></div>
+              <div className="wbc__row"><label>No Of Material</label><input aria-label="No Of Material" value={items.length} readOnly /></div>
               <div className="wbc__row">
                 <label htmlFor="ne-eway">E way bill no</label>
                 <input id="ne-eway" value={form.ewayBillNo} onChange={set('ewayBillNo')} maxLength={30} disabled={locked} />
@@ -227,7 +229,7 @@ export default function PurchaseNetEntry() {
             <table className="wbc__table">
               <thead><tr><th>Bill No</th><th>InvoiceDate</th><th>Vendor Name</th><th>Vehicle Number</th><th>Delete</th></tr></thead>
               <tbody>
-                {history.filter((h) => !q || JSON.stringify(h).toLowerCase().includes(q.toLowerCase())).map((h) => (
+                {history.filter((h) => !q || JSON.stringify(h).toLowerCase().replace(/\s+/g, '').includes(q.toLowerCase().replace(/\s+/g, ''))).map((h) => (
                   <tr key={h.id} className={saved?.id === h.id ? 'is-active' : ''} onClick={() => openRow(h)}>
                     <td>{h.billNo}</td><td>{fmtDate(h.createdAt)}</td><td>{h.partyName}</td><td>{h.vehicleNumber}</td>
                     <td><button type="button" className="wbc__icon" aria-label="Delete bill" disabled={h.status === 'confirmed'} onClick={(e) => removeRow(h, e)}><Trash2 size={13} aria-hidden="true" /></button></td>

@@ -17,6 +17,11 @@
     "db:seed:net-entry": "node database/seed-net-entry.js",
     "db:import:parties": "node database/import-business-partners.js",
     "db:setup": "npm run db:migrate && npm run db:seed && npm run db:seed:wms-trans && npm run db:seed:user-master && npm run db:seed:groups && npm run db:seed:group-items && npm run db:seed:bale-users && npm run db:seed:net-entry",
+    "test:api": "node tests/api.test.mjs",
+    "test:security": "node tests/security.test.mjs",
+    "test:perf": "node tests/perf.test.mjs",
+    "test:fixes": "node tests/fixes.test.mjs",
+    "qa": "node tests/api.test.mjs && node tests/security.test.mjs && node tests/fixes.test.mjs",
     "db:import:bills": "node database/import-bills.js",
     "db:import:bales": "node database/import-bale-data.js",
     "db:import:more": "node database/import-more-data.js"

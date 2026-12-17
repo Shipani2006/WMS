@@ -126,7 +126,7 @@ export default function VanSheetEntry() {
 
   return (
     <div className="wbc">
-      <div className="wbc__crumb">Van &gt; Van Sheet Entry&gt;</div>
+      <h1 className="wbc__crumb">Van &gt; Van Sheet Entry&gt;</h1>
       {msg && <div className={`wbc__msg wbc__msg--${msg.type}`} role="status">{msg.text}</div>}
 
       {!sheet && (

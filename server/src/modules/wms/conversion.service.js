@@ -4,18 +4,20 @@
  * stock-ledger rows: the weighed loose materials go out, the bale material comes in. Owned by the WMS developer.
  */
 import { pool } from '../../config/db.js';
+import * as v from '../../utils/validate.js';
 import { AppError } from '../../utils/AppError.js';
 import { recordAudit } from '../audit-logs/audit-logs.service.js';
-import { BALE_MATERIALS } from './stock.service.js';
+import { BALE_MATERIALS, looseReport } from './stock.service.js';
 
 const SITE = { name: 'Bhosari- pune', code: 'BH' }; // the weighbridge site this app runs for (same as the BH/GP bills)
 const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const r2 = (v) => Math.round(v * 100) / 100;
 const SOURCE = 'conversion';
 
-function financialYear(d = new Date()) {
-  const y = d.getFullYear();
-  const s = d.getMonth() >= 3 ? y : y - 1;
+function financialYear(d = v.istNow()) {
+  // India time, whatever the server's own time zone is
+  const y = d.getUTCFullYear();
+  const s = d.getUTCMonth() >= 3 ? y : y - 1;
   return `${String(s).slice(2)}${String(s + 1).slice(2)}`;
 }
 
@@ -42,6 +44,12 @@ export async function listConversions() {
   return rows.map((r) => ({ ...r, weight: Number(r.weight), deletable: !!r.deletable }));
 }
 
+async function namedLock(conn, name) {
+  // one at a time for the same series / stock; a range lock on the table deadlocked when two people saved together
+  const [[g]] = await conn.query('SELECT GET_LOCK(?, 10) AS ok', [name]);
+  if (!Number(g.ok)) throw new AppError('The system is busy. Try again.', 503);
+}
+
 export async function createConversion(input, req) {
   const toMaterial = String(input.toMaterial || '').trim();
   if (!BALE_MATERIALS.includes(toMaterial)) throw new AppError('Select the material to convert to.', 400);
@@ -51,7 +59,8 @@ export async function createConversion(input, req) {
 
   const rows = list.map((it) => ({ name: String(it.materialName || '').trim(), weight: r2(n(it.weight)) }));
   if (rows.some((r) => !r.name)) throw new AppError('Select the material in every row.', 400);
-  if (rows.some((r) => r.weight <= 0)) throw new AppError('Weight must be more than 0.', 400);
+  if (rows.some((r) => !Number.isFinite(r.weight) || r.weight <= 0)) throw new AppError('Weight must be more than 0.', 400);
+  if (rows.some((r) => r.weight > 1_000_000)) throw new AppError('Weight is too large (most 1,000,000 kg per row).', 400);
   const names = [...new Set(rows.map((r) => r.name))];
   const [found] = await pool.query('SELECT id, name FROM wms_items WHERE name IN (?)', [names]);
   const ids = new Map(found.map((f) => [f.name, f.id]));
@@ -60,21 +69,35 @@ export async function createConversion(input, req) {
   const fromText = names.join(', ').slice(0, 120);
 
   const conn = await pool.getConnection();
+  let locked = false;
   try {
+    await namedLock(conn, 'conv'); locked = true;
     await conn.beginTransaction();
     const loc = await site(conn);
+    // Stock guard: converting more than the loose stock on hand needs an explicit OK (the app only sees ledger + van sheet stock).
+    if (!input.allowShortage) {
+      const onHand = await looseReport({ locationIds: [loc.id], itemIds: [...ids.values()], db: conn });
+      const have = new Map(onHand.map((o) => [o.materialName, Number(o.weight)]));
+      const need = new Map();
+      for (const x of rows) need.set(x.name, r2((need.get(x.name) || 0) + x.weight));
+      const short = [...need].filter(([nm, w]) => w > (have.get(nm) || 0) + 0.001)
+        .map(([nm, w]) => ({ materialName: nm, available: have.get(nm) || 0, needed: w }));
+      if (short.length) {
+        throw new AppError(`Not enough stock: ${short.map((s) => `${s.materialName} has ${s.available} kg, needs ${s.needed} kg`).join('; ')}.`, 409, { shortage: short });
+      }
+    }
     const prefix = `${SITE.code}/ASM/${financialYear()}/`;
     const [[m]] = await conn.query(
-      "SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(bill_no, '/', -1) AS UNSIGNED)), 0) AS mx FROM wms_trans_bale_conversions WHERE bill_no LIKE ? FOR UPDATE", [`${prefix}%`]);
-    const billNo = `${prefix}${String(m.mx + 1).padStart(4, '0')}`;
+      "SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(bill_no, '/', -1) AS UNSIGNED)), 0) AS mx FROM wms_trans_bale_conversions WHERE bill_no LIKE ?", [`${prefix}%`]);
+    const billNo = `${prefix}${String(Number(m.mx) + 1).padStart(4, '0')}`;
     const [r] = await conn.query(
-      "INSERT INTO wms_trans_bale_conversions (bill_no, location_id, bill_date, from_material, to_material, bale_count, weight, status) VALUES (?, ?, CURDATE(), ?, ?, 1, ?, 'Open')",
+      "INSERT INTO wms_trans_bale_conversions (bill_no, location_id, bill_date, from_material, to_material, bale_count, weight, status) VALUES (?, ?, DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+05:30')), ?, ?, 1, ?, 'Open')",
       [billNo, loc.id, fromText, toMaterial, total]
     );
     const ledger = rows.map((x) => [loc.id, 'loose', ids.get(x.name), x.name, 0, -x.weight, SOURCE, billNo]);
     ledger.push([loc.id, 'bale', null, toMaterial, 1, total, SOURCE, billNo]);
     await conn.query('INSERT INTO wms_stock_entries (location_id, kind, item_id, item_name, bale_count, weight, source, note, entry_date) VALUES ?',
-      [ledger.map((l) => [...l, new Date().toISOString().slice(0, 10)])]);
+      [ledger.map((l) => [...l, v.istNow().toISOString().slice(0, 10)])]);
     await recordAudit({ req, conn, module: 'wms', action: 'conversion_created', summary: `Conversion ${billNo}: ${fromText} to ${toMaterial}, ${total} kg`, recordType: 'wms_trans_bale_conversions', recordId: r.insertId, recordLabel: billNo });
     await conn.commit();
     return { id: r.insertId, billNo, weight: total, toMaterial };
@@ -82,6 +105,7 @@ export async function createConversion(input, req) {
     await conn.rollback();
     throw e;
   } finally {
+    if (locked) await conn.query('SELECT RELEASE_LOCK(?)', ['conv']).catch(() => {});
     conn.release();
   }
 }

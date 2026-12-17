@@ -8,6 +8,9 @@ export async function lastRefresh() {
 }
 
 export async function refreshMasters(req) {
+  // pressing it again within a few seconds just shows the last refresh
+  const [[recent]] = await pool.query('SELECT id FROM wms_master_refreshes WHERE refreshed_at > UTC_TIMESTAMP() - INTERVAL 5 SECOND LIMIT 1');
+  if (recent) return lastRefresh();
   const by = req.user?.username || req.user?.name || 'unknown';
   const [res] = await pool.query('INSERT INTO wms_master_refreshes (refreshed_by) VALUES (?)', [by]);
   await recordAudit({ req, module: 'wms-trans', action: 'created', summary: 'Refreshed the masters', recordType: 'wms_master_refreshes', recordId: res.insertId, recordLabel: 'Refresh', oldValues: null, newValues: { refreshedBy: by } });

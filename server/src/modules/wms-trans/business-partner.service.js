@@ -1,6 +1,7 @@
 /** WMS Trans > Masters > Business Partner: vendors / customers (table wms_business_partners). The list is paged by the server. */
 import { pool } from '../../config/db.js';
 import { AppError } from '../../utils/AppError.js';
+import { withKeyLock } from '../../utils/keyedLock.js';
 import { recordAudit } from '../audit-logs/audit-logs.service.js';
 
 export const PARTY_TYPES = ['Vendor', 'Customer'];
@@ -44,8 +45,16 @@ async function get(id) {
   return row;
 }
 
+const LIMITS = { partyName: 150, partyType: 30, contactNo: 30, address: 500, gstin: 20, panNo: 15, customerName: 120, accountNo: 40, ifscCode: 15, bankName: 80, branch: 80 };
+
 async function clean(body) {
   const errors = {};
+  // Too-long text and HTML are refused, never cut short or stored.
+  for (const [k, max] of Object.entries(LIMITS)) {
+    const raw = typeof body[k] === 'string' ? body[k].trim().replace(/\s+/g, ' ') : '';
+    if (raw.length > max) errors[k] = `Keep it under ${max} characters`;
+    else if (/[<>]/.test(raw)) errors[k] = 'Remove < and > characters';
+  }
   const v = {
     partyName: text(body.partyName, 150), partyType: text(body.partyType, 30), contactNo: text(body.contactNo, 30),
     address: text(body.address, 500), gstin: text(body.gstin, 20).toUpperCase(), panNo: text(body.panNo, 15).toUpperCase(),
@@ -53,12 +62,16 @@ async function clean(body) {
     bankName: text(body.bankName, 80), branch: text(body.branch, 80), status: body.status || 'Active', locationId: null,
   };
   if (!v.partyName) errors.partyName = 'Party name is required';
+  else if (!/[\p{L}\p{N}]/u.test(v.partyName)) errors.partyName = 'Party name needs a letter or a digit';
   if (!PARTY_TYPES.includes(v.partyType)) errors.partyType = 'Choose a party type';
   if (!STATUSES.includes(v.status)) errors.status = 'Choose a status';
   if (v.contactNo && !/^[0-9+()\-\s]{6,30}$/.test(v.contactNo)) errors.contactNo = 'Enter a valid contact number';
   if (v.gstin && !/^[0-9A-Z]{15}$/.test(v.gstin)) errors.gstin = 'GSTIN has 15 letters and digits';
   if (v.panNo && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(v.panNo)) errors.panNo = 'PAN looks like ABCDE1234F';
   if (v.ifscCode && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(v.ifscCode)) errors.ifscCode = 'IFSC looks like SBIN0001234';
+  if (v.accountNo && !/^[0-9]{6,40}$/.test(v.accountNo)) errors.accountNo = 'Account number is 6 to 40 digits';
+  // characters 3 to 12 of a GSTIN are the holder's PAN
+  if (v.gstin && v.panNo && !errors.gstin && !errors.panNo && v.gstin.slice(2, 12) !== v.panNo) errors.panNo = 'PAN does not match the GSTIN';
   if (body.locationId) {
     const [[loc]] = await pool.query('SELECT id FROM wms_locations WHERE id = ?', [Number(body.locationId) || 0]);
     if (!loc) errors.locationId = 'Choose a location'; else v.locationId = loc.id;
@@ -87,6 +100,10 @@ async function checkNotDuplicate(v, exceptId = 0) {
 const COLUMNS = 'party_name, party_type, contact_no, location_id, address, gstin, pan_no, customer_name, account_no, ifsc_code, bank_name, branch, status';
 
 export async function createParty(req, body) {
+  return withKeyLock(`bp:${String(body?.partyName ?? '').trim().replace(/\s+/g, ' ').toLowerCase()}`, () => createPartyNow(req, body));
+}
+
+async function createPartyNow(req, body) {
   const v = await clean(body);
   await checkNotDuplicate(v);
   try {
@@ -98,8 +115,16 @@ export async function createParty(req, body) {
 }
 
 export async function updateParty(req, id, body) {
+  return withKeyLock(`bp:${String(body?.partyName ?? '').trim().replace(/\s+/g, ' ').toLowerCase()}`, () => updatePartyNow(req, id, body));
+}
+
+async function updatePartyNow(req, id, body) {
   const before = await get(id);
   const v = await clean(body);
+  if (v.partyType !== before.partyType) {
+    const [[used]] = await pool.query('SELECT (SELECT COUNT(*) FROM wms_weighments WHERE partner_id = ?) + (SELECT COUNT(*) FROM wms_van_orders WHERE partner_id = ?) AS c', [before.id, before.id]);
+    if (Number(used.c) > 0) throw fieldError({ partyType: 'This party is already on bills. Its type cannot be changed.' }, 409);
+  }
   await checkNotDuplicate(v, before.id);
   try {
     await pool.query(
@@ -107,6 +132,8 @@ export async function updateParty(req, id, body) {
       [...values(v), before.id]
     );
   } catch (e) { return dup(e); }
+  // bills keep a copy of the party name: keep it the same as the master
+  if (v.partyName !== before.partyName) await pool.query('UPDATE wms_weighments SET party_name = ? WHERE partner_id = ?', [v.partyName, before.id]);
   const after = await get(id);
   const changed = FIELDS.filter((k) => (before[k] ?? null) !== (after[k] ?? null));
   if (changed.length) {
@@ -118,6 +145,8 @@ export async function updateParty(req, id, body) {
 
 export async function deleteParty(req, id) {
   const before = await get(id);
+  const [[used]] = await pool.query('SELECT (SELECT COUNT(*) FROM wms_weighments WHERE partner_id = ?) + (SELECT COUNT(*) FROM wms_van_orders WHERE partner_id = ?) AS c', [before.id, before.id]);
+  if (Number(used.c) > 0) throw new AppError(`This party is on ${used.c} bill${Number(used.c) === 1 ? '' : 's'}. Mark it Inactive instead of deleting it.`, 409);
   await pool.query('DELETE FROM wms_business_partners WHERE id = ?', [before.id]);
   await audit(req, 'deleted', `Deleted business partner ${before.partyName}`, before, snapshot(before), null);
 }

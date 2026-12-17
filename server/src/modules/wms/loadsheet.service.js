@@ -1,12 +1,14 @@
 /** WMS - Load Sheet (lorry freight, advance and balance per invoice). Owned by the WMS developer. */
 import { pool } from '../../config/db.js';
 import { AppError } from '../../utils/AppError.js';
+import * as v from '../../utils/validate.js';
+import { withKeyLock } from '../../utils/keyedLock.js';
 import { recordAudit } from '../audit-logs/audit-logs.service.js';
 
 const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const r2 = (v) => Math.round(v * 100) / 100;
 const txt = (v, max) => { const s = String(v ?? '').trim().slice(0, max); return s || null; };
-const dateOrNull = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? v : null);
+const dateOrNull = (x) => (v.isRealDate(String(x || '')) ? x : null);
 
 const COLS = `id, inv_no AS invNo, DATE_FORMAT(load_date,'%Y-%m-%d') AS loadDate, lorry_no AS lorryNo,
   transport_name AS transportName, mill_name AS millName, material_name AS materialName,
@@ -30,6 +32,9 @@ export function calculate(i) {
 export async function listLoadSheets({ from, to, balance = '' } = {}) {
   const where = [];
   const args = [];
+  if (from && !dateOrNull(from)) throw new AppError('From date is not valid.', 400);
+  if (to && !dateOrNull(to)) throw new AppError('To date is not valid.', 400);
+  v.orderedRange(from, to);
   if (dateOrNull(from)) { where.push('load_date >= ?'); args.push(from); }
   if (dateOrNull(to)) { where.push('load_date <= ?'); args.push(to); }
   if (balance === 'pending') where.push('lorry_bal_paid = 0');
@@ -47,30 +52,37 @@ export async function getLoadSheet(id) {
   return row;
 }
 
-function clean(input) {
-  const invNo = txt(input.invNo, 40);
-  const lorryNo = txt(input.lorryNo, 30);
-  const transportName = txt(input.transportName, 120);
-  const materialName = txt(input.materialName, 120);
-  if (!invNo) throw new AppError('Enter the invoice number.', 400);
-  if (!dateOrNull(input.loadDate)) throw new AppError('Select the load date.', 400);
-  if (!lorryNo) throw new AppError('Enter the lorry number.', 400);
-  if (!transportName) throw new AppError('Enter the transport name.', 400);
-  if (!materialName) throw new AppError('Enter the material name.', 400);
-  const totalTonage = n(input.totalTonage);
-  if (totalTonage <= 0) throw new AppError('Total tonnage must be more than 0.', 400);
-  const deduction = n(input.deduction);
-  if (deduction < 0 || deduction >= totalTonage) throw new AppError('Deduction must be less than the total tonnage.', 400);
-  for (const k of ['perTon', 'loadCharge', 'secondWeighment', 'lorryBal']) {
-    if (n(input[k]) < 0) throw new AppError('Amounts cannot be negative.', 400);
-  }
+async function clean(input, id = 0) {
+  const invNo = v.str(input.invNo, 40, 'Invoice number', { required: true, pattern: /^[A-Za-z0-9\/\-_. ]+$/, patternMessage: 'Invoice number may have letters, digits and / - _ . only.' });
+  const loadDate = v.date(input.loadDate, 'Load date');
+  const lorryNo = v.str(input.lorryNo, 30, 'Lorry number', { required: true, pattern: /^[A-Za-z0-9 \-]+$/, patternMessage: 'Lorry number may have letters, digits, space and - only.' });
+  const transportName = v.str(input.transportName, 120, 'Transport name', { required: true });
+  const materialName = v.str(input.materialName, 120, 'Material name', { required: true });
+  const millName = v.str(input.millName, 120, 'Mill name');
+  const totalTonage = v.number(input.totalTonage, 'Total tonnage', { min: 0.001, max: 1000 });
+  const deduction = v.number(input.deduction ?? 0, 'Deduction', { min: 0, max: 1000 });
+  if (deduction >= totalTonage) throw new AppError('Deduction must be less than the total tonnage.', 400);
+  const perTon = v.number(input.perTon ?? 0, 'Per ton', { min: 0, max: 10_000_000 });
+  const loadCharge = v.number(input.loadCharge ?? 0, 'Load charge', { min: 0, max: 10_000_000 });
+  const secondWeighment = v.number(input.secondWeighment ?? 0, 'Second weighment', { min: 0, max: 10_000_000 });
+  const lorryBal = v.number(input.lorryBal ?? 0, 'Lorry balance', { min: 0, max: 100_000_000 });
+  const accountNumber = v.str(input.accountNumber, 40, 'Account number', { pattern: /^[0-9]{6,40}$/, patternMessage: 'Account number must be 6 to 40 digits.' });
+  const ifscCode = v.str(input.ifscCode, 20, 'IFSC code', { pattern: /^[A-Za-z]{4}0[A-Za-z0-9]{6}$/, patternMessage: 'IFSC looks like SBIN0001234.' }).toUpperCase();
+  const vehNo = input.vehNo === '' || input.vehNo == null ? null : v.number(input.vehNo, 'Veh no', { min: 0, max: 99999, integer: true });
+  const [[dup]] = await pool.query('SELECT id FROM wms_load_sheets WHERE inv_no = ? AND id <> ? LIMIT 1', [invNo, id]);
+  if (dup) throw new AppError(`Invoice number ${invNo} already has a load sheet.`, 409);
+  const calc = calculate({ totalTonage, deduction, perTon, loadCharge, secondWeighment, lorryBal });
+  if (calc.lorryAdv < 0) throw new AppError('Load charge cannot be more than the total amount.', 400);
+  if (calc.advPayable < 0) throw new AppError('Lorry balance plus second weighment cannot be more than the lorry advance.', 400);
+  const balPayDate = v.date(input.balPayDate, 'Balance pay date', { required: false });
+  if (balPayDate && balPayDate < loadDate) throw new AppError('Balance pay date cannot be before the load date.', 400);
   return {
-    invNo, loadDate: input.loadDate, lorryNo, transportName, millName: txt(input.millName, 120), materialName,
-    totalTonage, deduction, perTon: n(input.perTon), loadCharge: n(input.loadCharge), secondWeighment: n(input.secondWeighment),
-    lorryBal: n(input.lorryBal), balPayDate: dateOrNull(input.balPayDate), lorryBalPaid: input.lorryBalPaid ? 1 : 0,
-    accountName: txt(input.accountName, 120), accountNumber: txt(input.accountNumber, 40), ifscCode: txt(input.ifscCode, 20),
-    vehNo: input.vehNo === '' || input.vehNo == null ? null : Math.trunc(n(input.vehNo)), vendorCode: txt(input.vendorCode, 30),
-    ...calculate(input),
+    invNo, loadDate, lorryNo, transportName, millName: millName || null, materialName,
+    totalTonage, deduction, perTon, loadCharge, secondWeighment,
+    lorryBal, balPayDate, lorryBalPaid: input.lorryBalPaid ? 1 : 0,
+    accountName: v.str(input.accountName, 120, 'Account name') || null, accountNumber: accountNumber || null, ifscCode: ifscCode || null,
+    vehNo, vendorCode: v.str(input.vendorCode, 30, 'Vendor code') || null,
+    ...calc,
   };
 }
 
@@ -82,18 +94,26 @@ const values = (d) => [d.invNo, d.loadDate, d.lorryNo, d.transportName, d.millNa
   d.lorryBalPaid, d.accountName, d.accountNumber, d.ifscCode, d.vehNo, d.vendorCode];
 
 export async function createLoadSheet(input, req) {
-  const d = clean(input);
+  return withKeyLock(`ls:${String(input?.invNo ?? '').trim().toLowerCase()}`, () => createLoadSheetNow(input, req));
+}
+
+async function createLoadSheetNow(input, req) {
+  const d = await clean(input);
   const [r] = await pool.query(
     `INSERT INTO wms_load_sheets (${FIELDS.join(',')}, created_by) VALUES (${FIELDS.map(() => '?').join(',')}, ?)`,
-    [...values(d), req.user?.id ?? null]
+    [...values(d), req.user?.dbId ?? null]
   );
   await recordAudit({ req, module: 'wms', action: 'load_sheet_created', summary: `Load sheet ${d.invNo} created`, recordType: 'wms_load_sheets', recordId: r.insertId, recordLabel: d.invNo });
   return getLoadSheet(r.insertId);
 }
 
 export async function updateLoadSheet(id, input, req) {
+  return withKeyLock(`ls:${String(input?.invNo ?? '').trim().toLowerCase()}`, () => updateLoadSheetNow(id, input, req));
+}
+
+async function updateLoadSheetNow(id, input, req) {
   await getLoadSheet(id);
-  const d = clean(input);
+  const d = await clean(input, Number(id));
   await pool.query(`UPDATE wms_load_sheets SET ${FIELDS.map((f) => `${f} = ?`).join(', ')} WHERE id = ?`, [...values(d), id]);
   await recordAudit({ req, module: 'wms', action: 'load_sheet_updated', summary: `Load sheet ${d.invNo} updated`, recordType: 'wms_load_sheets', recordId: id, recordLabel: d.invNo });
   return getLoadSheet(id);

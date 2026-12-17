@@ -62,9 +62,12 @@ export default function SalesOrderEntry() {
     const m = materials.find((x) => String(x.id) === String(form.materialId));
     if (!m) return fail('Select a material.');
     if (!materialWeight) return fail('Get both the Load and the Empty weight before adding a material.');
+    const used = items.reduce((s, it) => s + Number(it.materialWeight || 0), 0);
+    const remaining = Math.round((materialWeight - used) * 100) / 100;
+    if (items.length > 0 && remaining <= 0.01) return fail('The whole net weight is already given to the materials above. Reduce the Material Weight of a row, then add the next material.');
     setItems((list) => [...list, {
       materialId: m.id, materialType: m.materialType, materialName: m.name, weighbridge: form.weighbridge,
-      grossWeight: gross, materialWeight, rate: 0, rateAdjust: 0, moisture: 0,
+      grossWeight: gross, materialWeight: items.length === 0 ? materialWeight : remaining, rate: 0, rateAdjust: 0, moisture: 0,
     }]);
     setForm((f) => ({ ...f, materialId: '' }));
   };
@@ -77,12 +80,17 @@ export default function SalesOrderEntry() {
     if (!form.vehicleNumber.trim()) return fail('Enter the vehicle number.');
     if (!gross || !tare) return fail('Get both the Load (gross) and Empty (tare) weights.');
     if (items.length === 0) return fail('Add at least one material.');
+    {
+      const sum = Math.round(items.reduce((s, it) => s + Number(it.materialWeight || 0), 0) * 100) / 100;
+      const net = Math.round(materialWeight * 100) / 100;
+      if (items.length > 1 && Math.abs(sum - net) > 0.01) return fail(`The material weights add up to ${sum} kg but the net weight is ${net} kg. Make them equal.`);
+    }
     setBusy(true);
     try {
       const w = await wmsService.create({
         saleOrderId: order.id, vehicleNumber: form.vehicleNumber, weighbridge: form.weighbridge,
         grossWeight: gross, tareWeight: tare, remarks: form.remarks, ewayBillNo: form.ewayBillNo,
-        items: items.map((it) => ({ ...it, moisture: Number(it.moisture) || 0 })),
+        items: items.map((it) => ({ ...it, ...(items.length === 1 ? { materialWeight } : {}), moisture: Number(it.moisture) || 0 })),
       });
       setSaved(w);
       setItems(w.items);
@@ -147,13 +155,14 @@ export default function SalesOrderEntry() {
 
   return (
     <div className="wbc">
-      <div className="wbc__crumb">Weighment &gt; Sales Order To Sales&gt;</div>
+      <h1 className="wbc__crumb">Weighment &gt; Sales Order To Sales&gt;</h1>
       {msg && <div className={`wbc__msg wbc__msg--${msg.type}`} role="status">{msg.text}</div>}
 
       <div className="wbc__grid wbc__grid--so">
         {/* ---------- Entry ---------- */}
-        <fieldset className="wbc__panel" disabled={locked}>
+        <fieldset className="wbc__panel">
           <legend>Entry</legend>
+          <fieldset className="wbc__inner" disabled={locked}>
           <div className="wbc__row">
             <label htmlFor="so-no">Sale Order No</label>
             <select id="so-no" value={form.saleOrderId} onChange={(e) => setForm((f) => ({ ...f, saleOrderId: e.target.value, materialId: '' }))}>
@@ -165,8 +174,8 @@ export default function SalesOrderEntry() {
             <label htmlFor="so-veh">Vehicle No</label>
             <input id="so-veh" value={form.vehicleNumber} onChange={set('vehicleNumber')} maxLength={20} />
           </div>
-          <div className="wbc__row"><label>Type</label><input value="Sales" readOnly /></div>
-          <div className="wbc__row"><label>Customer Name</label><input value={order?.customerName || ''} readOnly /></div>
+          <div className="wbc__row"><label>Type</label><input aria-label="Type" value="Sales" readOnly /></div>
+          <div className="wbc__row"><label>Customer Name</label><input aria-label="Customer Name" value={order?.customerName || ''} readOnly /></div>
           <div className="wbc__row">
             <label htmlFor="so-wt">Type</label>
             <select id="so-wt" value={form.weighType} onChange={set('weighType')}>
@@ -190,18 +199,19 @@ export default function SalesOrderEntry() {
             </select>
           </div>
           <div className="wbc__row"><label>Weight</label><output className="wbc__big">{form.weight ? fmt(form.weight) : ''}</output></div>
+          </fieldset>
           <div className="wbc__btns">
             <button type="button" className="wbc__btn wbc__btn--blue" onClick={clear}>Clear</button>
-            <button type="button" className="wbc__btn wbc__btn--lime" data-key="F1" onClick={getWeight}>Get Weight</button>
-            <button type="button" className="wbc__btn wbc__btn--blue" data-key="F2" onClick={addItem}>Add</button>
+            <button type="button" className="wbc__btn wbc__btn--lime" data-key="F1" disabled={locked} onClick={getWeight}>Get Weight</button>
+            <button type="button" className="wbc__btn wbc__btn--blue" data-key="F2" disabled={locked} onClick={addItem}>Add</button>
           </div>
         </fieldset>
 
         {/* ---------- Bill ---------- */}
         <div className="wbc__panel">
           <div className="wbc__billfields">
-            <div className="wbc__row"><label>Bill No</label><input value={saved?.billNo || ''} readOnly /></div>
-            <div className="wbc__row"><label>No of Items</label><input value={items.length} readOnly /></div>
+            <div className="wbc__row"><label>Bill No</label><input aria-label="Bill No" value={saved?.billNo || ''} readOnly /></div>
+            <div className="wbc__row"><label>No of Items</label><input aria-label="No of Items" value={items.length} readOnly /></div>
             <div className="wbc__row">
               <label htmlFor="so-eway">Eway Bill No</label>
               <input id="so-eway" value={form.ewayBillNo} onChange={set('ewayBillNo')} maxLength={30} disabled={locked} />
@@ -242,7 +252,7 @@ export default function SalesOrderEntry() {
             <table className="wbc__table">
               <thead><tr><th>VehicleNo</th><th>InvoiceNo</th><th>InvoiceDate</th><th>Delete</th></tr></thead>
               <tbody>
-                {history.filter((h) => !q || JSON.stringify(h).toLowerCase().includes(q.toLowerCase())).map((h) => (
+                {history.filter((h) => !q || JSON.stringify(h).toLowerCase().replace(/\s+/g, '').includes(q.toLowerCase().replace(/\s+/g, ''))).map((h) => (
                   <tr key={h.id} className={saved?.id === h.id ? 'is-active' : ''} onClick={() => openRow(h)}>
                     <td>{h.vehicleNumber}</td><td>{h.billNo}</td><td>{fmtDate(h.createdAt)}</td>
                     <td><button type="button" className="wbc__icon" aria-label="Delete bill" disabled={h.status === 'confirmed'} onClick={(e) => removeRow(h, e)}><Trash2 size={13} aria-hidden="true" /></button></td>
@@ -271,11 +281,11 @@ export default function SalesOrderEntry() {
               {items.map((it, i) => (
                 <tr key={it.id || i}>
                   <td>{i + 1}</td><td>{it.materialName}</td><td>{it.materialType}</td><td>{it.weighbridge}</td>
-                  <td>{fmt(it.grossWeight)}</td><td>{fmt(it.materialWeight)}</td>
+                  <td>{fmt(it.grossWeight)}</td><td>{locked ? fmt(it.materialWeight) : <input type="number" min="0" step="0.01" value={it.materialWeight} aria-label="Material weight" onChange={(e) => setItems((l) => l.map((x, idx) => (idx === i ? { ...x, materialWeight: e.target.value } : x)))} />}</td>
                   <td>{locked ? fmt(it.moisture) : <input type="number" min="0" max="100" value={it.moisture} aria-label="Moisture" onChange={(e) => editItem(i, e.target.value)} />}</td>
                   <td><button type="button" className="wbc__link wbc__link--blue" disabled={!saved} onClick={print}>Print</button></td>
                   <td /><td />
-                  <td>{!locked && <button type="button" className="wbc__icon" aria-label="Delete row" onClick={() => setItems((l) => l.filter((_, idx) => idx !== i))}><Trash2 size={13} aria-hidden="true" /></button>}</td>
+                  <td>{!locked && <button type="button" className="wbc__icon" aria-label="Delete row" onClick={() => setItems((l) => { const rest = l.filter((_, idx) => idx !== i); return rest.length === 1 ? [{ ...rest[0], materialWeight }] : rest; })}><Trash2 size={13} aria-hidden="true" /></button>}</td>
                 </tr>
               ))}
               {items.length === 0 && <tr><td colSpan={11} className="wbc__empty">No materials added.</td></tr>}

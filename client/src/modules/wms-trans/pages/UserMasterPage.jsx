@@ -41,7 +41,6 @@ export default function UserMasterPage() {
   const columns = [
     { key: 'userName', header: 'UserName' },
     { key: 'locationName', header: 'LocationName' },
-    { key: 'password', header: 'Password' },
     { key: 'status', header: 'Status' },
     { key: 'edit', header: 'Edit', sortable: false, render: (row, { reload }) => <EditUser row={row} locations={locations} onDone={reload} /> },
     { key: 'delete', header: 'Delete', sortable: false, render: (row, { reload }) => <DeleteUser row={row} onDone={reload} /> },
@@ -57,7 +56,7 @@ export default function UserMasterPage() {
             {saved && <Alert tone="success">{saved}</Alert>}
             <div style={{ display: 'grid', gap: 'var(--space-4)', gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))' }}>
               <Input label="User Name *" value={form.userName} onChange={set('userName')} error={errors.userName} autoComplete="off" />
-              <Input label="Password *" value={form.password} onChange={set('password')} error={errors.password} autoComplete="new-password" />
+              <Input label="Password *" type="password" hint="8+ characters with a letter and a digit" value={form.password} onChange={set('password')} error={errors.password} autoComplete="new-password" />
               <Select label="Location *" value={form.locationId} onChange={set('locationId')} error={errors.locationId} placeholder="Select"
                 options={locations.map((l) => ({ value: String(l.id), label: l.name }))} />
               <Select label="Status" value={form.status} onChange={set('status')} error={errors.status} options={STATUS_OPTIONS} />

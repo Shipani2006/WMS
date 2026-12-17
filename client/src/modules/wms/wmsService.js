@@ -4,13 +4,21 @@ const unwrap = (res) => res.data.data;
 
 export const wmsService = {
   options: () => api.get('/wms/options').then(unwrap),
+  partners: (kind, q) => api.get('/wms/partners', { params: { kind, q } }).then(unwrap),
   reading: (bridge, below = 0) => api.get('/wms/weighbridge/reading', { params: { bridge, below } }).then(unwrap),
   list: (q = '', kind = '') => api.get('/wms/weighments', { params: { q, kind } }).then(unwrap),
   saleOrders: () => api.get('/wms/sale-orders').then(unwrap),
   confirm: (id) => api.patch(`/wms/weighments/${id}/confirm`).then(unwrap),
   remove: (id) => api.delete(`/wms/weighments/${id}`).then(unwrap),
   get: (id) => api.get(`/wms/weighments/${id}`).then(unwrap),
-  create: (payload) => api.post('/wms/weighments', payload).then(unwrap),
+  // A sale of more than the stock on hand comes back as 409 with the shortage; the person decides whether to save it anyway.
+  create: (payload) => api.post('/wms/weighments', payload).then(unwrap).catch((e) => {
+    const d = e.response?.data;
+    if (e.response?.status === 409 && d?.data?.shortage && window.confirm(`${d.message}\n\nSave the bill anyway?`)) {
+      return api.post('/wms/weighments', { ...payload, allowShortage: true }).then(unwrap);
+    }
+    throw e;
+  }),
   dispatch: (id, payload) => api.patch(`/wms/weighments/${id}/dispatch`, payload).then(unwrap),
   // Load Sheet
   loadSheets: (params = {}) => api.get('/wms/load-sheets', { params }).then(unwrap),

@@ -98,7 +98,7 @@ export default function VanPurchaseOrder() {
 
   return (
     <div className="wbc">
-      <div className="wbc__crumb">Van &gt; Van Purchase Order&gt;</div>
+      <h1 className="wbc__crumb">Van &gt; Van Purchase Order&gt;</h1>
       {msg && <div className={`wbc__msg wbc__msg--${msg.type}`} role="status">{msg.text}</div>}
 
       {!form && (

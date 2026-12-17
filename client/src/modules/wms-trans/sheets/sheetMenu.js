@@ -12,7 +12,8 @@ import { LooseItemsReport, BaleItemsReport } from './StockReports';
 import { PurchaseImageSortingBill, PurchaseBlankSortingBill, PurchaseWeighmentSlip, PurchaseInvoiceSlip, SalesWeighmentSlip, SalesDetailInvoiceSlip } from './BillPrints';
 
 const EVERYONE = Object.values(ROLES);
-const page = (key, group, label, path, component) => ({ key, section: 'trans', group, label, path: `/wms-trans/${path}`, roles: EVERYONE, component });
+const MONEY = [ROLES.ADMIN, ROLES.HEAD, ROLES.SUPERVISOR]; // profit / loss pages: not for the entry-only godown role
+const page = (key, group, label, path, component, roles = EVERYONE) => ({ key, section: 'trans', group, label, path: `/wms-trans/${path}`, roles, component });
 
 export const SHEET_MENU = [
   page('print-purchase-image-sorting', 'Print - Purchase', 'Image Sorting Bill', 'print/purchase/image-sorting-bill', PurchaseImageSortingBill),
@@ -21,12 +22,12 @@ export const SHEET_MENU = [
   page('print-purchase-invoice-slip', 'Print - Purchase', 'Invoice Slip', 'print/purchase/invoice-slip', PurchaseInvoiceSlip),
   page('print-sales-weighment-slip', 'Print - Sales', 'Weighment Slip', 'print/sales/weighment-slip', SalesWeighmentSlip),
   page('print-sales-detail-invoice', 'Print - Sales', 'Detail Invoice Slip', 'print/sales/detail-invoice-slip', SalesDetailInvoiceSlip),
-  page('load-sheet-entry', 'Load Sheet', 'Entry Load Sheet', 'load-sheet/entry', LoadSheetEntry),
-  page('load-sheet-report', 'Load Sheet', 'Load Sheet Report', 'load-sheet/report', LoadSheetReport),
+  page('load-sheet-entry', 'Load Sheet', 'Entry Load Sheet', 'load-sheet/entry', LoadSheetEntry, MONEY),
+  page('load-sheet-report', 'Load Sheet', 'Load Sheet Report', 'load-sheet/report', LoadSheetReport, MONEY),
   page('van-purchase-order', 'Van', 'Van Purchase Order', 'van/purchase-order', VanPurchaseOrder),
-  page('van-sheet-entry', 'Van', 'Van Sheet Entry', 'van/sheet-entry', VanSheetEntry),
-  page('van-detail-report', 'Van', 'Detail Report', 'van/detail-report', VanDetailReport),
-  page('van-monthly-report', 'Van', 'Monthly Summary Report', 'van/monthly-summary-report', VanMonthlyReport),
+  page('van-sheet-entry', 'Van', 'Van Sheet Entry', 'van/sheet-entry', VanSheetEntry, MONEY),
+  page('van-detail-report', 'Van', 'Detail Report', 'van/detail-report', VanDetailReport, MONEY),
+  page('van-monthly-report', 'Van', 'Monthly Summary Report', 'van/monthly-summary-report', VanMonthlyReport, MONEY),
   page('loose-items-report', 'Stock Available For Sale', 'Loose Items Report', 'stock-available-for-sale/loose-items', LooseItemsReport),
   page('bale-items-report', 'Stock Available For Sale', 'Bale Items Report', 'stock-available-for-sale/bale-items', BaleItemsReport),
 ];

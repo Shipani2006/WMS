@@ -1,12 +1,22 @@
 /** WMS Trans > Van: purchase orders, van sheets and reports. Owned by the WMS developer. */
+import * as v from '../../utils/validate.js';
+const { isRealDate } = v;
 import { pool } from '../../config/db.js';
 import { AppError } from '../../utils/AppError.js';
 import { recordAudit } from '../audit-logs/audit-logs.service.js';
 
 const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const r2 = (v) => Math.round(v * 100) / 100;
-const txt = (v, max) => { const s = String(v ?? '').trim().slice(0, max); return s || null; };
-const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
+// Text is refused (never silently cut) when it is too long or holds < or >.
+const txt = (value, max) => {
+  const s = String(value ?? '').trim();
+  if (s.length > max) throw new AppError(`A text is too long (most ${max} characters).`, 400);
+  if (/[<>]/.test(s)) throw new AppError('Text cannot contain < or >.', 400);
+  return s || null;
+};
+const isDate = (v) => isRealDate(v);
+/** A date filter that was typed but is not a real date is refused (400) instead of being ignored. */
+const checkDate = (v, label) => { if (v !== undefined && v !== null && v !== '' && !isDate(v)) throw new AppError(`${label} is not a valid date.`, 400); };
 
 export const MATERIAL_TYPES = ['Box Items', 'Mill Items', 'Metal Scraps'];
 const LOCATION_CODES = {
@@ -15,9 +25,10 @@ const LOCATION_CODES = {
 };
 const codeFor = (name) => LOCATION_CODES[String(name).trim().toLowerCase()] || String(name).replace(/[^A-Za-z]/g, '').slice(0, 2).toUpperCase();
 
-function financialYear(d = new Date()) {
-  const y = d.getFullYear();
-  const s = d.getMonth() >= 3 ? y : y - 1;
+function financialYear(d = v.istNow()) {
+  // India time, whatever the server's own time zone is
+  const y = d.getUTCFullYear();
+  const s = d.getUTCMonth() >= 3 ? y : y - 1;
   return `${String(s).slice(2)}${String(s + 1).slice(2)}`;
 }
 
@@ -39,10 +50,11 @@ const ORDER_SELECT = `SELECT o.id, o.po_no AS poNo, DATE_FORMAT(o.created_at,'%Y
   FROM wms_van_orders o JOIN wms_locations l ON l.id = o.location_id LEFT JOIN wms_parties p ON p.id = o.vendor_id LEFT JOIN wms_business_partners bp ON bp.id = o.partner_id`;
 
 export async function listOrders({ from, to, locationId } = {}) {
+  checkDate(from, 'From date'); checkDate(to, 'To date'); v.orderedRange(from, to);
   const where = [];
   const args = [];
-  if (isDate(from)) { where.push('DATE(o.created_at) >= ?'); args.push(from); }
-  if (isDate(to)) { where.push('DATE(o.created_at) <= ?'); args.push(to); }
+  if (isDate(from)) { where.push("DATE(CONVERT_TZ(o.created_at, '+00:00', '+05:30')) >= ?"); args.push(from); }
+  if (isDate(to)) { where.push("DATE(CONVERT_TZ(o.created_at, '+00:00', '+05:30')) <= ?"); args.push(to); }
   if (n(locationId) > 0) { where.push('o.location_id = ?'); args.push(n(locationId)); }
   const [rows] = await pool.query(`${ORDER_SELECT} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY o.created_at DESC, o.id DESC LIMIT 2000`, args);
   return rows;
@@ -58,6 +70,7 @@ async function cleanOrder(input) {
   const locationId = n(input.locationId);
   const vendorId = n(input.vendorId);
   const vehicle = txt(input.vehicleNumber, 40);
+  if (vehicle && !/^[A-Za-z0-9][A-Za-z0-9 \-]*$/.test(vehicle)) throw new AppError('Vehicle number may have letters, digits, space and - only.', 400);
   if (!locationId) throw new AppError('Select the godown.', 400);
   if (!vehicle) throw new AppError('Select or enter the vehicle number.', 400);
   if (!vendorId) throw new AppError('Select the vendor.', 400);
@@ -67,27 +80,34 @@ async function cleanOrder(input) {
   if (!ven) throw new AppError('Unknown vendor.', 400);
   const types = (Array.isArray(input.materialTypes) ? input.materialTypes : String(input.materialTypes || '').split(','))
     .map((t) => String(t).trim()).filter((t) => MATERIAL_TYPES.includes(t));
-  const estimatedQty = n(input.estimatedQty);
-  if (estimatedQty < 0) throw new AppError('Estimated quantity cannot be negative.', 400);
+  const estimatedQty = v.number(input.estimatedQty ?? 0, 'Estimated quantity', { min: 0, max: 1_000_000 });
   return {
     loc, locationId, vendorId, vehicle, driverName: txt(input.driverName, 80), telecallerName: txt(input.telecallerName, 80),
-    loadmanCount: Math.max(0, Math.trunc(n(input.loadmanCount))), loadmanNames: txt(input.loadmanNames, 200),
+    loadmanCount: v.number(input.loadmanCount ?? 0, 'Loadman count', { min: 0, max: 1000, integer: true }), loadmanNames: txt(input.loadmanNames, 200),
     materialTypes: types.join(',') || null, estimatedQty, vendorLocation: txt(input.vendorLocation, 120), kilometerApprox: txt(input.kilometerApprox, 30),
   };
+}
+
+async function namedLock(conn, name) {
+  // one at a time for the same series / stock; a range lock on the table deadlocked when two people saved together
+  const [[g]] = await conn.query('SELECT GET_LOCK(?, 10) AS ok', [name]);
+  if (!Number(g.ok)) throw new AppError('The system is busy. Try again.', 503);
 }
 
 export async function createOrder(input, req) {
   const d = await cleanOrder(input);
   const conn = await pool.getConnection();
+  let lockKey = null;
   try {
-    await conn.beginTransaction();
     const prefix = `${codeFor(d.loc.name)}/VPO/${financialYear()}/`;
-    const [[m]] = await conn.query('SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(po_no, \'/\', -1) AS UNSIGNED)), 0) AS mx FROM wms_van_orders WHERE po_no LIKE ? FOR UPDATE', [`${prefix}%`]);
-    const poNo = `${prefix}${String(m.mx + 1).padStart(4, '0')}`;
+    lockKey = `vpo:${prefix}`; await namedLock(conn, lockKey);
+    await conn.beginTransaction();
+    const [[m]] = await conn.query('SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(po_no, \'/\', -1) AS UNSIGNED)), 0) AS mx FROM wms_van_orders WHERE po_no LIKE ?', [`${prefix}%`]);
+    const poNo = `${prefix}${String(Number(m.mx) + 1).padStart(4, '0')}`;
     const [r] = await conn.query(
       `INSERT INTO wms_van_orders (po_no, location_id, vehicle_number, driver_name, telecaller_name, loadman_count, loadman_names, partner_id, material_types, estimated_qty, vendor_location, kilometer_approx, created_by)
        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-      [poNo, d.locationId, d.vehicle, d.driverName, d.telecallerName, d.loadmanCount, d.loadmanNames, d.vendorId, d.materialTypes, d.estimatedQty, d.vendorLocation, d.kilometerApprox, req.user?.id ?? null]
+      [poNo, d.locationId, d.vehicle, d.driverName, d.telecallerName, d.loadmanCount, d.loadmanNames, d.vendorId, d.materialTypes, d.estimatedQty, d.vendorLocation, d.kilometerApprox, req.user?.dbId ?? null]
     );
     await recordAudit({ req, conn, module: 'wms', action: 'van_order_created', summary: `Van purchase order ${poNo} created`, recordType: 'wms_van_orders', recordId: r.insertId, recordLabel: poNo });
     await conn.commit();
@@ -96,6 +116,7 @@ export async function createOrder(input, req) {
     await conn.rollback();
     throw e;
   } finally {
+    if (lockKey) await conn.query('SELECT RELEASE_LOCK(?)', [lockKey]).catch(() => {});
     conn.release();
   }
 }
@@ -130,8 +151,8 @@ export async function proceedBilling(id, req) {
     if (o.status !== 'open') throw new AppError('This order is already billed.', 409);
     const [r] = await conn.query(
       `INSERT INTO wms_van_sheets (order_id, sheet_date, loadman_count, telecaller_name, estimated_qty_order, vendor_location, created_by)
-       VALUES (?, CURDATE(), ?, ?, ?, ?, ?)`,
-      [id, o.loadman_count, o.telecaller_name, o.estimated_qty, o.vendor_location, req.user?.id ?? null]
+       VALUES (?, DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+05:30')), ?, ?, ?, ?, ?)`,
+      [id, o.loadman_count, o.telecaller_name, o.estimated_qty, o.vendor_location, req.user?.dbId ?? null]
     );
     await conn.query("UPDATE wms_van_orders SET status = 'closed' WHERE id = ?", [id]);
     await recordAudit({ req, conn, module: 'wms', action: 'van_billing_started', summary: `Van purchase order ${o.po_no} sent to billing`, recordType: 'wms_van_orders', recordId: id, recordLabel: o.po_no });
@@ -193,6 +214,7 @@ export async function getSheet(id) {
 }
 
 export async function listSheets({ from, to, locationId } = {}) {
+  checkDate(from, 'From date'); checkDate(to, 'To date'); v.orderedRange(from, to);
   const where = [];
   const args = [];
   if (isDate(from)) { where.push('s.sheet_date >= ?'); args.push(from); }
@@ -214,19 +236,23 @@ function cleanSheet(input, submit) {
   const items = Array.isArray(input.items) ? input.items : [];
   if (items.length > 200) throw new AppError('Too many material rows.', 400);
   const sheet = {
-    sheetDate: isDate(input.sheetDate) ? input.sheetDate : null,
-    odometerStart: n(input.odometerStart), odometerEnd: n(input.odometerEnd), loadmanCount: Math.max(0, Math.trunc(n(input.loadmanCount))),
-    telecallerName: txt(input.telecallerName, 80), gstType: input.gstType === 'GST' ? 'GST' : 'Without GST', estimatedQtyOrder: n(input.estimatedQtyOrder),
-    gradingSupervisor: txt(input.gradingSupervisor, 80), gstNo: txt(input.gstNo, 30), vendorLocation: txt(input.vendorLocation, 120),
-    deduction: n(input.deduction), gstAmount: n(input.gstAmount), remarks: txt(input.remarks, 500), vendorAccount: txt(input.vendorAccount, 500),
+    sheetDate: input.sheetDate ? v.date(input.sheetDate, 'Sheet date', { yearsBack: 3, daysAhead: 1 }) : null,
+    odometerStart: v.number(input.odometerStart ?? 0, 'Odometer start', { min: 0, max: 9_999_999 }), odometerEnd: v.number(input.odometerEnd ?? 0, 'Odometer end', { min: 0, max: 9_999_999 }), loadmanCount: v.number(input.loadmanCount ?? 0, 'Loadman count', { min: 0, max: 1000, integer: true }),
+    telecallerName: txt(input.telecallerName, 80), gstType: input.gstType === 'GST' ? 'GST' : 'Without GST', estimatedQtyOrder: v.number(input.estimatedQtyOrder ?? 0, 'Estimated quantity', { min: 0, max: 1_000_000 }),
+    gradingSupervisor: txt(input.gradingSupervisor, 80), gstNo: ((g) => { if (g && !/^[A-Za-z0-9]{15}$/.test(g)) throw new AppError('GST no has 15 letters and digits.', 400); return g ? g.toUpperCase() : null; })(txt(input.gstNo, 30)), vendorLocation: txt(input.vendorLocation, 120),
+    deduction: v.number(input.deduction ?? 0, 'Deduction', { min: 0, max: 100_000_000 }), gstAmount: v.number(input.gstAmount ?? 0, 'GST amount', { min: 0, max: 100_000_000 }), remarks: txt(input.remarks, 500), vendorAccount: txt(input.vendorAccount, 500),
   };
-  for (const k of EXPENSE_KEYS) sheet[k] = n(input[k]);
-  sheet.incentives = n(input.incentives); // income, kept out of the expense total
+  for (const k of EXPENSE_KEYS) sheet[k] = v.number(input[k] ?? 0, k, { min: 0, max: 100_000_000 });
+  sheet.incentives = v.number(input.incentives ?? 0, 'Incentives', { min: 0, max: 100_000_000 }); // income, kept out of the expense total
   if (sheet.odometerEnd < sheet.odometerStart) throw new AppError('Odometer end reading cannot be less than the start reading.', 400);
   for (const k of [...EXPENSE_KEYS, 'incentives', 'deduction', 'gstAmount']) if (sheet[k] < 0) throw new AppError('Amounts cannot be negative.', 400);
   const rows = items.map((it) => ({
-    itemId: n(it.itemId), godownRate: n(it.godownRate), vanRate: n(it.vanRate), partyQty: n(it.partyQty), godownQty: n(it.godownQty), acceptedQty: n(it.acceptedQty),
+    itemId: n(it.itemId), godownRate: v.number(it.godownRate ?? 0, 'Godown rate', { min: 0, max: 1_000_000 }), vanRate: v.number(it.vanRate ?? 0, 'Van rate', { min: 0, max: 1_000_000 }),
+    partyQty: v.number(it.partyQty ?? 0, 'Party quantity', { min: 0, max: 1_000_000 }), godownQty: v.number(it.godownQty ?? 0, 'Godown quantity', { min: 0, max: 1_000_000 }),
+    acceptedQty: v.number(it.acceptedQty ?? 0, 'Accepted quantity', { min: 0, max: 1_000_000 }),
   }));
+  if (new Set(rows.map((r) => r.itemId)).size !== rows.length) throw new AppError('The same material is on the sheet twice. Keep one row per material.', 400);
+  for (const r of rows) if (r.godownQty > 0 && r.acceptedQty > r.godownQty + 0.001) throw new AppError('Accepted quantity cannot be more than the quantity received at the godown.', 400);
   for (const r of rows) {
     if (!r.itemId) throw new AppError('Select the material in every row.', 400);
     if ([r.godownRate, r.vanRate, r.partyQty, r.godownQty, r.acceptedQty].some((x) => x < 0)) throw new AppError('Rates and quantities cannot be negative.', 400);
