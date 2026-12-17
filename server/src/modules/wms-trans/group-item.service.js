@@ -1,6 +1,7 @@
 /** WMS Trans > Masters > Group Item Mapping: which item (material) belongs to which group. */
 import { pool } from '../../config/db.js';
 import { AppError } from '../../utils/AppError.js';
+import { withKeyLock } from '../../utils/keyedLock.js';
 import { recordAudit } from '../audit-logs/audit-logs.service.js';
 
 const SELECT = `
@@ -47,6 +48,10 @@ const audit = (req, action, summary, m, oldValues, newValues) =>
 const dup = (e) => { if (e.code === 'ER_DUP_ENTRY') check({ itemId: 'This item is already in that group' }, 409); throw e; };
 
 export async function createMapping(req, body) {
+  return withKeyLock(`gi:${Number(body?.itemId) || 0}`, () => createMappingNow(req, body));
+}
+
+async function createMappingNow(req, body) {
   const { groupId, itemId } = await validate(body, 0);
   try {
     const [res] = await pool.query('INSERT INTO wms_group_items (group_id, item_id) VALUES (?,?)', [groupId, itemId]);
@@ -57,6 +62,10 @@ export async function createMapping(req, body) {
 }
 
 export async function updateMapping(req, id, body) {
+  return withKeyLock(`gi:${Number(body?.itemId) || 0}`, () => updateMappingNow(req, id, body));
+}
+
+async function updateMappingNow(req, id, body) {
   const before = await getMapping(id);
   const { groupId, itemId } = await validate(body, before.id);
   try {

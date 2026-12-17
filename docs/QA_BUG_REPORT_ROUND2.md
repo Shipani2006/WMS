@@ -117,3 +117,13 @@ Checked and fine: no `innerHTML`, `dangerouslySetInnerHTML`, `document.write` or
 
 Checked and fine: a live bill shows the same in Bills report, Legs, Activity Log, Stock report, dashboard and the WMS list (weights, location, party, type).
 Note: the Bills report and dashboard show status "Closed" for both finished and confirmed live bills.
+
+## Round 8 (same record saved together)
+
+| # | Bug | Fix |
+|---|---|---|
+| R8-1 | Three identical load sheets (same invoice number) saved at once were all created: the "already exists" check ran before each insert and the table has no unique key on it. | A per-key lock (`utils/keyedLock.js`, inside the server, holds no database connection) makes check + insert one at a time: 1 created, 2 get 409. |
+| R8-2 | Same for business partners with no location (the database key does not stop `NULL` locations) and for Group Item Mapping (the new one-group-per-item check). | Same lock. |
+
+Checked and fine: identical groups and User Master users at once (409 from the database key), billing one van order three times at once (one sheet), 15 van orders / conversions at once.
+Known and left: deleting the same group three times at once returns 200 each time and writes three audit lines (nothing is lost).

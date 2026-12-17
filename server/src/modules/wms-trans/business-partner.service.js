@@ -1,6 +1,7 @@
 /** WMS Trans > Masters > Business Partner: vendors / customers (table wms_business_partners). The list is paged by the server. */
 import { pool } from '../../config/db.js';
 import { AppError } from '../../utils/AppError.js';
+import { withKeyLock } from '../../utils/keyedLock.js';
 import { recordAudit } from '../audit-logs/audit-logs.service.js';
 
 export const PARTY_TYPES = ['Vendor', 'Customer'];
@@ -98,6 +99,10 @@ async function checkNotDuplicate(v, exceptId = 0) {
 const COLUMNS = 'party_name, party_type, contact_no, location_id, address, gstin, pan_no, customer_name, account_no, ifsc_code, bank_name, branch, status';
 
 export async function createParty(req, body) {
+  return withKeyLock(`bp:${String(body?.partyName ?? '').trim().replace(/\s+/g, ' ').toLowerCase()}`, () => createPartyNow(req, body));
+}
+
+async function createPartyNow(req, body) {
   const v = await clean(body);
   await checkNotDuplicate(v);
   try {
@@ -109,6 +114,10 @@ export async function createParty(req, body) {
 }
 
 export async function updateParty(req, id, body) {
+  return withKeyLock(`bp:${String(body?.partyName ?? '').trim().replace(/\s+/g, ' ').toLowerCase()}`, () => updatePartyNow(req, id, body));
+}
+
+async function updatePartyNow(req, id, body) {
   const before = await get(id);
   const v = await clean(body);
   if (v.partyType !== before.partyType) {

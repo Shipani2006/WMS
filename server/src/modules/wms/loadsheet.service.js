@@ -2,6 +2,7 @@
 import { pool } from '../../config/db.js';
 import { AppError } from '../../utils/AppError.js';
 import * as v from '../../utils/validate.js';
+import { withKeyLock } from '../../utils/keyedLock.js';
 import { recordAudit } from '../audit-logs/audit-logs.service.js';
 
 const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -93,6 +94,10 @@ const values = (d) => [d.invNo, d.loadDate, d.lorryNo, d.transportName, d.millNa
   d.lorryBalPaid, d.accountName, d.accountNumber, d.ifscCode, d.vehNo, d.vendorCode];
 
 export async function createLoadSheet(input, req) {
+  return withKeyLock(`ls:${String(input?.invNo ?? '').trim().toLowerCase()}`, () => createLoadSheetNow(input, req));
+}
+
+async function createLoadSheetNow(input, req) {
   const d = await clean(input);
   const [r] = await pool.query(
     `INSERT INTO wms_load_sheets (${FIELDS.join(',')}, created_by) VALUES (${FIELDS.map(() => '?').join(',')}, ?)`,
@@ -103,6 +108,10 @@ export async function createLoadSheet(input, req) {
 }
 
 export async function updateLoadSheet(id, input, req) {
+  return withKeyLock(`ls:${String(input?.invNo ?? '').trim().toLowerCase()}`, () => updateLoadSheetNow(id, input, req));
+}
+
+async function updateLoadSheetNow(id, input, req) {
   await getLoadSheet(id);
   const d = await clean(input, Number(id));
   await pool.query(`UPDATE wms_load_sheets SET ${FIELDS.map((f) => `${f} = ?`).join(', ')} WHERE id = ?`, [...values(d), id]);

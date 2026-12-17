@@ -289,6 +289,17 @@ try {
       many.forEach(keepW);
       t('R7-1 15 sales saved together (more than the 10 database connections) all succeed', many.every((r) => r.s === 201), [...new Set(many.map((r) => r.s + ' ' + (r.m || '')))].join(' | '));
     }
+    // round 8: the same record pressed Save on together is made once
+    {
+      const lsBody = { invNo: 'FIX/LS/R8', loadDate: '2026-12-10', lorryNo: 'MH12AB1234', transportName: 'T', materialName: 'WASTE PAPER', totalTonage: 10, deduction: 0, perTon: 1000, loadCharge: 0, secondWeighment: 0, lorryBal: 0 };
+      const l8 = await Promise.all([1, 2, 3].map(() => call('POST', '/wms/load-sheets', lsBody, admin)));
+      t('R8-1 the same load sheet saved together is made once', l8.filter((r) => r.s === 201).length === 1 && l8.every((r) => r.s === 201 || r.s === 409), l8.map((r) => r.s).join(','));
+      const bp8 = { partyName: 'FIX R8 PARTNER', partyType: 'Vendor', status: 'Active' };
+      const p8 = await Promise.all([1, 2, 3].map(() => call('POST', '/wms-trans/business-partners', bp8, admin)));
+      t('R8-2 the same business partner saved together is made once', p8.filter((r) => r.s === 201).length === 1 && p8.every((r) => r.s === 201 || r.s === 409), p8.map((r) => r.s).join(','));
+      for (const r of p8) if (r.d?.item?.id) await call('DELETE', `/wms-trans/business-partners/${r.d.item.id}`, undefined, admin);
+      await pool.query("DELETE FROM wms_load_sheets WHERE inv_no = 'FIX/LS/R8'");
+    }
     // activity log time is IST
     const istDay = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
     const act = await call('GET', `/wms-trans/reports/activity-log?from=${istDay}&to=${istDay}`, null, admin);
