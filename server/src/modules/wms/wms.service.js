@@ -41,8 +41,15 @@ export async function getOptions() {
   const [parties] = await pool.query(
     'SELECT id, code, name, kind FROM wms_parties WHERE is_active = 1 ORDER BY name'
   );
+  // The materials of the WMS Trans Item Master (type = the item's group), plus the WMS materials it does not have.
+  // The two tables number their rows separately, so the WMS ones are moved up to keep every id in the list unique.
   const [materials] = await pool.query(
-    'SELECT id, name, material_type AS materialType FROM wms_materials WHERE is_active = 1 ORDER BY name'
+    `SELECT i.id, i.name, COALESCE((SELECT g.name FROM wms_group_items gi JOIN wms_groups g ON g.id = gi.group_id WHERE gi.item_id = i.id LIMIT 1), '') AS materialType
+       FROM wms_items i
+     UNION ALL
+     SELECT m.id + 1000000, m.name, m.material_type FROM wms_materials m
+      WHERE m.is_active = 1 AND NOT EXISTS (SELECT 1 FROM wms_items i WHERE i.name = m.name)
+     ORDER BY name`
   );
   const [supervisors] = await pool.query(
     `SELECT u.id, u.name FROM users u JOIN roles r ON r.id = u.role_id

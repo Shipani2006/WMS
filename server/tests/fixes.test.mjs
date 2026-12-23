@@ -348,6 +348,24 @@ try {
     t('R13-2 a purchase from a customer partner saves', mix.s === 201, mix.s + ' ' + mix.m);
   }
 
+  // R14: the weighing legs of a bill with several materials chain from the gross down to the tare
+  const two = await call('POST', '/wms/weighments', { ...W, vehicleNumber: 'FIX 03 LG 0001', grossWeight: 9000, tareWeight: 4000, items: [{ materialName: 'Iron Scrap', materialWeight: 3000 }, { materialName: 'Copper Scrap', materialWeight: 2000 }] }, admin);
+  if (two.d?.id) made.weighments.push(two.d.id);
+  const lg = two.d?.billNo ? await call('GET', `/wms-trans/reports/bills/legs?billNo=${encodeURIComponent(two.d.billNo)}`, null, admin) : null;
+  t('R14-1 legs chain: 9000 -> 6000 -> 4000', JSON.stringify(lg?.d?.legs?.map((l) => [l.gross, l.tare, l.net])) === '[[9000,6000,3000],[6000,4000,2000]]', two.m || JSON.stringify(lg?.d?.legs));
+
+  // R15: the material list offers the Item Master, with no id twice, and such a material can be billed
+  const opt = await call('GET', '/wms/options', null, admin);
+  const master = await call('GET', '/wms-trans/items', null, admin);
+  const offered = new Set((opt.d?.materials || []).map((m) => m.name));
+  const items = master.d?.items || [];
+  t('R15-1 every Item Master item is offered', items.length > 0 && items.every((i) => offered.has(i.name)), opt.s + ' ' + master.s);
+  t('R15-2 material ids are unique', new Set((opt.d?.materials || []).map((m) => m.id)).size === offered.size);
+  const im = (opt.d?.materials || []).find((m) => m.id === items[0]?.id);
+  const billed = await call('POST', '/wms/weighments', { ...W, vehicleNumber: 'FIX 03 IM 0001', items: [{ materialId: im?.id, materialType: im?.materialType, materialName: im?.name, materialWeight: 20000 }] }, admin);
+  if (billed.d?.id) made.weighments.push(billed.d.id);
+  t('R15-3 an Item Master material saves on a bill', billed.s === 201, billed.s + ' ' + billed.m);
+
   // load sheet
   const L = { invNo: 'FIX/LS/1', loadDate: '2026-12-10', lorryNo: 'MH12AB1234', transportName: 'FIX Transport', materialName: 'WASTE PAPER', totalTonage: 10, deduction: 0, perTon: 1000, loadCharge: 0, secondWeighment: 0, lorryBal: 0 };
   const ls = (over) => call('POST', '/wms/load-sheets', { ...L, ...over }, admin);
