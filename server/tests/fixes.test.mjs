@@ -337,6 +337,17 @@ try {
     t('#35 partner on a bill cannot be deleted', (await call('DELETE', `/wms-trans/business-partners/${pid}`, null, admin)).s === 409);
   }
 
+  // R13: every partner of the master is offered and accepted, whatever its type
+  const cu = await call('POST', '/wms-trans/business-partners', { partyName: 'FIX Partner Cust R13', partyType: 'Customer', status: 'Active' }, admin);
+  if (cu.d?.item?.id) {
+    made.partners.push(cu.d.item.id);
+    const found = await call('GET', '/wms/partners?kind=vendor&q=FIX%20Partner%20Cust%20R13', null, admin);
+    t('R13-1 a customer is found in the vendor box', found.d?.some((x) => x.id === cu.d.item.id), found.s);
+    const mix = await call('POST', '/wms/weighments', { ...W, vehicleNumber: 'FIX 03 CU 0001', partyId: undefined, partnerId: cu.d.item.id }, admin);
+    if (mix.d?.id) made.weighments.push(mix.d.id);
+    t('R13-2 a purchase from a customer partner saves', mix.s === 201, mix.s + ' ' + mix.m);
+  }
+
   // load sheet
   const L = { invNo: 'FIX/LS/1', loadDate: '2026-12-10', lorryNo: 'MH12AB1234', transportName: 'FIX Transport', materialName: 'WASTE PAPER', totalTonage: 10, deduction: 0, perTon: 1000, loadCharge: 0, secondWeighment: 0, lorryBal: 0 };
   const ls = (over) => call('POST', '/wms/load-sheets', { ...L, ...over }, admin);

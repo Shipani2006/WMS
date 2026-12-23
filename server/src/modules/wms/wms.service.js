@@ -199,11 +199,9 @@ export async function createWeighment(rawInput, req) {
   let party = null;
   let partnerId = null;
   if (input.partnerId) {
-    // customer / vendor picked from the Business Partner master
-    const wanted = input.transactionType === 'Purchase' ? 'Vendor' : 'Customer';
-    const [[bp]] = await pool.query('SELECT id, party_name AS name, party_type AS type, status FROM wms_business_partners WHERE id = ?', [input.partnerId]);
+    // any active partner from the Business Partner master, customer or vendor
+    const [[bp]] = await pool.query('SELECT id, party_name AS name, status FROM wms_business_partners WHERE id = ?', [input.partnerId]);
     if (!bp) throw new AppError('Selected customer / vendor was not found.', 400);
-    if (bp.type !== wanted) throw new AppError(`Select a ${wanted.toLowerCase()} for a ${input.transactionType.toLowerCase()}.`, 400);
     if (bp.status !== 'Active') throw new AppError('That party is inactive.', 400);
     party = { id: null, name: bp.name };
     partnerId = bp.id;
@@ -386,14 +384,15 @@ export async function deleteWeighment(id, req) {
   return { id };
 }
 
-/** Type-ahead for the weighment party box: active vendors (purchase) or customers (sales) from the Business Partner master. */
+/** Type-ahead for the weighment party box: all active partners from the Business Partner master. */
 export async function searchPartners({ kind = 'customer', q = '' } = {}) {
+  // every active partner in the master; the type that fits the transaction comes first
   const type = kind === 'vendor' ? 'Vendor' : 'Customer';
   const like = `%${String(q).trim()}%`;
   const [rows] = await pool.query(
-    `SELECT id, party_name AS name FROM wms_business_partners
-      WHERE party_type = ? AND status = 'Active' AND party_name LIKE ? ORDER BY party_name LIMIT 40`,
-    [type, like]
+    `SELECT id, party_name AS name, party_type AS type FROM wms_business_partners
+      WHERE status = 'Active' AND party_name LIKE ? ORDER BY party_type = ? DESC, party_name LIMIT 10000`,
+    [like, type]
   );
   return rows;
 }

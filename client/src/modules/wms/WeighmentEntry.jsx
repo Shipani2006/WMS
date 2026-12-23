@@ -37,8 +37,8 @@ function PartnerPicker({ id, kind, text, disabled, onText, onPick }) {
       <input id={id} value={text} disabled={disabled} autoComplete="off" placeholder="Type to search" role="combobox" aria-expanded={open}
         onChange={(e) => { onText(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)} />
       {open && !disabled && (
-        <ul className="wbc__picklist" role="listbox">
-          {list.map((p) => <li key={p.id} role="option" onMouseDown={() => { onPick(p); setOpen(false); }}>{p.name}</li>)}
+        <ul className="wbc__picklist" role="listbox" onMouseDown={(e) => e.preventDefault()}>{/* keeps the list open while its scrollbar is used */}
+          {list.map((p) => <li key={p.id} role="option" onMouseDown={() => { onPick(p); setOpen(false); }}>{p.name}{p.type.toLowerCase() !== kind && <small> ({p.type})</small>}</li>)}
           {list.length === 0 && <li className="is-empty">No match</li>}
         </ul>
       )}
