@@ -7,8 +7,8 @@ import { useEffect, useState } from 'react';
 import { Button, Card, Input, PageHeader, Select } from '../../../components/ui-kit';
 import DataTable from '../../../components/data-table/DataTable';
 import { mastersToolsService } from '../services/mastersToolsService';
+import { daysAgo } from './dates';
 
-const daysAgo = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
 
 export default function FilterReport({ title, subtitle, endpoint, columns, filters, autoSearch = false }) {
   const [locations, setLocations] = useState([]);

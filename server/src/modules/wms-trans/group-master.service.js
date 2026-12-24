@@ -53,6 +53,8 @@ export async function updateGroup(req, id, body) {
     throw e;
   }
   const after = await get(id);
+  // the imported purchase rows keep the group as text: rename them too, or the report shows two groups
+  if (before.name !== after.name) await pool.query('UPDATE wms_trans_partywise SET material_group = ? WHERE material_group = ?', [after.name, before.name]);
   if (before.name !== after.name) await audit(req, 'updated', `Renamed group ${before.name} to ${after.name}`, after, { name: before.name }, { name: after.name });
   return after;
 }

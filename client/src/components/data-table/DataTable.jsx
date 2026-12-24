@@ -52,6 +52,7 @@ export default function DataTable({ endpoint, dataKey = 'items', columns, defaul
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState({ key: null, dir: 'asc' });
   const [total, setTotal] = useState(0); // serverSide: rows matching the search
+  const [truncated, setTruncated] = useState(false); // the server had more rows than it sends at once
   const [query, setQuery] = useState(''); // serverSide: the search text, a moment after typing stops
 
   useEffect(() => {
@@ -66,7 +67,7 @@ export default function DataTable({ endpoint, dataKey = 'items', columns, defaul
     const extra = serverSide ? { page, pageSize, search: query, sort: sort.key || undefined, dir: sort.dir } : {};
     return api
       .get(endpoint, { params: { ...JSON.parse(paramsKey), ...extra } })
-      .then((res) => { setRows(res.data.data[dataKey] || []); setTotal(res.data.data.total ?? 0); })
+      .then((res) => { setRows(res.data.data[dataKey] || []); setTotal(res.data.data.total ?? 0); setTruncated(Boolean(res.data.data.truncated)); })
       .catch((err) => setError(getErrorMessage(err, "Couldn't load the data. Try again.")));
   }, [endpoint, dataKey, paramsKey, serverSide, page, pageSize, query, sort.key, sort.dir]);
 
@@ -83,7 +84,10 @@ export default function DataTable({ endpoint, dataKey = 'items', columns, defaul
     const col = columns.find((c) => c.key === sort.key);
     if (!col) return list;
     const value = (row) => (col.sortValue ? col.sortValue(row) : cellText(col, row));
-    const sorted = [...list].sort((a, b) => collator.compare(String(value(a)), String(value(b))));
+    const sorted = [...list].sort((a, b) => {
+      const x = value(a); const y = value(b);
+      return typeof x === 'number' && typeof y === 'number' ? x - y : collator.compare(String(x), String(y));
+    });
     return sort.dir === 'desc' ? sorted.reverse() : sorted;
   }, [rows, search, sort, columns, searchable, serverSide]);
 
@@ -104,6 +108,7 @@ export default function DataTable({ endpoint, dataKey = 'items', columns, defaul
   return (
     <div className="data-table">
       {error && <Alert tone="danger">{error}</Alert>}
+      {truncated && <Alert tone="info">Only the first {rows.length.toLocaleString('en-IN')} rows are shown. Choose fewer dates or one location to see the rest.</Alert>}
       <div className="data-table__bar">
         <label className="data-table__show">
           Show

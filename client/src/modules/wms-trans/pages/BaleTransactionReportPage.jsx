@@ -9,7 +9,7 @@ const columns = [
   { key: 'location', header: 'Location' },
   { key: 'supervisor', header: 'Supervisor Name' },
   { key: 'baleNo', header: 'Bale No', sortValue: (r) => Number(r.baleNo) || 0 },
-  { key: 'qrDate', header: 'Qr Date' },
+  { key: 'qrDate', header: 'Qr Date', sortValue: (r) => String(r.qrDate || '').replace(/^(\d\d)-(\d\d)-(\d{4})/, '$3$2$1') },
   { key: 'weight', header: 'Weight', align: 'right', render: (r) => w(r.weight), sortValue: (r) => r.weight },
   { key: 'materialName', header: 'Material Name' },
   { key: 'status', header: 'Status' },

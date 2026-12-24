@@ -66,6 +66,9 @@ export async function getOrder(id) {
   return row;
 }
 
+/** A box left empty on the screen arrives as '' and counts as 0. */
+const zero = (x) => (x === '' || x === null || x === undefined ? 0 : x);
+
 async function cleanOrder(input) {
   const locationId = n(input.locationId);
   const vendorId = n(input.vendorId);
@@ -80,10 +83,10 @@ async function cleanOrder(input) {
   if (!ven) throw new AppError('Unknown vendor.', 400);
   const types = (Array.isArray(input.materialTypes) ? input.materialTypes : String(input.materialTypes || '').split(','))
     .map((t) => String(t).trim()).filter((t) => MATERIAL_TYPES.includes(t));
-  const estimatedQty = v.number(input.estimatedQty ?? 0, 'Estimated quantity', { min: 0, max: 1_000_000 });
+  const estimatedQty = v.number(zero(input.estimatedQty), 'Estimated quantity', { min: 0, max: 1_000_000 });
   return {
     loc, locationId, vendorId, vehicle, driverName: txt(input.driverName, 80), telecallerName: txt(input.telecallerName, 80),
-    loadmanCount: v.number(input.loadmanCount ?? 0, 'Loadman count', { min: 0, max: 1000, integer: true }), loadmanNames: txt(input.loadmanNames, 200),
+    loadmanCount: v.number(zero(input.loadmanCount), 'Loadman count', { min: 0, max: 1000, integer: true }), loadmanNames: txt(input.loadmanNames, 200),
     materialTypes: types.join(',') || null, estimatedQty, vendorLocation: txt(input.vendorLocation, 120), kilometerApprox: txt(input.kilometerApprox, 30),
   };
 }
@@ -237,19 +240,19 @@ function cleanSheet(input, submit) {
   if (items.length > 200) throw new AppError('Too many material rows.', 400);
   const sheet = {
     sheetDate: input.sheetDate ? v.date(input.sheetDate, 'Sheet date', { yearsBack: 3, daysAhead: 1 }) : null,
-    odometerStart: v.number(input.odometerStart ?? 0, 'Odometer start', { min: 0, max: 9_999_999 }), odometerEnd: v.number(input.odometerEnd ?? 0, 'Odometer end', { min: 0, max: 9_999_999 }), loadmanCount: v.number(input.loadmanCount ?? 0, 'Loadman count', { min: 0, max: 1000, integer: true }),
-    telecallerName: txt(input.telecallerName, 80), gstType: input.gstType === 'GST' ? 'GST' : 'Without GST', estimatedQtyOrder: v.number(input.estimatedQtyOrder ?? 0, 'Estimated quantity', { min: 0, max: 1_000_000 }),
+    odometerStart: v.number(zero(input.odometerStart), 'Odometer start', { min: 0, max: 9_999_999 }), odometerEnd: v.number(zero(input.odometerEnd), 'Odometer end', { min: 0, max: 9_999_999 }), loadmanCount: v.number(zero(input.loadmanCount), 'Loadman count', { min: 0, max: 1000, integer: true }),
+    telecallerName: txt(input.telecallerName, 80), gstType: input.gstType === 'GST' ? 'GST' : 'Without GST', estimatedQtyOrder: v.number(zero(input.estimatedQtyOrder), 'Estimated quantity', { min: 0, max: 1_000_000 }),
     gradingSupervisor: txt(input.gradingSupervisor, 80), gstNo: ((g) => { if (g && !/^[A-Za-z0-9]{15}$/.test(g)) throw new AppError('GST no has 15 letters and digits.', 400); return g ? g.toUpperCase() : null; })(txt(input.gstNo, 30)), vendorLocation: txt(input.vendorLocation, 120),
-    deduction: v.number(input.deduction ?? 0, 'Deduction', { min: 0, max: 100_000_000 }), gstAmount: v.number(input.gstAmount ?? 0, 'GST amount', { min: 0, max: 100_000_000 }), remarks: txt(input.remarks, 500), vendorAccount: txt(input.vendorAccount, 500),
+    deduction: v.number(zero(input.deduction), 'Deduction', { min: 0, max: 100_000_000 }), gstAmount: v.number(zero(input.gstAmount), 'GST amount', { min: 0, max: 100_000_000 }), remarks: txt(input.remarks, 500), vendorAccount: txt(input.vendorAccount, 500),
   };
-  for (const k of EXPENSE_KEYS) sheet[k] = v.number(input[k] ?? 0, k, { min: 0, max: 100_000_000 });
-  sheet.incentives = v.number(input.incentives ?? 0, 'Incentives', { min: 0, max: 100_000_000 }); // income, kept out of the expense total
+  for (const k of EXPENSE_KEYS) sheet[k] = v.number(zero(input[k]), k, { min: 0, max: 100_000_000 });
+  sheet.incentives = v.number(zero(input.incentives), 'Incentives', { min: 0, max: 100_000_000 }); // income, kept out of the expense total
   if (sheet.odometerEnd < sheet.odometerStart) throw new AppError('Odometer end reading cannot be less than the start reading.', 400);
   for (const k of [...EXPENSE_KEYS, 'incentives', 'deduction', 'gstAmount']) if (sheet[k] < 0) throw new AppError('Amounts cannot be negative.', 400);
   const rows = items.map((it) => ({
-    itemId: n(it.itemId), godownRate: v.number(it.godownRate ?? 0, 'Godown rate', { min: 0, max: 1_000_000 }), vanRate: v.number(it.vanRate ?? 0, 'Van rate', { min: 0, max: 1_000_000 }),
-    partyQty: v.number(it.partyQty ?? 0, 'Party quantity', { min: 0, max: 1_000_000 }), godownQty: v.number(it.godownQty ?? 0, 'Godown quantity', { min: 0, max: 1_000_000 }),
-    acceptedQty: v.number(it.acceptedQty ?? 0, 'Accepted quantity', { min: 0, max: 1_000_000 }),
+    itemId: n(it.itemId), godownRate: v.number(zero(it.godownRate), 'Godown rate', { min: 0, max: 1_000_000 }), vanRate: v.number(zero(it.vanRate), 'Van rate', { min: 0, max: 1_000_000 }),
+    partyQty: v.number(zero(it.partyQty), 'Party quantity', { min: 0, max: 1_000_000 }), godownQty: v.number(zero(it.godownQty), 'Godown quantity', { min: 0, max: 1_000_000 }),
+    acceptedQty: v.number(zero(it.acceptedQty), 'Accepted quantity', { min: 0, max: 1_000_000 }),
   }));
   if (new Set(rows.map((r) => r.itemId)).size !== rows.length) throw new AppError('The same material is on the sheet twice. Keep one row per material.', 400);
   for (const r of rows) if (r.godownQty > 0 && r.acceptedQty > r.godownQty + 0.001) throw new AppError('Accepted quantity cannot be more than the quantity received at the godown.', 400);
@@ -279,6 +282,8 @@ export async function saveSheet(id, input, submit, req) {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
+    const [[now]] = await conn.query('SELECT status FROM wms_van_sheets WHERE id = ? FOR UPDATE', [id]);
+    if (now?.status === 'submitted') throw new AppError('A submitted van sheet cannot be changed. Revoke it first.', 409);
     await conn.query(
       `UPDATE wms_van_sheets SET sheet_date=COALESCE(?, sheet_date), odometer_start=?, odometer_end=?, loadman_count=?, telecaller_name=?, gst_type=?, estimated_qty_order=?,
         grading_supervisor=?, gst_no=?, vendor_location=?, diesel=?, driver_salary=?, loadman_wages=?, loadman_bata=?, driver_bata=?, food=?, weighment=?, other_expenses=?,

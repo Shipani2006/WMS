@@ -59,7 +59,9 @@ export default function SalesOrderEntry() {
   const addItem = () => {
     setMsg(null);
     if (!order) return fail('Select the sale order first.');
-    const m = materials.find((x) => String(x.id) === String(form.materialId));
+    // a sale order line carries its own material id, so the material is found by its name
+    const line = orderMaterials.find((x) => String(x.materialId) === String(form.materialId));
+    const m = line && materials.find((x) => x.name.toLowerCase() === line.itemName.toLowerCase());
     if (!m) return fail('Select a material.');
     if (!materialWeight) return fail('Get both the Load and the Empty weight before adding a material.');
     const used = items.reduce((s, it) => s + Number(it.materialWeight || 0), 0);
@@ -96,6 +98,7 @@ export default function SalesOrderEntry() {
       setItems(w.items);
       setMsg({ type: 'ok', text: `Saved. Invoice number ${w.billNo}. Press Confirm to confirm the bill.` });
       loadHistory();
+      loadOrders();
     } catch (e) {
       fail(e.response?.data?.message || 'Could not save the weighment.');
     } finally {
@@ -148,6 +151,7 @@ export default function SalesOrderEntry() {
       if (saved?.id === row.id) clear();
       setMsg({ type: 'ok', text: `Invoice ${row.billNo} deleted.` });
       loadHistory();
+      loadOrders();
     } catch (err) {
       fail(err.response?.data?.message || 'Could not delete the entry.');
     }
@@ -167,6 +171,7 @@ export default function SalesOrderEntry() {
             <label htmlFor="so-no">Sale Order No</label>
             <select id="so-no" value={form.saleOrderId} onChange={(e) => setForm((f) => ({ ...f, saleOrderId: e.target.value, materialId: '' }))}>
               <option value="">--Select--</option>
+              {saved?.saleOrderId && !orders.some((o) => o.id === saved.saleOrderId) && <option value={saved.saleOrderId}>{saved.saleOrderNo}</option>}
               {orders.map((o) => <option key={o.id} value={o.id}>{o.orderNo}{'   '}{fmtDate(o.orderDate)}</option>)}
             </select>
           </div>
@@ -175,7 +180,7 @@ export default function SalesOrderEntry() {
             <input id="so-veh" value={form.vehicleNumber} onChange={set('vehicleNumber')} maxLength={20} />
           </div>
           <div className="wbc__row"><label>Type</label><input aria-label="Type" value="Sales" readOnly /></div>
-          <div className="wbc__row"><label>Customer Name</label><input aria-label="Customer Name" value={order?.customerName || ''} readOnly /></div>
+          <div className="wbc__row"><label>Customer Name</label><input aria-label="Customer Name" value={saved?.partyName || order?.customerName || ''} readOnly /></div>
           <div className="wbc__row">
             <label htmlFor="so-wt">Type</label>
             <select id="so-wt" value={form.weighType} onChange={set('weighType')}>
@@ -275,20 +280,21 @@ export default function SalesOrderEntry() {
         <div className="wbc__tablewrap">
           <table className="wbc__table">
             <thead>
-              <tr><th>Sno</th><th>Material Name</th><th>Material Type</th><th>Weighment Name</th><th>Gross Weight</th><th>Material Weight</th><th>Moisture</th><th>Print</th><th>Add</th><th>SubItem</th><th>Delete</th></tr>
+              <tr><th>Sno</th><th>Material Name</th><th>Material Type</th><th>Weighment Name</th><th>Gross Weight</th><th>Material Weight</th><th>Bales</th><th>Moisture</th><th>Print</th><th>Add</th><th>SubItem</th><th>Delete</th></tr>
             </thead>
             <tbody>
               {items.map((it, i) => (
                 <tr key={it.id || i}>
                   <td>{i + 1}</td><td>{it.materialName}</td><td>{it.materialType}</td><td>{it.weighbridge}</td>
                   <td>{fmt(it.grossWeight)}</td><td>{locked ? fmt(it.materialWeight) : <input type="number" min="0" step="0.01" value={it.materialWeight} aria-label="Material weight" onChange={(e) => setItems((l) => l.map((x, idx) => (idx === i ? { ...x, materialWeight: e.target.value } : x)))} />}</td>
+                  <td>{/BALE$/.test(it.materialName) && (locked ? '' : <input type="number" min="0" step="1" value={it.bales ?? ''} aria-label="Bales" onChange={(e) => setItems((l) => l.map((x, idx) => (idx === i ? { ...x, bales: e.target.value } : x)))} />)}</td>
                   <td>{locked ? fmt(it.moisture) : <input type="number" min="0" max="100" value={it.moisture} aria-label="Moisture" onChange={(e) => editItem(i, e.target.value)} />}</td>
                   <td><button type="button" className="wbc__link wbc__link--blue" disabled={!saved} onClick={print}>Print</button></td>
                   <td /><td />
                   <td>{!locked && <button type="button" className="wbc__icon" aria-label="Delete row" onClick={() => setItems((l) => { const rest = l.filter((_, idx) => idx !== i); return rest.length === 1 ? [{ ...rest[0], materialWeight }] : rest; })}><Trash2 size={13} aria-hidden="true" /></button>}</td>
                 </tr>
               ))}
-              {items.length === 0 && <tr><td colSpan={11} className="wbc__empty">No materials added.</td></tr>}
+              {items.length === 0 && <tr><td colSpan={12} className="wbc__empty">No materials added.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -300,7 +306,7 @@ export default function SalesOrderEntry() {
           <p className="wms-print__sub">Weight Bridge Management &middot; Bhosari, Pune</p>
           <table className="wms-print__meta"><tbody>
             <tr><th>Invoice No</th><td>{saved.billNo}</td><th>Date</th><td>{fmtDateTime(saved.createdAt)}</td></tr>
-            <tr><th>Sale Order</th><td>{order?.orderNo || '-'}</td><th>Vehicle</th><td>{saved.vehicleNumber}</td></tr>
+            <tr><th>Sale Order</th><td>{saved.saleOrderNo || '-'}</td><th>Vehicle</th><td>{saved.vehicleNumber}</td></tr>
             <tr><th>Customer</th><td>{saved.partyName}</td><th>Eway Bill</th><td>{saved.ewayBillNo || '-'}</td></tr>
           </tbody></table>
           <table className="wms-print__items">

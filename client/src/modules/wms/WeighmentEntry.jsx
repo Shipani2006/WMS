@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pencil, Trash2 } from 'lucide-react';
 import { wmsService } from './wmsService';
+import { useAuth } from '../../context/AuthContext';
 import './wms.css';
 
 const EMPTY = {
@@ -24,7 +25,7 @@ function printDoc(setPrintMode, mode) {
 }
 
 /** Type-ahead box: searches the Business Partner master as you type and only accepts a picked party. */
-function PartnerPicker({ id, kind, text, disabled, onText, onPick }) {
+export function PartnerPicker({ id, kind, text, disabled, onText, onPick }) {
   const [list, setList] = useState([]);
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -32,13 +33,16 @@ function PartnerPicker({ id, kind, text, disabled, onText, onPick }) {
     const t = setTimeout(() => wmsService.partners(kind, text).then(setList).catch(() => setList([])), 200);
     return () => clearTimeout(t);
   }, [text, kind, open, disabled]);
+  // names that occur more than once get their GSTIN (or id) shown beside them
+  const seen = new Set(); const twins = new Set();
+  for (const p of list) { const k = p.name.toLowerCase(); (seen.has(k) ? twins : seen).add(k); }
   return (
     <div className="wbc__picker">
       <input id={id} value={text} disabled={disabled} autoComplete="off" placeholder="Type to search" role="combobox" aria-expanded={open}
         onChange={(e) => { onText(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)} />
       {open && !disabled && (
         <ul className="wbc__picklist" role="listbox" onMouseDown={(e) => e.preventDefault()}>{/* keeps the list open while its scrollbar is used */}
-          {list.map((p) => <li key={p.id} role="option" onMouseDown={() => { onPick(p); setOpen(false); }}>{p.name}{p.type.toLowerCase() !== kind && <small> ({p.type})</small>}</li>)}
+          {list.map((p) => <li key={p.id} role="option" onMouseDown={() => { onPick(p); setOpen(false); }}>{p.name}{p.type.toLowerCase() !== kind && <small> ({p.type})</small>}{twins.has(p.name.toLowerCase()) && <small> · {p.gstin || `ID ${p.id}`}</small>}</li>)}
           {list.length === 0 && <li className="is-empty">No match</li>}
         </ul>
       )}
@@ -58,6 +62,8 @@ export default function WeighmentEntry() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
   const [printMode, setPrintMode] = useState(null);
+  const { user } = useAuth();
+  const canCorrect = ['admin', 'head', 'supervisor'].includes(user?.role);
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const fail = (text) => setMsg({ type: 'error', text });
@@ -134,6 +140,30 @@ export default function WeighmentEntry() {
       fail(e.response?.data?.message || 'Could not save the weighment.');
     } finally {
       setBusy(false);
+    }
+  };
+
+  const confirmBill = async () => {
+    try {
+      const w = await wmsService.confirm(saved.id);
+      setSaved(w);
+      setMsg({ type: 'ok', text: `Bill ${w.billNo} confirmed.` });
+      loadHistory();
+    } catch (e) {
+      fail(e.response?.data?.message || 'Could not confirm the bill.');
+    }
+  };
+
+  const deleteBill = async () => {
+    if (!window.confirm(`Delete bill ${saved.billNo}?`)) return;
+    try {
+      await wmsService.remove(saved.id);
+      const no = saved.billNo;
+      clear();
+      setMsg({ type: 'ok', text: `Bill ${no} deleted.` });
+      loadHistory();
+    } catch (e) {
+      fail(e.response?.data?.message || 'Could not delete the bill.');
     }
   };
 
@@ -254,6 +284,12 @@ export default function WeighmentEntry() {
           <div className="wbc__btns">
             <button type="button" className="wbc__btn wbc__btn--blue" data-key="F7" onClick={printIf('weighment')}>Weighment Print</button>
             <button type="button" className="wbc__btn wbc__btn--blue" data-key="F8" onClick={printIf('invoice')}>Invoice Print</button>
+            {canCorrect && saved && saved.status !== 'confirmed' && (
+              <>
+                <button type="button" className="wbc__btn wbc__btn--darkgreen" onClick={confirmBill}>Confirm</button>
+                <button type="button" className="wbc__btn wbc__btn--blue" onClick={deleteBill}>Delete Bill</button>
+              </>
+            )}
             <button type="button" className="wbc__btn wbc__btn--red" data-key="F9" disabled={locked || busy} onClick={finish}>{busy ? 'Saving…' : 'Finish'}</button>
           </div>
         </div>
@@ -293,7 +329,7 @@ export default function WeighmentEntry() {
             <thead>
               <tr>
                 <th>Sno</th><th>Material Type</th><th>Material Name</th><th>Weighment Name</th><th>Gross Weight</th>
-                <th>Material Weight</th><th>Rate (₹)</th><th>Rate Adjust (₹)</th><th>Edit</th><th>Final Rate (₹)</th><th>Moisture / Rust</th><th>Add</th><th>Sub Items</th><th>Print</th><th>Delete</th>
+                <th>Material Weight</th><th>Bales</th><th>Rate (₹)</th><th>Rate Adjust (₹)</th><th>Edit</th><th>Final Rate (₹)</th><th>Moisture / Rust</th><th>Add</th><th>Sub Items</th><th>Print</th><th>Delete</th>
               </tr>
             </thead>
             <tbody>
@@ -301,6 +337,7 @@ export default function WeighmentEntry() {
                 <tr key={it.id || i}>
                   <td>{i + 1}</td><td>{it.materialType}</td><td>{it.materialName}</td><td>{it.weighbridge}</td>
                   <td>{fmt(it.grossWeight)}</td><td>{locked ? fmt(it.materialWeight) : <input type="number" min="0" step="0.01" value={it.materialWeight} aria-label="Material weight" onChange={(e) => setItems((l) => l.map((x, idx) => (idx === i ? { ...x, materialWeight: e.target.value } : x)))} />}</td>
+                  <td>{/BALE$/.test(it.materialName) && (locked ? '' : <input type="number" min="0" step="1" value={it.bales ?? ''} aria-label="Bales" onChange={(e) => setItems((l) => l.map((x, idx) => (idx === i ? { ...x, bales: e.target.value } : x)))} />)}</td>
                   <td>{locked ? fmt(it.rate) : <input type="number" min="0" value={it.rate} aria-label="Rate" onChange={(e) => editItem(i, 'rate', e.target.value)} />}</td>
                   <td>{locked ? fmt(it.rateAdjust) : <input type="number" value={it.rateAdjust} aria-label="Rate adjust" onChange={(e) => editItem(i, 'rateAdjust', e.target.value)} />}</td>
                   <td>{!locked && <button type="button" className="wbc__icon" aria-label="Edit rate" onClick={(e) => e.currentTarget.closest('tr').querySelector('input[aria-label="Rate"]')?.focus()}><Pencil size={12} aria-hidden="true" /></button>}</td>
@@ -310,7 +347,7 @@ export default function WeighmentEntry() {
                   <td>{!locked && <button type="button" className="wbc__icon" aria-label="Delete row" onClick={() => setItems((l) => { const rest = l.filter((_, idx) => idx !== i); return rest.length === 1 ? [{ ...rest[0], materialWeight }] : rest; })}><Trash2 size={13} aria-hidden="true" /></button>}</td>
                 </tr>
               ))}
-              {items.length === 0 && <tr><td colSpan={15} className="wbc__empty">No materials added.</td></tr>}
+              {items.length === 0 && <tr><td colSpan={16} className="wbc__empty">No materials added.</td></tr>}
             </tbody>
           </table>
         </div>

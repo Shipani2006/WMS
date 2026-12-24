@@ -93,7 +93,10 @@ export async function updateBillNo(req, id, body) {
   try {
     const [[clash]] = await pool.query('SELECT 1 AS x FROM wms_weighments WHERE bill_no = ? UNION SELECT 1 FROM wms_trans_bills WHERE bill_no = ? LIMIT 1', [billNo, billNo]);
     if (clash) throw Object.assign(new Error('dup'), { code: 'ER_DUP_ENTRY' });
-    if (before.imported) await pool.query('UPDATE wms_trans_bills SET bill_no = ? WHERE id = ?', [billNo, before.id - IMPORTED]);
+    if (before.imported) {
+      await pool.query('UPDATE wms_trans_bills SET bill_no = ? WHERE id = ?', [billNo, before.id - IMPORTED]);
+      await pool.query('UPDATE wms_trans_activity SET bill_no = ? WHERE bill_no = ?', [billNo, before.billNo]);
+    }
     else await pool.query('UPDATE wms_weighments SET bill_no = ? WHERE id = ?', [billNo, before.id]);
   } catch (e) {
     if (e.code === 'ER_DUP_ENTRY') throw new AppError('Check the highlighted fields.', 409, { errors: { billNo: 'This bill no is already used' } });

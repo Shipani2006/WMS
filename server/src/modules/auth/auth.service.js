@@ -62,12 +62,14 @@ export async function login(username, password) {
 
   // Not a main account: try the people created in User Master (one name can exist at several locations).
   const [wms] = await pool.query('SELECT id, user_name, location_id, status, password_hash, token_version FROM wms_users WHERE user_name = ? ORDER BY id', [normalized]);
+  let inactive = false;
   for (const w of wms) {
     if (!(await comparePassword(password, w.password_hash))) continue;
-    if (w.status !== 'Active') throw new AppError('Your account is inactive. Contact an administrator.', 403);
+    if (w.status !== 'Active') { inactive = true; continue; }
     const user = fromWmsUser(w);
     return { token: signToken(user), user };
   }
+  if (inactive) throw new AppError('Your account is inactive. Contact an administrator.', 403);
   throw new AppError(INVALID_CREDENTIALS, 401);
 }
 

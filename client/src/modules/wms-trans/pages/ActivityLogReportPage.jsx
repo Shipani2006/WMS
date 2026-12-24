@@ -10,7 +10,7 @@ const columns = [
   { key: 'materialName', header: 'Material Name' },
   { key: 'materialWeight', header: 'Material Weight', align: 'right', render: (r) => w(r.materialWeight), sortValue: (r) => r.materialWeight },
   { key: 'userName', header: 'User Name' },
-  { key: 'loggedAt', header: 'Date & Time', sortValue: (r) => r.id },
+  { key: 'loggedAt', header: 'Date & Time', sortValue: (r) => r.sortAt },
 ];
 
 export default function ActivityLogReportPage() {

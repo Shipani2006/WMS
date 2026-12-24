@@ -366,6 +366,40 @@ try {
   if (billed.d?.id) made.weighments.push(billed.d.id);
   t('R15-3 an Item Master material saves on a bill', billed.s === 201, billed.s + ' ' + billed.m);
 
+  // R16: sale order billing, blank van boxes, activity order
+  const [so] = await pool.query("INSERT INTO wms_sale_orders (order_no, order_date, party_id, status) VALUES ('FIX/SO/R16', CURDATE(), ?, 'open')", [vendor.id]);
+  await pool.query('INSERT INTO wms_sale_order_items (sale_order_id, material_id, item_name, qty) VALUES (?, 1, ?, 100)', [so.insertId, mat.name]);
+  const soBill = () => post({ saleOrderId: so.insertId, vehicleNumber: 'FIX 03 SO 0001', allowShortage: true, items: [{ materialName: mat.name, materialWeight: 20000 }] });
+  const s1 = await soBill(); if (s1.d?.id) made.weighments.push(s1.d.id);
+  t('R16-1 a sale order bill carries its order number', s1.s === 201 && s1.d?.saleOrderNo === 'FIX/SO/R16', s1.s + ' ' + s1.m);
+  const s2 = await soBill(); if (s2.d?.id) made.weighments.push(s2.d.id);
+  t('R16-2 the same sale order is not billed twice', s2.s >= 400, s2.s + ' ' + s2.m);
+  await call('DELETE', `/wms/weighments/${s1.d?.id}`, null, admin);
+  const [[back]] = await pool.query('SELECT status FROM wms_sale_orders WHERE id = ?', [so.insertId]);
+  t('R16-3 deleting the bill opens the sale order again', back.status === 'open', back.status);
+  await pool.query('DELETE FROM wms_sale_order_items WHERE sale_order_id = ?', [so.insertId]);
+  await pool.query('DELETE FROM wms_sale_orders WHERE id = ?', [so.insertId]);
+  const vo = (await call('GET', '/wms/van/options', null, admin)).d;
+  const [[anyVendor]] = await pool.query("SELECT id FROM wms_business_partners WHERE party_type = 'Vendor' AND status = 'Active' LIMIT 1");
+  const blank = await call('POST', '/wms/van/orders', { locationId: vo?.locations?.[0]?.id || 10, vendorId: anyVendor.id, vehicleNumber: 'FIX VAN 1', loadmanCount: '', estimatedQty: '' }, admin);
+  if (blank.d?.id) (made.vanOrders ||= []).push(blank.d.id);
+  t('R16-4 van order with blank number boxes saves', blank.s === 201, blank.s + ' ' + blank.m);
+  const today = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+  const log = await call('GET', `/wms-trans/reports/activity-log?from=${today}&to=${today}&billNo=${encodeURIComponent(two.d?.billNo || 'none')}`, null, admin);
+  t('R16-5 activity log order: Load, Empty, Transaction, Finish', log.d?.items?.map((r) => r.materialType).join() === 'Load,Empty,Transaction,Transaction,Finish', JSON.stringify(log.d?.items?.map((r) => r.materialType)));
+
+  // R17: sale orders can be made and billed; van orders stay in the godown user's own location
+  const [[cust]] = await pool.query("SELECT id, party_name FROM wms_business_partners WHERE status = 'Active' AND party_type = 'Customer' LIMIT 1");
+  const newSo = await call('POST', '/wms/sale-orders', { partnerId: cust.id, orderDate: today, items: [{ materialName: mat.name, qty: 100 }] }, admin);
+  t('R17-1 a sale order can be created', newSo.s === 201 && /^SO\/\d{4}\/\d{4}$/.test(newSo.d?.orderNo), newSo.s + ' ' + newSo.m);
+  const b17 = await post({ saleOrderId: newSo.d?.id, vehicleNumber: 'FIX 03 SO 0017', allowShortage: true, items: [{ materialName: mat.name, materialWeight: 20000 }] });
+  if (b17.d?.id) made.weighments.push(b17.d.id);
+  t('R17-2 its bill is linked to the business partner', b17.s === 201 && b17.d?.partnerId === cust.id, b17.s + ' ' + b17.m + ' ' + b17.d?.partnerId);
+  t('R17-3 a billed sale order cannot be deleted', (await call('DELETE', `/wms/sale-orders/${newSo.d?.id}`, null, admin)).s === 409);
+  await call('DELETE', `/wms/weighments/${b17.d?.id}`, null, admin);
+  t('R17-4 an open sale order can be deleted', (await call('DELETE', `/wms/sale-orders/${newSo.d?.id}`, null, admin)).s === 200);
+  await pool.query('DELETE FROM wms_parties WHERE code = ?', [`BP${cust.id}`]);
+
   // load sheet
   const L = { invNo: 'FIX/LS/1', loadDate: '2026-12-10', lorryNo: 'MH12AB1234', transportName: 'FIX Transport', materialName: 'WASTE PAPER', totalTonage: 10, deduction: 0, perTon: 1000, loadCharge: 0, secondWeighment: 0, lorryBal: 0 };
   const ls = (over) => call('POST', '/wms/load-sheets', { ...L, ...over }, admin);

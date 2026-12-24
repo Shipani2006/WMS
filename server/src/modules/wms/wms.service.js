@@ -94,7 +94,8 @@ export async function getWeighment(id) {
             supervisor_name AS supervisorName, weighbridge, gross_weight AS grossWeight,
             tare_weight AS tareWeight, material_weight AS materialWeight, remarks,
             eway_bill_no AS ewayBillNo, dispatched_at AS dispatchedAt, sale_order_id AS saleOrderId, entry_kind AS entryKind,
-            status, confirmed_at AS confirmedAt, created_at AS createdAt
+            status, confirmed_at AS confirmedAt, created_at AS createdAt,
+            (SELECT so.order_no FROM wms_sale_orders so WHERE so.id = wms_weighments.sale_order_id) AS saleOrderNo
        FROM wms_weighments WHERE id = ?`,
     [id]
   );
@@ -120,6 +121,10 @@ export async function createWeighment(rawInput, req) {
     const [soItems] = await pool.query('SELECT item_name AS name FROM wms_sale_order_items WHERE sale_order_id = ?', [so.id]);
     saleOrder.materials = new Set(soItems.map((r) => String(r.name).toLowerCase()));
     input = { ...input, transactionType: 'Sales', locationType: input.locationType || 'Outside', partyId: so.party_id };
+    // an order made for a Business Partner keeps the bill linked to that partner
+    const [[pty]] = await pool.query('SELECT code FROM wms_parties WHERE id = ?', [so.party_id]);
+    const bp = /^BP(\d+)$/.exec(pty?.code || '');
+    input.partnerId = bp ? Number(bp[1]) : undefined;
   }
   if (!saleOrder && input.entryKind === 'net') input = { ...input, transactionType: 'Purchase' };
   const vehicle = v.str(input.vehicleNumber, 20, 'Vehicle number', { required: true, pattern: /^[A-Za-z0-9][A-Za-z0-9 \-]*$/, patternMessage: 'Vehicle number may have letters, digits, space and - only.' }).toUpperCase();
@@ -251,6 +256,11 @@ export async function createWeighment(rawInput, req) {
       if (short.length) throw new AppError(`Not enough stock: ${short.map((x) => `${x.materialName} has ${x.available} kg, needs ${x.needed} kg`).join('; ')}.`, 409, { shortage: short });
     }
     await conn.beginTransaction();
+    if (saleOrder) {
+      // checked again with the row locked, so two people cannot bill the same order
+      const [[now]] = await conn.query('SELECT status FROM wms_sale_orders WHERE id = ? FOR UPDATE', [saleOrder.id]);
+      if (now?.status !== 'open') throw new AppError('This sale order is closed.', 409);
+    }
     // <location code>/<GP for purchases, DC for deliveries>/<financial year>/<running number>; continues after the old system's numbers
     const prefix = `${LOCATION_CODES[locationId]}/${input.transactionType === 'Sales' ? 'DC' : 'GP'}/${financialYear()}/`;
     await lock(`bn:${prefix}`); // numbers are given one at a time per series (a range lock on the table deadlocked)
@@ -364,6 +374,66 @@ export async function listSaleOrders() {
   return orders.map((o) => ({ ...o, items: items.filter((i) => i.saleOrderId === o.id) }));
 }
 
+/**
+ * A new sale order for a customer of the Business Partner master. Sale orders point at wms_parties, so the customer is
+ * kept there under the code BP<partner id>; the bill made from the order is then linked to the partner again.
+ */
+export async function createSaleOrder(input, req) {
+  const [[bp]] = await pool.query("SELECT id, party_name AS name FROM wms_business_partners WHERE id = ? AND status = 'Active'", [Number(input.partnerId) || 0]);
+  if (!bp) throw new AppError('Select the customer.', 400);
+  const orderDate = v.date(input.orderDate, 'Order date', { yearsBack: 1, daysAhead: 30 });
+  const lines = Array.isArray(input.items) ? input.items : [];
+  if (!lines.length) throw new AppError('Add at least one material.', 400);
+  if (lines.length > 100) throw new AppError('Too many materials on one order (most 100).', 400);
+  const items = [];
+  for (const line of lines) {
+    const name = v.str(line.materialName, 150, 'Material name');
+    const [[m]] = await pool.query(
+      'SELECT id, name FROM wms_items WHERE name = ? UNION ALL SELECT id + 1000000, name FROM wms_materials WHERE name = ? AND is_active = 1 LIMIT 1', [name, name]);
+    if (!m) throw new AppError(`Material "${name || ''}" is not in the material list.`, 400);
+    if (items.some((i) => i.name === m.name)) throw new AppError('The same material is on the order twice.', 400);
+    items.push({ id: m.id, name: m.name, qty: r2(v.number(line.qty, 'Quantity', { min: 0.01, max: 10_000_000 })) });
+  }
+  const prefix = `SO/${financialYear()}/`;
+  const conn = await pool.getConnection();
+  let locked = false;
+  try {
+    const [[g]] = await conn.query('SELECT GET_LOCK(?, 10) AS ok', [`so:${prefix}`]);
+    if (!Number(g.ok)) throw new AppError('The system is busy. Try again.', 503);
+    locked = true;
+    await conn.beginTransaction();
+    let [[party]] = await conn.query('SELECT id FROM wms_parties WHERE code = ?', [`BP${bp.id}`]);
+    if (party) await conn.query('UPDATE wms_parties SET name = ?, is_active = 1 WHERE id = ?', [bp.name.slice(0, 150), party.id]);
+    else {
+      const [p] = await conn.query("INSERT INTO wms_parties (code, name, kind) VALUES (?, ?, 'customer')", [`BP${bp.id}`, bp.name.slice(0, 150)]);
+      party = { id: p.insertId };
+    }
+    const [[last]] = await conn.query("SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(order_no, '/', -1) AS UNSIGNED)), 0) AS mx FROM wms_sale_orders WHERE order_no LIKE ?", [`${prefix}%`]);
+    const orderNo = `${prefix}${String(Number(last.mx) + 1).padStart(4, '0')}`;
+    const [r] = await conn.query('INSERT INTO wms_sale_orders (order_no, order_date, party_id) VALUES (?, ?, ?)', [orderNo, orderDate, party.id]);
+    await conn.query('INSERT INTO wms_sale_order_items (sale_order_id, material_id, item_name, qty) VALUES ?', [items.map((i) => [r.insertId, i.id, i.name, i.qty])]);
+    await recordAudit({ req, conn, module: 'wms', action: 'sale_order_created', summary: `Sale order ${orderNo} created for ${bp.name}`, recordType: 'wms_sale_orders', recordId: r.insertId, recordLabel: orderNo });
+    await conn.commit();
+    return { id: r.insertId, orderNo };
+  } catch (error) {
+    await conn.rollback();
+    throw error;
+  } finally {
+    if (locked) await conn.query('SELECT RELEASE_LOCK(?)', [`so:${prefix}`]).catch(() => {});
+    conn.release();
+  }
+}
+
+/** Only an order that has not been billed can be removed. */
+export async function deleteSaleOrder(id, req) {
+  const [[so]] = await pool.query('SELECT id, order_no AS orderNo FROM wms_sale_orders WHERE id = ?', [id]);
+  if (!so) throw new AppError('Sale order not found.', 404);
+  const [r] = await pool.query("DELETE FROM wms_sale_orders WHERE id = ? AND status = 'open'", [id]);
+  if (!r.affectedRows) throw new AppError('This sale order is billed. Delete its bill first.', 409);
+  await recordAudit({ req, module: 'wms', action: 'sale_order_deleted', summary: `Sale order ${so.orderNo} deleted`, recordType: 'wms_sale_orders', recordId: id, recordLabel: so.orderNo });
+  return { id };
+}
+
 /** "Confirm" button: locks a finished bill. */
 export async function confirmWeighment(id, req) {
   const w = await getWeighment(id);
@@ -381,8 +451,20 @@ export async function deleteWeighment(id, req) {
   const w = await getWeighment(id);
   if (w.status === 'confirmed') throw new AppError('A confirmed bill cannot be deleted.', 400);
   // the stock the bill moved goes back
-  await pool.query("DELETE FROM wms_stock_entries WHERE source = 'weighment' AND note = ?", [`w:${id}`]);
-  await pool.query('DELETE FROM wms_weighments WHERE id = ?', [id]);
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    await conn.query("DELETE FROM wms_stock_entries WHERE source = 'weighment' AND note = ?", [`w:${id}`]);
+    await conn.query('DELETE FROM wms_weighments WHERE id = ?', [id]);
+    // a sale order whose bill is removed can be billed again
+    if (w.saleOrderId) await conn.query("UPDATE wms_sale_orders SET status = 'open' WHERE id = ?", [w.saleOrderId]);
+    await conn.commit();
+  } catch (error) {
+    await conn.rollback();
+    throw error;
+  } finally {
+    conn.release();
+  }
   await recordAudit({
     req, module: 'wms', action: 'weighment_deleted', summary: `Bill ${w.billNo} (vehicle ${w.vehicleNumber}) deleted`,
     recordType: 'wms_weighments', recordId: id, recordLabel: w.billNo,
@@ -397,7 +479,7 @@ export async function searchPartners({ kind = 'customer', q = '' } = {}) {
   const type = kind === 'vendor' ? 'Vendor' : 'Customer';
   const like = `%${String(q).trim()}%`;
   const [rows] = await pool.query(
-    `SELECT id, party_name AS name, party_type AS type FROM wms_business_partners
+    `SELECT id, party_name AS name, party_type AS type, gstin FROM wms_business_partners
       WHERE status = 'Active' AND party_name LIKE ? ORDER BY party_type = ? DESC, party_name LIMIT 10000`,
     [like, type]
   );

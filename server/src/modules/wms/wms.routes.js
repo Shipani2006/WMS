@@ -8,6 +8,7 @@ import * as loadSheets from './loadsheet.service.js';
 import * as van from './van.service.js';
 import * as stock from './stock.service.js';
 import * as conversion from './conversion.service.js';
+import { AppError } from '../../utils/AppError.js';
 
 const router = Router();
 router.use(authenticate);
@@ -39,11 +40,21 @@ router.get('/weighments/:id', asyncHandler(async (req, res) => {
 router.post('/weighments', asyncHandler(async (req, res) =>
   sendSuccess(res, { status: 201, message: 'Weighment saved.', data: await service.createWeighment(req.body || {}, req) })));
 
-router.patch('/weighments/:id/dispatch', asyncHandler(async (req, res) =>
-  sendSuccess(res, { message: 'Dispatch details saved.', data: await service.updateDispatch(Number(req.params.id), req.body || {}, req) })));
+router.patch('/weighments/:id/dispatch', asyncHandler(async (req, res) => {
+  if (req.user.scopeLocation) {
+    const w = await service.getWeighment(Number(req.params.id));
+    if (!String(w.billNo).startsWith(`${service.LOCATION_CODES[req.user.scopeLocation]}/`)) return res.status(404).json({ success: false, message: 'Weighment not found.' });
+  }
+  return sendSuccess(res, { message: 'Dispatch details saved.', data: await service.updateDispatch(Number(req.params.id), req.body || {}, req) });
+}));
 
 router.get('/sale-orders', asyncHandler(async (_req, res) =>
   sendSuccess(res, { message: 'Open sale orders.', data: await service.listSaleOrders() })));
+
+router.post('/sale-orders', canCorrect, asyncHandler(async (req, res) =>
+  sendSuccess(res, { status: 201, message: 'Sale order saved.', data: await service.createSaleOrder(req.body || {}, req) })));
+router.delete('/sale-orders/:id', canCorrect, asyncHandler(async (req, res) =>
+  sendSuccess(res, { message: 'Sale order deleted.', data: await service.deleteSaleOrder(Number(req.params.id), req) })));
 
 router.patch('/weighments/:id/confirm', canCorrect, asyncHandler(async (req, res) =>
   sendSuccess(res, { message: 'Bill confirmed.', data: await service.confirmWeighment(Number(req.params.id), req) })));
@@ -66,11 +77,21 @@ router.delete('/load-sheets/:id', canCorrect, asyncHandler(async (req, res) =>
 // ---- Van ----
 const vq = (req) => ({ from: String(req.query.from || ''), to: String(req.query.to || ''), locationId: Number(req.query.locationId) || 0 });
 const ok = (res, data, message = 'OK', status = 200) => sendSuccess(res, { status, message, data });
-router.get('/van/options', asyncHandler(async (_req, res) => ok(res, await van.getOptions())));
-router.get('/van/orders', asyncHandler(async (req, res) => ok(res, await van.listOrders(vq(req)))));
-router.get('/van/orders/:id', asyncHandler(async (req, res) => ok(res, await van.getOrder(Number(req.params.id)))));
-router.post('/van/orders', asyncHandler(async (req, res) => ok(res, await van.createOrder(req.body || {}, req), 'Van purchase order saved.', 201)));
-router.put('/van/orders/:id', asyncHandler(async (req, res) => ok(res, await van.updateOrder(Number(req.params.id), req.body || {}, req), 'Van purchase order updated.')));
+// a location user works with the van orders of their own godown only
+const ownOrder = async (req) => {
+  const o = await van.getOrder(Number(req.params.id));
+  if (req.user.scopeLocation && o.locationId !== req.user.scopeLocation) throw new AppError('Van purchase order not found.', 404);
+  return o;
+};
+const ownBody = (req) => ({ ...(req.body || {}), ...(req.user.scopeLocation ? { locationId: req.user.scopeLocation } : {}) });
+router.get('/van/options', asyncHandler(async (req, res) => {
+  const o = await van.getOptions();
+  return ok(res, req.user.scopeLocation ? { ...o, locations: o.locations.filter((l) => l.id === req.user.scopeLocation) } : o);
+}));
+router.get('/van/orders', asyncHandler(async (req, res) => ok(res, await van.listOrders({ ...vq(req), ...(req.user.scopeLocation ? { locationId: req.user.scopeLocation } : {}) }))));
+router.get('/van/orders/:id', asyncHandler(async (req, res) => ok(res, await ownOrder(req))));
+router.post('/van/orders', asyncHandler(async (req, res) => ok(res, await van.createOrder(ownBody(req), req), 'Van purchase order saved.', 201)));
+router.put('/van/orders/:id', asyncHandler(async (req, res) => { await ownOrder(req); return ok(res, await van.updateOrder(Number(req.params.id), ownBody(req), req), 'Van purchase order updated.'); }));
 router.delete('/van/orders/:id', canCorrect, asyncHandler(async (req, res) => ok(res, await van.deleteOrder(Number(req.params.id), req), 'Van purchase order deleted.')));
 router.post('/van/orders/:id/billing', canSeeMoney, asyncHandler(async (req, res) => ok(res, await van.proceedBilling(Number(req.params.id), req), 'Sent to billing.')));
 router.get('/van/sheets', canSeeMoney, asyncHandler(async (req, res) => ok(res, await van.listSheets(vq(req)))));

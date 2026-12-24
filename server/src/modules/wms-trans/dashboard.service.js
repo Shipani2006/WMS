@@ -51,9 +51,11 @@ export async function getDashboard({ locationId = 0 } = {}) {
             b.net_weight AS netWeight, b.status, COALESCE(l.name,'') AS location
        FROM ${SRC} LEFT JOIN wms_locations l ON l.id = b.location_id ORDER BY b.bill_date DESC, b.id DESC LIMIT 8`);
 
-  const [[orders]] = await pool.query("SELECT SUM(status = 'open') AS open, COUNT(*) AS total FROM wms_van_orders WHERE created_at >= ?", [monthStart]);
-  const [[sheets]] = await pool.query("SELECT COUNT(*) AS draft FROM wms_van_sheets WHERE status = 'draft'");
-  const vanReport = await van.detailReport({ from: monthStart, to: today, locationId: 0 });
+  // an order stays open however old it is; a location user counts only their own location
+  const mine = locationId ? ` AND o.location_id = ${Number(locationId)}` : '';
+  const [[orders]] = await pool.query(`SELECT SUM(o.status = 'open') AS open, SUM(o.created_at >= ?) AS total FROM wms_van_orders o WHERE 1 = 1${mine}`, [monthStart]);
+  const [[sheets]] = await pool.query(`SELECT COUNT(*) AS draft FROM wms_van_sheets s JOIN wms_van_orders o ON o.id = s.order_id WHERE s.status = 'draft'${mine}`);
+  const vanReport = await van.detailReport({ from: monthStart, to: today, locationId: Number(locationId) || 0 });
   const vanProfit = vanReport.reduce((s, r) => s + num(r.profit), 0);
   const vanKgs = vanReport.reduce((s, r) => s + num(r.kgs), 0);
 
