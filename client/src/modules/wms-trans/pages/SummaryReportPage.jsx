@@ -1,8 +1,9 @@
 /** WMS Trans > Reports > Summary: bills grouped by date and bill type, with totals (like the old Weighment Summary). */
-import { Fragment } from 'react';
-import { Alert, Card, Loader, PageHeader } from '../../../components/ui-kit';
+import { Fragment, useState } from 'react';
+import { Alert, Button, Card, Loader, PageHeader } from '../../../components/ui-kit';
 import ReportFilters from '../components/ReportFilters';
 import { groupBy, kg, sum, useBillReport } from '../components/useBillReport';
+import { blobErrorMessage, downloadFile } from '../services/mastersToolsService';
 
 const th = { textAlign: 'left', padding: 'var(--space-2)', whiteSpace: 'nowrap' };
 const td = { padding: 'var(--space-1) var(--space-2)' };
@@ -10,11 +11,27 @@ const num = { ...td, textAlign: 'right' };
 
 export default function SummaryReportPage() {
   const { items, truncated, loading, error, search } = useBillReport();
+  const [shown, setShown] = useState(null); // the filters of the bills on screen: the Excel file has the same ones
+  const [busy, setBusy] = useState(false);
+  const [downloadError, setDownloadError] = useState('');
+
+  async function download() {
+    setBusy(true); setDownloadError('');
+    try {
+      await downloadFile('/wms-trans/reports/summary/download', shown);
+    } catch (e) {
+      setDownloadError(await blobErrorMessage(e, "Couldn't download the report."));
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <div style={{ display: 'grid', gap: 'var(--space-4)', gridTemplateColumns: 'minmax(0, 1fr)' }}>
       <PageHeader title="Summary" subtitle="Weighment summary: bills by date and type, with totals" />
       <Card>
-        <ReportFilters onSearch={search} loading={loading} />
+        <ReportFilters onSearch={(params) => { setShown(params); setDownloadError(''); search(params); }} loading={loading} />
+        {downloadError && <Alert tone="danger">{downloadError}</Alert>}
+        {items && items.length > 0 && <div style={{ marginBottom: 'var(--space-3)' }}><Button variant="secondary" onClick={download} loading={busy}>Download Excel</Button></div>}
         {error && <Alert tone="danger">{error}</Alert>}
         {truncated && <Alert tone="warning">Too many bills to show. Narrow the dates or location.</Alert>}
         {loading && !items && <Loader />}

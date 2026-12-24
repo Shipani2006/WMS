@@ -71,7 +71,7 @@ const ENDPOINTS = [
   ...['dashboard', 'configuration', 'locations', 'user-master', 'groups', 'items', 'group-items', 'bale-users', 'net-entry-items', 'business-partners', 'party-types', 'refresh',
     'material-rates', 'material-rates/partners', 'bills', 'reports/bills', 'reports/bills/legs', 'reports/stock', 'reports/stock/materials', 'reports/bale-conversions', 'reports/bales',
     'reports/bales/filters', 'reports/partywise', 'reports/partywise/filters', 'reports/partywise/download', 'reports/activity-log', 'delete-bale', 'delete-bale/materials',
-    'reports/vehicle-transaction/download'].map((p) => ['GET', `/wms-trans/${p}`]),
+    'reports/vehicle-transaction/download', 'reports/summary/download'].map((p) => ['GET', `/wms-trans/${p}`]),
   ...['user-master', 'groups', 'group-items', 'bale-users', 'net-entry-items', 'business-partners', 'refresh', 'material-rates/copy', 'bills/revoke'].map((p) => ['POST', `/wms-trans/${p}`]),
   ...['configuration/1', 'user-master/1', 'groups/1', 'group-items/1', 'bale-users/1', 'business-partners/1', 'material-rates', 'bills/1/bill-no'].map((p) => ['PUT', `/wms-trans/${p}`]),
   ...['configuration/1', 'user-master/1', 'groups/1', 'group-items/1', 'bale-users/1', 'net-entry-items/1', 'business-partners/1', 'delete-bale/1'].map((p) => ['DELETE', `/wms-trans/${p}`]),

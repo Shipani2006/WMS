@@ -109,3 +109,41 @@ export async function billLegs(billNo) {
   });
   return { bill: { ...bill, loadWeight: Number(bill.loadWeight), emptyWeight: Number(bill.emptyWeight), netWeight: Number(bill.netWeight) }, legs, hasLegs: legs.length > 0 };
 }
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dayMonthYear = (iso) => `${iso.slice(8)} ${MONTHS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
+
+/** The Summary download, with the heading and columns of the old "Summary Report" workbook. */
+export async function summaryWorkbook(q) {
+  const { items, truncated } = await listBills(q);
+  if (truncated) throw new AppError('Too many bills. Choose fewer dates or one location.', 400);
+  if (!items.length) throw new AppError('No bills found for these filters.', 404);
+
+  // when each WMS bill was made; the imported old bills only have their date
+  const [made] = await pool.query('SELECT bill_no AS billNo, created_at AS at FROM wms_weighments WHERE bill_no IN (?)', [items.map((r) => r.billNo)]);
+  const madeAt = new Map(made.map((r) => [r.billNo, new Date(r.at.getTime() + 330 * 60000)])); // Excel shows India time
+  const branches = [...new Set(items.map((r) => r.location))];
+
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Summary Report');
+  ws.addRow(['Summary Report']);
+  ws.addRow(['Company Name', '', 'CLARITAS RECYCLERS PRIVATE LIMITED', '', '', '', '', `${dayMonthYear(q.from)}-${dayMonthYear(q.to)}`]);
+  ws.addRow(['Branch Name', '', optId(q.locationId) ? branches[0] : 'All']);
+  ws.addRow(['Sno', 'WtNo', 'CreationDate', 'PType', 'Reference', 'VechileNo', 'Load', 'Empty', 'Netweight', 'Weighttype', 'WeightDate', 'TranscationType', 'Status']);
+  [1, 4].forEach((n) => { ws.getRow(n).font = { bold: true }; });
+  [8, 20, 18, 18, 38, 16, 10, 10, 12, 12, 14, 16, 10].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+
+  // numbered within each date and bill type, as on the Summary screen (the rows are already in that order)
+  let group = ''; let sno = 0;
+  for (const r of items) {
+    const key = `${r.billDate}|${r.pType}`;
+    if (key !== group) { group = key; sno = 0; }
+    sno += 1;
+    const kind = r.pType.startsWith('Purchase') ? 'Purchase' : r.pType.startsWith('Delivery') ? 'Delivery' : 'Sales';
+    const row = ws.addRow([sno, r.billNo, madeAt.get(r.billNo) || new Date(`${r.billDate}T00:00:00Z`), r.pType, r.partyName, r.vehicleNo,
+      r.loadWeight, r.emptyWeight, r.netWeight, kind === 'Purchase' ? 'In' : 'Out',
+      `${MONTHS[Number(r.billDate.slice(5, 7)) - 1]} ${String(Number(r.billDate.slice(8))).padStart(2)} ${r.billDate.slice(0, 4)}`, kind, r.status]);
+    row.getCell(3).numFmt = 'dd-mm-yyyy hh:mm';
+  }
+  return { buffer: Buffer.from(await wb.xlsx.writeBuffer()), name: `Summary${ddmmyyyy(q.to)}.xlsx` };
+}

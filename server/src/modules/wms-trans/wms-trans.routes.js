@@ -149,6 +149,12 @@ router.get('/reports/activity-log', asyncHandler(async (req, res) => sendSuccess
 router.get('/delete-bale', canChange, asyncHandler(async (req, res) => sendSuccess(res, { data: await more.stockBales(req.query) })));
 router.get('/delete-bale/materials', canChange, asyncHandler(async (_req, res) => sendSuccess(res, { data: { items: await more.stockBaleMaterials() } })));
 router.delete('/delete-bale/:id', canChange, asyncHandler(async (req, res) => { await more.deleteBale(req, req.params.id); sendSuccess(res, { message: 'Bale deleted.' }); }));
+router.get('/reports/summary/download', asyncHandler(async (req, res) => {
+  const { buffer, name } = await billReport.summaryWorkbook(req.query);
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
+  res.send(buffer);
+}));
 router.get('/reports/vehicle-transaction/download', asyncHandler(async (req, res) => {
   const { buffer, name } = await billReport.vehicleTransactionWorkbook(req.query);
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
