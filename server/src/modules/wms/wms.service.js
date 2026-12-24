@@ -8,6 +8,7 @@ import { stockReport } from '../wms-trans/bale-report.service.js';
 import { BALE_MATERIALS } from './stock.service.js';
 import { recordAudit } from '../audit-logs/audit-logs.service.js';
 import { reconcile } from './reconcile.js';
+import { assertCanRemove, withStockLock } from './stock-guard.js';
 
 export const BRIDGES = ['Weighment One', 'Weighment Two'];
 export const LOCATION_TYPES = ['Godown', 'Van', 'Inter Godown', 'Outside'];
@@ -58,6 +59,9 @@ export async function getOptions() {
   );
   // Purchase Net Entry offers only the materials set in WMS Trans > Net Entry Mapping
   const [netMaterials] = await pool.query("SELECT i.id, i.name, 'Net entry' AS materialType FROM wms_net_entry_items n JOIN wms_items i ON i.id = n.item_id ORDER BY i.name");
+  // the bales a conversion makes are sold like any material, though neither master lists them
+  const listed = new Set(materials.map((m) => m.name));
+  BALE_MATERIALS.forEach((name, i) => { if (!listed.has(name)) materials.push({ id: 2000000 + i, name, materialType: 'BALE' }); });
   return { parties, materials, netMaterials, supervisors, bridges: BRIDGES, locationTypes: LOCATION_TYPES };
 }
 
@@ -193,7 +197,7 @@ export async function createWeighment(rawInput, req) {
   const names = [...new Set(items.map((it) => v.str(it.materialName, 150, 'Material name')).filter(Boolean))];
   if (items.some((it) => !String(it.materialName || '').trim())) throw new AppError('Choose a material for every line.', 400);
   const [known] = await pool.query('SELECT name FROM wms_materials WHERE name IN (?) UNION SELECT name FROM wms_items WHERE name IN (?)', [names, names]);
-  const knownSet = new Set(known.map((r) => String(r.name).toLowerCase()));
+  const knownSet = new Set([...known.map((r) => String(r.name)), ...BALE_MATERIALS].map((x) => x.toLowerCase()));
   const unknown = names.find((nm) => !knownSet.has(nm.toLowerCase()));
   if (unknown) throw new AppError(`Material "${unknown}" is not in the material list.`, 400);
   if (net) {
@@ -390,8 +394,10 @@ export async function createSaleOrder(input, req) {
   const items = [];
   for (const line of lines) {
     const name = v.str(line.materialName, 150, 'Material name');
-    const [[m]] = await pool.query(
+    const [[found]] = await pool.query(
       'SELECT id, name FROM wms_items WHERE name = ? UNION ALL SELECT id + 1000000, name FROM wms_materials WHERE name = ? AND is_active = 1 LIMIT 1', [name, name]);
+    const bale = BALE_MATERIALS.indexOf(name);
+    const m = found || (bale >= 0 ? { id: 2000000 + bale, name } : null);
     if (!m) throw new AppError(`Material "${name || ''}" is not in the material list.`, 400);
     if (items.some((i) => i.name === m.name)) throw new AppError('The same material is on the order twice.', 400);
     items.push({ id: m.id, name: m.name, qty: r2(v.number(line.qty, 'Quantity', { min: 0.01, max: 10_000_000 })) });
@@ -439,8 +445,8 @@ export async function deleteSaleOrder(id, req) {
 /** "Confirm" button: locks a finished bill. */
 export async function confirmWeighment(id, req) {
   const w = await getWeighment(id);
-  if (w.status === 'confirmed') throw new AppError('This bill is already confirmed.', 400);
-  await pool.query("UPDATE wms_weighments SET status = 'confirmed', confirmed_at = NOW() WHERE id = ?", [id]);
+  const [r] = await pool.query("UPDATE wms_weighments SET status = 'confirmed', confirmed_at = NOW() WHERE id = ? AND status <> 'confirmed'", [id]);
+  if (!r.affectedRows) throw new AppError('This bill is already confirmed.', 400);
   await recordAudit({
     req, module: 'wms', action: 'weighment_confirmed', summary: `Bill ${w.billNo} confirmed`,
     recordType: 'wms_weighments', recordId: id, recordLabel: w.billNo,
@@ -449,24 +455,29 @@ export async function confirmWeighment(id, req) {
 }
 
 /** Delete column in the search list: only bills that are not confirmed yet. */
-export async function deleteWeighment(id, req) {
+export async function deleteWeighment(id, req, { force = false } = {}) {
   const w = await getWeighment(id);
   if (w.status === 'confirmed') throw new AppError('A confirmed bill cannot be deleted.', 400);
+  const [moved] = await pool.query("SELECT location_id AS locationId, item_name AS name, weight FROM wms_stock_entries WHERE source = 'weighment' AND note = ?", [`w:${id}`]);
   // the stock the bill moved goes back
-  const conn = await pool.getConnection();
-  try {
-    await conn.beginTransaction();
-    await conn.query("DELETE FROM wms_stock_entries WHERE source = 'weighment' AND note = ?", [`w:${id}`]);
-    await conn.query('DELETE FROM wms_weighments WHERE id = ?', [id]);
-    // a sale order whose bill is removed can be billed again
-    if (w.saleOrderId) await conn.query("UPDATE wms_sale_orders SET status = 'open' WHERE id = ?", [w.saleOrderId]);
-    await conn.commit();
-  } catch (error) {
-    await conn.rollback();
-    throw error;
-  } finally {
-    conn.release();
-  }
+  await withStockLock(moved[0]?.locationId ?? 0, async (conn) => {
+    if (!force && moved.length) await assertCanRemove(moved[0].locationId, moved, conn);
+    try {
+      await conn.beginTransaction();
+      // checked again with the row locked: it may have been confirmed or deleted a moment ago
+      const [[now]] = await conn.query('SELECT status FROM wms_weighments WHERE id = ? FOR UPDATE', [id]);
+      if (!now) throw new AppError('Weighment not found.', 404);
+      if (now.status === 'confirmed') throw new AppError('A confirmed bill cannot be deleted.', 400);
+      await conn.query("DELETE FROM wms_stock_entries WHERE source = 'weighment' AND note = ?", [`w:${id}`]);
+      await conn.query('DELETE FROM wms_weighments WHERE id = ?', [id]);
+      // a sale order whose bill is removed can be billed again
+      if (w.saleOrderId) await conn.query("UPDATE wms_sale_orders SET status = 'open' WHERE id = ?", [w.saleOrderId]);
+      await conn.commit();
+    } catch (error) {
+      await conn.rollback();
+      throw error;
+    }
+  });
   await recordAudit({
     req, module: 'wms', action: 'weighment_deleted', summary: `Bill ${w.billNo} (vehicle ${w.vehicleNumber}) deleted`,
     recordType: 'wms_weighments', recordId: id, recordLabel: w.billNo,

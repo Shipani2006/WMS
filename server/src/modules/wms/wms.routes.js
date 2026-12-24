@@ -58,16 +58,11 @@ router.post('/sale-orders', canCorrect, asyncHandler(async (req, res) =>
 router.delete('/sale-orders/:id', canCorrect, asyncHandler(async (req, res) =>
   sendSuccess(res, { message: 'Sale order deleted.', data: await service.deleteSaleOrder(Number(req.params.id), req) })));
 
-router.post('/sale-orders', canCorrect, asyncHandler(async (req, res) =>
-  sendSuccess(res, { status: 201, message: 'Sale order saved.', data: await service.createSaleOrder(req.body || {}, req) })));
-router.delete('/sale-orders/:id', canCorrect, asyncHandler(async (req, res) =>
-  sendSuccess(res, { message: 'Sale order deleted.', data: await service.deleteSaleOrder(Number(req.params.id), req) })));
-
 router.patch('/weighments/:id/confirm', canCorrect, asyncHandler(async (req, res) =>
   sendSuccess(res, { message: 'Bill confirmed.', data: await service.confirmWeighment(Number(req.params.id), req) })));
 
 router.delete('/weighments/:id', canCorrect, asyncHandler(async (req, res) =>
-  sendSuccess(res, { message: 'Weighment deleted.', data: await service.deleteWeighment(Number(req.params.id), req) })));
+  sendSuccess(res, { message: 'Weighment deleted.', data: await service.deleteWeighment(Number(req.params.id), req, { force: req.query.force === '1' }) })));
 
 // ---- Load Sheet ----
 router.get('/load-sheets', canSeeMoney, asyncHandler(async (req, res) =>
@@ -110,20 +105,25 @@ router.post('/van/orders/:id/billing', canSeeMoney, asyncHandler(async (req, res
 router.get('/van/sheets', canSeeMoney, asyncHandler(async (req, res) => ok(res, await van.listSheets(vq(req)))));
 router.get('/van/sheets/:id', canSeeMoney, asyncHandler(async (req, res) => ok(res, await van.getSheet(Number(req.params.id)))));
 router.put('/van/sheets/:id', canSeeMoney, asyncHandler(async (req, res) => ok(res, await van.saveSheet(Number(req.params.id), req.body || {}, Boolean(req.body?.submit), req), 'Van sheet saved.')));
-router.delete('/van/sheets/:id', canCorrect, asyncHandler(async (req, res) => ok(res, await van.revokeSheet(Number(req.params.id), req), 'Van sheet revoked.')));
+router.delete('/van/sheets/:id', canCorrect, asyncHandler(async (req, res) => ok(res, await van.revokeSheet(Number(req.params.id), req, { force: req.query.force === '1' }), 'Van sheet revoked.')));
 router.get('/van/reports/detail', canSeeMoney, asyncHandler(async (req, res) => ok(res, await van.detailReport(vq(req)))));
 router.get('/van/reports/monthly', canSeeMoney, asyncHandler(async (req, res) => ok(res, await van.monthlyReport(vq(req)))));
 
 // ---- Stock Available For Sale ----
-router.get('/stock/options', asyncHandler(async (_req, res) => ok(res, await stock.getOptions())));
-router.get('/stock/loose', asyncHandler(async (req, res) => ok(res, await stock.looseReport({ asOf: req.query.asOf, locationIds: req.query.locationIds, groupIds: req.query.groupIds, itemIds: req.query.itemIds }))));
-router.get('/stock/bale', asyncHandler(async (req, res) => ok(res, await stock.baleReport({ asOf: req.query.asOf, locationIds: req.query.locationIds, materialNames: req.query.materials }))));
+// a location user sees the stock of their own godown only
+const stockLocations = (req) => (req.user.scopeLocation ? String(req.user.scopeLocation) : req.query.locationIds);
+router.get('/stock/options', asyncHandler(async (req, res) => {
+  const o = await stock.getOptions();
+  return ok(res, req.user.scopeLocation ? { ...o, locations: o.locations.filter((l) => l.id === req.user.scopeLocation) } : o);
+}));
+router.get('/stock/loose', asyncHandler(async (req, res) => ok(res, await stock.looseReport({ asOf: req.query.asOf, locationIds: stockLocations(req), groupIds: req.query.groupIds, itemIds: req.query.itemIds }))));
+router.get('/stock/bale', asyncHandler(async (req, res) => ok(res, await stock.baleReport({ asOf: req.query.asOf, locationIds: stockLocations(req), materialNames: req.query.materials }))));
 
 // ---- Conversion (loose material -> bale) ----
 const cv = (res, message, data, status = 200) => sendSuccess(res, { status, message, data });
 router.get('/conversions/options', asyncHandler(async (_req, res) => cv(res, 'Conversion options.', await conversion.getOptions())));
 router.get('/conversions', asyncHandler(async (req, res) => cv(res, 'Conversions.', await conversion.listConversions(req.query || {}, req))));
 router.post('/conversions', canCorrect, asyncHandler(async (req, res) => cv(res, 'Converted.', await conversion.createConversion(req.body || {}, req), 201)));
-router.delete('/conversions/:id', canCorrect, asyncHandler(async (req, res) => cv(res, 'Conversion deleted.', await conversion.deleteConversion(Number(req.params.id), req))));
+router.delete('/conversions/:id', canCorrect, asyncHandler(async (req, res) => cv(res, 'Conversion deleted.', await conversion.deleteConversion(Number(req.params.id), req, { force: req.query.force === '1' }))));
 
 export default router;

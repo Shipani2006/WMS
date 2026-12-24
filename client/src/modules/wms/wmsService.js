@@ -2,6 +2,13 @@ import { api } from '../../services/api';
 
 const unwrap = (res) => res.data.data;
 
+// Deleting something whose stock is already used is stopped by the server; the person can insist.
+const removeChecked = (url) => api.delete(url).then(unwrap).catch((e) => {
+  const short = e.response?.status === 409 && e.response.data?.data?.shortage;
+  if (short && window.confirm(`${e.response.data.message}\n\nStock will go below zero. Delete anyway?`)) return api.delete(`${url}?force=1`).then(unwrap);
+  throw e;
+});
+
 export const wmsService = {
   options: () => api.get('/wms/options').then(unwrap),
   partners: (kind, q) => api.get('/wms/partners', { params: { kind, q } }).then(unwrap),
@@ -11,7 +18,7 @@ export const wmsService = {
   addSaleOrder: (payload) => api.post('/wms/sale-orders', payload).then(unwrap),
   deleteSaleOrder: (id) => api.delete(`/wms/sale-orders/${id}`).then(unwrap),
   confirm: (id) => api.patch(`/wms/weighments/${id}/confirm`).then(unwrap),
-  remove: (id) => api.delete(`/wms/weighments/${id}`).then(unwrap),
+  remove: (id) => removeChecked(`/wms/weighments/${id}`),
   get: (id) => api.get(`/wms/weighments/${id}`).then(unwrap),
   // A sale of more than the stock on hand comes back as 409 with the shortage; the person decides whether to save it anyway.
   create: (payload) => api.post('/wms/weighments', payload).then(unwrap).catch((e) => {
@@ -41,14 +48,14 @@ export const wmsService = {
   vanSheets: (params = {}) => api.get('/wms/van/sheets', { params }).then(unwrap),
   vanSheet: (id) => api.get(`/wms/van/sheets/${id}`).then(unwrap),
   saveVanSheet: (id, payload) => api.put(`/wms/van/sheets/${id}`, payload).then(unwrap),
-  revokeVanSheet: (id) => api.delete(`/wms/van/sheets/${id}`).then(unwrap),
+  revokeVanSheet: (id) => removeChecked(`/wms/van/sheets/${id}`),
   vanDetailReport: (params = {}) => api.get('/wms/van/reports/detail', { params }).then(unwrap),
   vanMonthlyReport: (params = {}) => api.get('/wms/van/reports/monthly', { params }).then(unwrap),
   // Conversion (loose -> bale)
   conversionOptions: () => api.get('/wms/conversions/options').then(unwrap),
   conversions: () => api.get('/wms/conversions').then(unwrap),
   convert: (payload) => api.post('/wms/conversions', payload).then(unwrap),
-  deleteConversion: (id) => api.delete(`/wms/conversions/${id}`).then(unwrap),
+  deleteConversion: (id) => removeChecked(`/wms/conversions/${id}`),
   // Stock Available For Sale
   stockOptions: () => api.get('/wms/stock/options').then(unwrap),
   stockLoose: (params) => api.get('/wms/stock/loose', { params }).then(unwrap),

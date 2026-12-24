@@ -4,6 +4,7 @@ const { isRealDate } = v;
 import { pool } from '../../config/db.js';
 import { AppError } from '../../utils/AppError.js';
 import { recordAudit } from '../audit-logs/audit-logs.service.js';
+import { assertCanRemove, withStockLock } from './stock-guard.js';
 
 const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -311,22 +312,23 @@ export async function saveSheet(id, input, submit, req) {
 }
 
 /** Revoke: removes the van sheet and opens the purchase order again. */
-export async function revokeSheet(id, req) {
+export async function revokeSheet(id, req, { force = false } = {}) {
   const cur = await getSheet(id);
-  const conn = await pool.getConnection();
-  try {
+  await withStockLock(cur.locationId, async (conn) => {
+    // only a submitted sheet has put material into the stock
+    if (!force && cur.status === 'submitted') await assertCanRemove(cur.locationId, cur.items.map((i) => ({ name: i.itemName, weight: i.acceptedQty })), conn);
+    try {
     await conn.beginTransaction();
     await conn.query('DELETE FROM wms_van_sheet_items WHERE sheet_id = ?', [id]);
     await conn.query('DELETE FROM wms_van_sheets WHERE id = ?', [id]);
     await conn.query("UPDATE wms_van_orders SET status = 'open' WHERE id = ?", [cur.orderId]);
     await recordAudit({ req, conn, module: 'wms', action: 'van_sheet_revoked', summary: `Van sheet ${cur.poNo} revoked`, recordType: 'wms_van_sheets', recordId: id, recordLabel: cur.poNo });
     await conn.commit();
-  } catch (e) {
-    await conn.rollback();
-    throw e;
-  } finally {
-    conn.release();
-  }
+    } catch (e) {
+      await conn.rollback();
+      throw e;
+    }
+  });
   return { orderId: cur.orderId };
 }
 
