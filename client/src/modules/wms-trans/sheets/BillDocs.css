@@ -1,0 +1,90 @@
+/* Printed bills of the Print screens. Hidden on screen; on paper they are the only thing on the page. */
+.bill-doc { display: none; }
+
+@page bd-portrait { size: A4 portrait; margin: 0; }
+@page bd-landscape { size: A4 landscape; margin: 0; }
+
+@media print {
+  body:has(> .bill-doc) > :not(.bill-doc) { display: none !important; }
+  body > .bill-doc { display: block; }
+  body.wms-printing .bill-doc, body.wms-printing .bill-doc * { visibility: visible; }
+  .bill-doc * { box-sizing: border-box; }
+
+  .bd { page: bd-portrait; padding: 10mm; color: #000; background: #fff; font: 10pt/1.35 Arial, Helvetica, sans-serif; -webkit-box-decoration-break: clone; box-decoration-break: clone; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .bd + .bd { break-before: page; }
+  .bd p, .bd h1, .bd h2 { margin: 0; }
+  .bd table { width: 100%; border-collapse: collapse; }
+  .bd th, .bd td { padding: 0; text-align: left; font-weight: normal; }
+  .bd tr { break-inside: avoid; }
+  .bd h1 { font-size: 15pt; text-align: center; }
+  .bd-sub { margin-top: 3mm !important; text-align: center; }
+  .bd-sub--bold { font-weight: bold; margin-top: 1mm !important; }
+
+  /* sales weighment slip */
+  .bd--wide { page: bd-landscape; padding: 9mm 7mm; }
+  .bd--wide h1 { font-size: 16pt; }
+  .bd-wslip { margin-top: 13mm; border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; padding: 5mm 0 2mm 30mm; }
+  .bd-wslip table { width: 150mm; }
+  .bd-wslip td, .bd-wslip th { height: 6.4mm; vertical-align: middle; }
+  .bd-wslip th { width: 41mm; }
+  .bd-wslip td + td + td { width: 60mm; }
+  .bd-photos4 { height: 46mm; }
+
+  /* sales detail invoice */
+  .bd-inv { display: grid; grid-template-columns: 1fr 62mm; margin-top: 2mm; padding: 2mm 0; border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; }
+  .bd-inv p { display: grid; grid-template-columns: 39mm 1fr; min-height: 6.4mm; align-items: center; }
+  .bd-bales { margin-top: 3mm; }
+  .bd .bd-bales th { font-weight: bold; }
+  .bd-bales tr > :nth-child(1) { width: 17mm; }
+  .bd-bales tr > :nth-child(3) { width: 30mm; }
+  .bd-bales tr > :nth-child(4) { width: 45mm; text-align: center; }
+  .bd-bales tr > :nth-child(5) { width: 20mm; text-align: right; padding-right: 8mm; }
+  .bd-total { display: flex; justify-content: space-between; margin-top: 1mm !important; padding: 2mm 8mm 0 17mm; border-top: 1.5px solid #000; }
+
+  /* sorting bills */
+  .bd--framed { height: 296mm; padding: 9mm 7mm; }
+  .bd-frame { display: flex; flex-direction: column; height: 100%; border: 1.5px solid #000; }
+  .bd-shead { padding: 2mm 0 1mm; border-bottom: 1.5px solid #000; }
+  .bd-shead h1, .bd-shead h2 { font-size: 18pt; text-align: center; padding-right: 8mm; }
+  .bd-shead--blank h2 { text-decoration: underline; }
+  .bd-shead--blank { padding-bottom: 0; }
+  .bd-sfacts { display: grid; grid-template-columns: 1fr 74mm; padding: 2mm 4mm 1mm; border-bottom: 1.5px solid #000; }
+  .bd-sfacts p { display: grid; grid-template-columns: 34mm 1fr; min-height: 6.4mm; align-items: center; }
+  .bd-sfacts > div + div p { grid-template-columns: 39mm 1fr; }
+  .bd-grid { display: grid; grid-template-columns: 1.06fr 1.2fr 1fr 1.06fr 1.13fr 1.06fr; border-bottom: 1.5px solid #000; }
+  .bd-grid span + span { border-left: 1.5px solid #000; }
+  .bd-weights span { height: 9.5mm; padding: 2mm; }
+  .bd-cells span { height: 30mm; }
+  .bd-sitems { flex: 1; padding: 6mm 2mm 0; }
+  .bd-sitem { break-inside: avoid; }
+  .bd-sitem p { display: grid; grid-template-columns: 17mm minmax(49mm, max-content) 1fr; column-gap: 4mm; }
+  .bd-sitem > div { height: 40mm; }
+  .bd-ruled td, .bd-ruled th { height: 10.9mm; border: 1.5px solid #000; border-top: 0; text-align: center; vertical-align: middle; font-weight: normal; }
+  .bd-ruled th { height: 9.5mm; }
+  .bd .bd-ruled th, .bd .bd-ruled td { text-align: center; }
+  .bd-ruled tr > :first-child { width: 16%; border-left: 0; }
+  .bd-ruled tr > :nth-child(2) { width: 34%; }
+  .bd-ruled tr > :nth-child(3) { width: 16%; }
+  .bd-ruled tr > :last-child { border-right: 0; }
+  .bd-sign { display: flex; justify-content: space-between; margin-top: auto; padding: 0 8mm 3mm 4mm; }
+
+  /* purchase receipts */
+  .bd-receipt { width: 170mm; margin: 0 auto; padding-top: 8mm; font-family: Cambria, Georgia, serif; }
+  .bd-receipt--priced { width: 190mm; }
+  .bd-receipt h1 { font-size: 11pt; }
+  .bd .bd-small { font-size: 8.5pt; text-align: center; }
+  .bd .bd-center { text-align: center; margin-top: 1mm; }
+  .bd-rfacts { width: max-content; min-width: 90mm; margin: 4mm auto 0; }
+  .bd-rfacts p { display: grid; grid-template-columns: 27mm 6mm 1fr; min-height: 5mm; }
+  .bd-rweights { display: flex; justify-content: center; gap: 12mm; margin: 3mm 0 !important; }
+  .bd-receipt--priced .bd-rweights { justify-content: flex-start; gap: 24mm; padding-left: 4mm; }
+  .bd-ritems { border-top: 1.5px dashed #000; border-bottom: 1.5px dashed #000; }
+  .bd .bd-ritems th { padding: 2mm 1mm 0; border-bottom: 1.5px dashed #000; text-decoration: underline; }
+  .bd-ritems td { padding: 1mm; vertical-align: top; }
+  .bd-ritems tr > :first-child { width: 14mm; padding-left: 5mm; }
+  .bd-receipt:not(.bd-receipt--priced) .bd-ritems tr > :last-child { width: 24mm; text-align: right; padding-right: 3mm; }
+  .bd-receipt--priced .bd-ritems tr > :nth-child(n+3) { width: 23mm; text-align: right; }
+  .bd-rtotal { display: flex; justify-content: space-between; padding: 3mm 3mm 3mm 7mm; border-bottom: 1.5px dashed #000; }
+  .bd-rtotal--qty { padding-left: 76mm; }
+  .bd-rsign { display: flex; justify-content: space-between; margin: 5mm 0 7mm !important; padding: 0 3mm; }
+}

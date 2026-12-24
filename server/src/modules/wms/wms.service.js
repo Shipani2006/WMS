@@ -113,8 +113,13 @@ export async function getWeighment(id) {
        FROM wms_weighment_items WHERE weighment_id = ? ORDER BY id`,
     [id]
   );
+  // the scanned bales billed on this invoice, listed one by one on the printed invoice slip
+  const [baleList] = await pool.query(
+    'SELECT bale_no AS baleNo, qr_date AS qrDate, material_name AS materialName, weight FROM wms_trans_bales WHERE invoice_no = ? ORDER BY id',
+    [w.billNo]
+  );
   // gross - tare against the sum of the per-material weights: a difference is flagged, never silently accepted
-  return { ...w, items, reconciliation: reconcile(w.materialWeight, items) };
+  return { ...w, items, baleList, reconciliation: reconcile(w.materialWeight, items) };
 }
 
 /** [in, out]: the first and the last time a weight was read. Times that make no sense are left out. */
