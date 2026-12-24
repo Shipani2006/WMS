@@ -458,6 +458,7 @@ const cv1 = (await call('POST', '/wms/conversions', { toMaterial: BALE, location
 const bales = await stockOf(BALE);
 const baleSale = await call('POST', '/wms/weighments', sale({ items: [{ materialName: BALE, bales: 1 }], grossWeight: bales + 100, tareWeight: 100 }), admin);
 t('bales made by a conversion can be sold', baleSale.s === 201, say(baleSale) + ' stock=' + bales);
+t('the saved bill keeps the number of bales', (await call('GET', `/wms/weighments/${baleSale.d?.id}`, undefined, admin)).d?.items?.[0]?.bales === 1);
 t('bale materials are in the weighment material list', (await call('GET', '/wms/options', undefined, admin)).d?.materials?.some((m) => m.name === BALE));
 await expect('a sale order can be raised for bales', 'POST', '/wms/sale-orders', so({ items: [{ materialName: BALE, qty: 10 }] }), admin, 201);
 const delConv = await call('DELETE', `/wms/conversions/${cv1?.id}`, undefined, admin);

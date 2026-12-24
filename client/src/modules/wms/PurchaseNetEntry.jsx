@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pencil, Trash2 } from 'lucide-react';
 import { wmsService } from './wmsService';
 import { PartnerPicker } from './WeighmentEntry';
+import { useHistory } from './useHistory';
+import { useAuth } from '../../context/AuthContext';
 import './wms.css';
 
 const BRIDGE = 'Weighment Two';
@@ -15,21 +17,20 @@ export default function PurchaseNetEntry() {
   const [opts, setOpts] = useState({ parties: [], materials: [], netMaterials: [] });
   const [form, setForm] = useState(EMPTY);
   const [items, setItems] = useState([]);
-  const [history, setHistory] = useState([]);
-  const [q, setQ] = useState('');
   const [saved, setSaved] = useState(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
-  const [printing, setPrinting] = useState(false);
+  const [printing, setPrinting] = useState(''); // '' | 'weighment' | 'invoice'
+
+  const canCorrect = ['admin', 'head', 'supervisor'].includes(useAuth().user?.role);
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const fail = (text) => setMsg({ type: 'error', text });
-  const loadHistory = useCallback(() => wmsService.list('', 'net').then(setHistory).catch(() => {}), []);
+  const { history, q, setQ, loadHistory } = useHistory('net');
 
   useEffect(() => {
     wmsService.options().then(setOpts).catch(() => fail('Could not load the lists.'));
-    loadHistory();
-  }, [loadHistory]);
+  }, []);
 
   // Godown -> the godown list; Van / Outside -> the Business Partner master.
   const godown = form.locationType === 'Godown';
@@ -69,6 +70,7 @@ export default function PurchaseNetEntry() {
     if (!form.vehicleNumber.trim()) return fail('Enter the vehicle number.');
     if (godown ? !form.partyId : !form.partnerId) return fail('Select the vendor.');
     if (items.length === 0) return fail('Add at least one material.');
+    if (items.some((it) => /BALE$/.test(it.materialName) && !(Number(it.bales) > 0))) return fail('Enter the number of bales.');
     setBusy(true);
     try {
       const w = await wmsService.create({
@@ -99,14 +101,15 @@ export default function PurchaseNetEntry() {
     }
   };
 
-  const print = () => {
+  const amount = (it) => Math.round(it.finalRate * it.materialWeight * (1 - Number(it.moisture || 0) / 100) * 100) / 100;
+  const print = (mode) => () => {
     if (!saved) return fail('Finish the weighment first.');
-    setPrinting(true);
+    setPrinting(mode);
     document.body.classList.add('wms-printing');
     setTimeout(() => {
       window.print();
       document.body.classList.remove('wms-printing');
-      setPrinting(false);
+      setPrinting('');
     }, 50);
   };
 
@@ -216,9 +219,9 @@ export default function PurchaseNetEntry() {
             </div>
           </div>
           <div className="wbc__btns">
-            <button type="button" className="wbc__btn wbc__btn--blue" data-key="F7" onClick={print}>Weighment Print</button>
-            <button type="button" className="wbc__btn wbc__btn--blue" data-key="F8" onClick={print}>Invoice Print</button>
-            <button type="button" className="wbc__btn wbc__btn--darkgreen" data-key="Ctrl+G" disabled={!saved || confirmed} onClick={confirmBill}>Confirm</button>
+            <button type="button" className="wbc__btn wbc__btn--blue" data-key="F7" onClick={print('weighment')}>Weighment Print</button>
+            <button type="button" className="wbc__btn wbc__btn--blue" data-key="F8" onClick={print('invoice')}>Invoice Print</button>
+            {canCorrect && <button type="button" className="wbc__btn wbc__btn--darkgreen" data-key="Ctrl+G" disabled={!saved || confirmed} onClick={confirmBill}>Confirm</button>}
             <button type="button" className="wbc__btn wbc__btn--red" data-key="F9" disabled={locked || busy} onClick={finish}>{busy ? 'Saving…' : 'Finish'}</button>
           </div>
         </div>
@@ -232,15 +235,15 @@ export default function PurchaseNetEntry() {
           </div>
           <div className="wbc__tablewrap">
             <table className="wbc__table">
-              <thead><tr><th>Bill No</th><th>InvoiceDate</th><th>Vendor Name</th><th>Vehicle Number</th><th>Delete</th></tr></thead>
+              <thead><tr><th>Bill No</th><th>InvoiceDate</th><th>Vendor Name</th><th>Vehicle Number</th>{canCorrect && <th>Delete</th>}</tr></thead>
               <tbody>
-                {history.filter((h) => !q || JSON.stringify(h).toLowerCase().replace(/\s+/g, '').includes(q.toLowerCase().replace(/\s+/g, ''))).map((h) => (
+                {history.map((h) => (
                   <tr key={h.id} className={saved?.id === h.id ? 'is-active' : ''} onClick={() => openRow(h)}>
                     <td>{h.billNo}</td><td>{fmtDate(h.createdAt)}</td><td>{h.partyName}</td><td>{h.vehicleNumber}</td>
-                    <td><button type="button" className="wbc__icon" aria-label="Delete bill" disabled={h.status === 'confirmed'} onClick={(e) => removeRow(h, e)}><Trash2 size={13} aria-hidden="true" /></button></td>
+                    {canCorrect && <td><button type="button" className="wbc__icon" aria-label="Delete bill" disabled={h.status === 'confirmed'} onClick={(e) => removeRow(h, e)}><Trash2 size={13} aria-hidden="true" /></button></td>}
                   </tr>
                 ))}
-                {history.length === 0 && <tr><td colSpan={5} className="wbc__empty">No entries yet.</td></tr>}
+                {history.length === 0 && <tr><td colSpan={5} className="wbc__empty">{q ? 'No matching bill.' : 'No entries yet.'}</td></tr>}
               </tbody>
             </table>
           </div>
@@ -262,13 +265,13 @@ export default function PurchaseNetEntry() {
             <tbody>
               {items.map((it, i) => (
                 <tr key={it.id || i}>
-                  <td>{i + 1}</td><td>{it.materialType}</td><td>{it.materialName}</td><td>{it.weighbridge}</td><td>{fmt(it.materialWeight)}</td><td>{/BALE$/.test(it.materialName) && (locked ? '' : <input type="number" min="0" step="1" value={it.bales ?? ''} aria-label="Bales" onChange={(e) => setItems((l) => l.map((x, idx) => (idx === i ? { ...x, bales: e.target.value } : x)))} />)}</td>
+                  <td>{i + 1}</td><td>{it.materialType}</td><td>{it.materialName}</td><td>{it.weighbridge}</td><td>{fmt(it.materialWeight)}</td><td>{/BALE$/.test(it.materialName) && (locked ? fmt(it.bales) : <input type="number" min="1" step="1" value={it.bales ?? ''} aria-label="Bales" onChange={(e) => setItems((l) => l.map((x, idx) => (idx === i ? { ...x, bales: e.target.value } : x)))} />)}</td>
                   <td>{locked ? fmt(it.rate) : <input type="number" min="0" value={it.rate} aria-label="Rate" onChange={(e) => editItem(i, 'rate', e.target.value)} />}</td>
                   <td>{locked ? fmt(it.rateAdjust) : <input type="number" value={it.rateAdjust} aria-label="Rate adjust" onChange={(e) => editItem(i, 'rateAdjust', e.target.value)} />}</td>
                   <td>{!locked && <button type="button" className="wbc__icon" aria-label="Edit rate" onClick={(e) => e.currentTarget.closest('tr').querySelector('input[aria-label="Rate"]')?.focus()}><Pencil size={12} aria-hidden="true" /></button>}</td>
                   <td>{fmt(locked ? it.finalRate : (Number(it.rate) || 0) + (Number(it.rateAdjust) || 0))}</td>
                   <td>{locked ? fmt(it.moisture) : <input type="number" min="0" max="100" value={it.moisture} aria-label="Moisture" onChange={(e) => editItem(i, 'moisture', e.target.value)} />}</td>
-                  <td /><td /><td><button type="button" className="wbc__link wbc__link--blue" disabled={!saved} onClick={print}>Print</button></td>
+                  <td /><td /><td><button type="button" className="wbc__link wbc__link--blue" disabled={!saved} onClick={print('weighment')}>Print</button></td>
                   <td>{!locked && <button type="button" className="wbc__icon" aria-label="Delete row" onClick={() => setItems((l) => l.filter((_, idx) => idx !== i))}><Trash2 size={13} aria-hidden="true" /></button>}</td>
                 </tr>
               ))}
@@ -280,7 +283,7 @@ export default function PurchaseNetEntry() {
 
       {printing && saved && (
         <div className="wms-print">
-          <h2>Weighment Slip - Purchase (Net Entry)</h2>
+          <h2>{printing === 'invoice' ? 'Invoice' : 'Weighment Slip'} - Purchase (Net Entry)</h2>
           <p className="wms-print__sub">Weight Bridge Management &middot; Bhosari, Pune</p>
           <table className="wms-print__meta"><tbody>
             <tr><th>Bill No</th><td>{saved.billNo}</td><th>Date</th><td>{fmtDateTime(saved.createdAt)}</td></tr>
@@ -288,14 +291,15 @@ export default function PurchaseNetEntry() {
             <tr><th>Vendor</th><td>{saved.partyName}</td><th>E way bill</th><td>{saved.ewayBillNo || '-'}</td></tr>
           </tbody></table>
           <table className="wms-print__items">
-            <thead><tr><th>#</th><th>Material</th><th>Net (kg)</th><th>Moisture</th></tr></thead>
+            <thead><tr><th>#</th><th>Material</th><th>Net (kg)</th><th>Bales</th><th>Moisture</th>{printing === 'invoice' && <><th>Rate</th><th>Amount</th></>}</tr></thead>
             <tbody>
               {saved.items.map((it, i) => (
-                <tr key={it.id}><td>{i + 1}</td><td>{it.materialName}</td><td>{fmt(it.materialWeight)}</td><td>{fmt(it.moisture)}</td></tr>
+                <tr key={it.id}><td>{i + 1}</td><td>{it.materialName}</td><td>{fmt(it.materialWeight)}</td><td>{it.bales ?? ''}</td><td>{fmt(it.moisture)}</td>{printing === 'invoice' && <><td>{fmt(it.finalRate)}</td><td>{fmt(amount(it))}</td></>}</tr>
               ))}
             </tbody>
           </table>
           <p>Total net weight: <strong>{fmt(saved.materialWeight)} kg</strong></p>
+          {printing === 'invoice' && <p>Total amount: <strong>₹ {fmt(saved.items.reduce((s, it) => s + amount(it), 0))}</strong></p>}
           {saved.remarks && <p>Remarks: {saved.remarks}</p>}
         </div>
       )}

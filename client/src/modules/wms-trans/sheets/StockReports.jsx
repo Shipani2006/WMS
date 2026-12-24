@@ -182,9 +182,9 @@ export function BaleItemsReport() {
     locs.forEach((l) => {
       const c = l.items.reduce((n, i) => n + Number(i.baleCount), 0);
       const w = l.items.reduce((n, i) => n + Number(i.baleWeight), 0);
-      t.c += c; t.w += w;
+      t.c += c; t.w = Math.round((t.w + w) * 100) / 100;
       l.items.forEach((it, ii) => out.push({ type: 'row', loc: ii === 0 ? { name: l.name, span: l.items.length + 1 } : null, name: it.materialName, count: it.baleCount, weight: it.baleWeight }));
-      out.push({ type: 'sub', count: c, weight: w });
+      out.push({ type: 'sub', count: c, weight: Math.round(w * 100) / 100 });
     });
     return { body: out, total: t };
   }, [rows]);

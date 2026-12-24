@@ -442,3 +442,12 @@ h1.wbc__crumb { margin: 0 0 6px; }
 .wbc__link--blue { color: #1a56b0; }
 .wbc__crumb { color: #4a4f63; }
 .wbc__mismatch { margin: 6px 8px; padding: 8px 12px; border: 1px solid #e0a3a3; background: #fdecec; color: #8a1c1c; border-radius: 4px; font-weight: 600; font-size: 13px; }
+
+/* ---- phones ---- */
+@media (max-width: 900px) {
+  .deskapp__bar, .deskapp__body, .deskapp__title { min-width: 0; }
+  .deskapp__bar { flex-wrap: wrap; }
+  .deskapp.deskapp .wbc__grid, .deskapp.deskapp .wbc__billgrid { grid-template-columns: minmax(0, 1fr); }
+  .deskapp.deskapp .wbc__row { grid-template-columns: 92px minmax(0, 1fr); }
+  .deskapp .wbc__tablewrap { overflow-x: auto; }
+}

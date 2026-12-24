@@ -18,7 +18,7 @@ export default function ReportFilters({ onSearch, loading, vehicleFirst = false,
       <div style={{ display: 'grid', gap: 'var(--space-4)', gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))' }}>
         <Input label="From date" type="date" value={form.from} onChange={set('from')} />
         <Input label="To Date" type="date" value={form.to} onChange={set('to')} />
-        <Select label="Location" value={form.locationId} onChange={set('locationId')} placeholder="All" options={locations.map((l) => ({ value: String(l.id), label: l.name }))} />
+        <Select label="Location" value={form.locationId} onChange={set('locationId')} placeholder="All" clearable options={locations.map((l) => ({ value: String(l.id), label: l.name }))} />
         {vehicleFirst ? [veh, bill] : [bill, veh]}
       </div>
       <div><Button type="submit" loading={loading}>{downloadOnly ? 'Download' : 'Search'}</Button></div>

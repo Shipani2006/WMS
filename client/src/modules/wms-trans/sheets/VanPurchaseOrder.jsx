@@ -1,3 +1,4 @@
+import { useAuth } from '../../../context/AuthContext';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { PageHeader } from '../../../components/ui-kit';
 import { wmsService } from '../../wms/wmsService';
@@ -16,6 +17,7 @@ function Field({ label, id, required, children }) {
 }
 
 export default function VanPurchaseOrder() {
+  const canCorrect = ['admin', 'head', 'supervisor'].includes(useAuth().user?.role);
   const [opts, setOpts] = useState({ locations: [], vendors: [], vans: [], items: [], materialTypes: [] });
   const [from, setFrom] = useState(monthStart());
   const [to, setTo] = useState(today());
@@ -85,6 +87,7 @@ export default function VanPurchaseOrder() {
     try { await wmsService.vanBilling(r.id); setMsg({ type: 'ok', text: `${r.poNo} sent to billing. Open Van > Van Sheet Entry to fill it.` }); search(); } catch (err) { fail(err, 'Could not proceed to billing.'); }
   };
 
+  // the server refuses these two for the entry-only (godown) role
   const columns = [
     { key: 'createdDate', label: 'Created Date', render: (r) => fmtDate(r.createdDate) },
     { key: 'poNo', label: 'Van Purchase Order No' },
@@ -93,8 +96,10 @@ export default function VanPurchaseOrder() {
     { key: 'status', label: 'Status', render: (r) => (r.status === 'open' ? 'Open' : 'Closed') },
     { key: 'edit', label: 'Edit', render: (r) => <button type="button" className="wbc__link wbc__link--blue" disabled={r.status !== 'open'} onClick={() => openEdit(r)}>Edit!</button> },
     { key: 'print', label: 'Print', render: (r) => <button type="button" className="wbc__link wbc__link--blue" onClick={() => printSlip(setSlip, r)}>Print</button> },
+    ...(canCorrect ? [
     { key: 'billing', label: 'Proceed Billing', render: (r) => <button type="button" className="wbc__link wbc__link--blue" disabled={r.status !== 'open'} onClick={() => billing(r)}>Submit</button> },
     { key: 'action', label: 'Action', render: (r) => <button type="button" className="wbc__link" disabled={r.status !== 'open'} onClick={() => remove(r)}>Delete</button> },
+    ] : []),
   ];
 
   return (
@@ -156,7 +161,7 @@ export default function VanPurchaseOrder() {
                 ))}
               </div>
             </Field>
-            <Field label="Estimated Quantity" id="vf-eq"><input id="vf-eq" type="number" min="0" value={form.estimatedQty} onChange={set('estimatedQty')} /></Field>
+            <Field label="Estimated Quantity" id="vf-eq"><input id="vf-eq" type="number" min="0" step="0.01" value={form.estimatedQty} onChange={set('estimatedQty')} /></Field>
             <Field label="Vendor Location" id="vf-vl"><input id="vf-vl" value={form.vendorLocation} onChange={set('vendorLocation')} maxLength={120} /></Field>
             <Field label="Kilometer(approx.)" id="vf-km"><input id="vf-km" value={form.kilometerApprox} onChange={set('kilometerApprox')} maxLength={30} /></Field>
           </div>

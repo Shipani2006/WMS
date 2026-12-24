@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pencil, Trash2 } from 'lucide-react';
 import { wmsService } from './wmsService';
 import { useAuth } from '../../context/AuthContext';
+import { useHistory } from './useHistory';
 import './wms.css';
 
 const EMPTY = {
@@ -30,8 +31,9 @@ export function PartnerPicker({ id, kind, text, disabled, onText, onPick }) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!open || disabled) return undefined;
-    const t = setTimeout(() => wmsService.partners(kind, text).then(setList).catch(() => setList([])), 200);
-    return () => clearTimeout(t);
+    let stale = false;
+    const t = setTimeout(() => wmsService.partners(kind, text).then((rows) => { if (!stale) setList(rows); }).catch(() => { if (!stale) setList([]); }), 200);
+    return () => { stale = true; clearTimeout(t); };
   }, [text, kind, open, disabled]);
   // names that occur more than once get their GSTIN (or id) shown beside them
   const seen = new Set(); const twins = new Set();
@@ -56,8 +58,6 @@ export default function WeighmentEntry() {
   const [gross, setGross] = useState(0);
   const [tare, setTare] = useState(0);
   const [items, setItems] = useState([]);
-  const [history, setHistory] = useState([]);
-  const [q, setQ] = useState('');
   const [saved, setSaved] = useState(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
@@ -67,12 +67,11 @@ export default function WeighmentEntry() {
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const fail = (text) => setMsg({ type: 'error', text });
-  const loadHistory = useCallback(() => wmsService.list('').then(setHistory).catch(() => {}), []);
+  const { history, q, setQ, loadHistory } = useHistory();
 
   useEffect(() => {
     wmsService.options().then(setOpts).catch(() => setMsg({ type: 'error', text: 'Could not load the lists.' }));
-    loadHistory();
-  }, [loadHistory]);
+  }, []);
 
   const direction = form.transactionType === 'Purchase' ? 'IN' : form.transactionType === 'Sales' ? 'OUT' : 'OUT';
   const partyKind = form.transactionType === 'Purchase' ? 'vendor' : 'customer';
@@ -124,6 +123,7 @@ export default function WeighmentEntry() {
       const net = Math.round(materialWeight * 100) / 100;
       if (items.length > 1 && Math.abs(sum - net) > 0.01) return fail(`The material weights add up to ${sum} kg but the net weight is ${net} kg. Make them equal.`);
     }
+    if (items.some((it) => /BALE$/.test(it.materialName) && !(Number(it.bales) > 0))) return fail('Enter the number of bales.');
     setBusy(true);
     try {
       const w = await wmsService.create({
@@ -309,12 +309,12 @@ export default function WeighmentEntry() {
             <table className="wbc__table">
               <thead><tr><th>Bill No</th><th>Vehicle Number</th><th>Transaction Type</th><th>InvoiceDate</th><th>{partyKind === 'vendor' ? 'Vendor' : 'Party'} Name</th></tr></thead>
               <tbody>
-                {history.filter((h) => !q || JSON.stringify(h).toLowerCase().replace(/\s+/g, '').includes(q.toLowerCase().replace(/\s+/g, ''))).map((h) => (
+                {history.map((h) => (
                   <tr key={h.id} className={saved?.id === h.id ? 'is-active' : ''} onClick={() => openRow(h)}>
                     <td>{h.billNo}</td><td>{h.vehicleNumber}</td><td>{h.transactionType}</td><td>{fmtDate(h.createdAt)}</td><td>{h.partyName}</td>
                   </tr>
                 ))}
-                {history.length === 0 && <tr><td colSpan={5} className="wbc__empty">No entries yet.</td></tr>}
+                {history.length === 0 && <tr><td colSpan={5} className="wbc__empty">{q ? 'No matching bill.' : 'No entries yet.'}</td></tr>}
               </tbody>
             </table>
           </div>
@@ -347,8 +347,8 @@ export default function WeighmentEntry() {
               {items.map((it, i) => (
                 <tr key={it.id || i}>
                   <td>{i + 1}</td><td>{it.materialType}</td><td>{it.materialName}</td><td>{it.weighbridge}</td>
-                  <td>{fmt(it.grossWeight)}</td><td>{locked ? fmt(it.materialWeight) : <input type="number" min="0" step="0.01" value={it.materialWeight} aria-label="Material weight" onChange={(e) => setItems((l) => l.map((x, idx) => (idx === i ? { ...x, materialWeight: e.target.value } : x)))} />}</td>
-                  <td>{/BALE$/.test(it.materialName) && (locked ? '' : <input type="number" min="0" step="1" value={it.bales ?? ''} aria-label="Bales" onChange={(e) => setItems((l) => l.map((x, idx) => (idx === i ? { ...x, bales: e.target.value } : x)))} />)}</td>
+                  <td>{fmt(it.grossWeight)}</td><td>{locked || items.length === 1 ? fmt(locked ? it.materialWeight : materialWeight) : <input type="number" min="0" step="0.01" value={it.materialWeight} aria-label="Material weight" onChange={(e) => setItems((l) => l.map((x, idx) => (idx === i ? { ...x, materialWeight: e.target.value } : x)))} />}</td>
+                  <td>{/BALE$/.test(it.materialName) && (locked ? fmt(it.bales) : <input type="number" min="1" step="1" value={it.bales ?? ''} aria-label="Bales" onChange={(e) => setItems((l) => l.map((x, idx) => (idx === i ? { ...x, bales: e.target.value } : x)))} />)}</td>
                   <td>{locked ? fmt(it.rate) : <input type="number" min="0" value={it.rate} aria-label="Rate" onChange={(e) => editItem(i, 'rate', e.target.value)} />}</td>
                   <td>{locked ? fmt(it.rateAdjust) : <input type="number" value={it.rateAdjust} aria-label="Rate adjust" onChange={(e) => editItem(i, 'rateAdjust', e.target.value)} />}</td>
                   <td>{!locked && <button type="button" className="wbc__icon" aria-label="Edit rate" onClick={(e) => e.currentTarget.closest('tr').querySelector('input[aria-label="Rate"]')?.focus()}><Pencil size={12} aria-hidden="true" /></button>}</td>
@@ -375,18 +375,19 @@ export default function WeighmentEntry() {
             <tr><th>Supervisor</th><td>{saved.supervisorName || '-'}</td><th>Eway Bill</th><td>{saved.ewayBillNo || '-'}</td></tr>
           </tbody></table>
           <table className="wms-print__items">
-            <thead><tr><th>#</th><th>Material</th><th>Gross (kg)</th><th>Net (kg)</th>
+            <thead><tr><th>#</th><th>Material</th><th>Gross (kg)</th><th>Net (kg)</th>{saved.items.some((x) => x.bales) && <th>Bales</th>}
               {printMode === 'invoice' && <><th>Rate</th><th>Moisture %</th><th>Amount</th></>}</tr></thead>
             <tbody>
               {saved.items.map((it, i) => (
                 <tr key={it.id}>
-                  <td>{i + 1}</td><td>{it.materialName}</td><td>{fmt(it.grossWeight)}</td><td>{fmt(it.materialWeight)}</td>
+                  <td>{i + 1}</td><td>{it.materialName}</td><td>{fmt(it.grossWeight)}</td><td>{fmt(it.materialWeight)}</td>{saved.items.some((x) => x.bales) && <td>{it.bales ?? ''}</td>}
                   {printMode === 'invoice' && <><td>{fmt(it.finalRate)}</td><td>{fmt(it.moisture)}</td>
                     <td>{fmt(it.finalRate * it.materialWeight * (1 - Number(it.moisture || 0) / 100))}</td></>}
                 </tr>
               ))}
             </tbody>
           </table>
+          {printMode === 'invoice' && <p>Total amount: <strong>₹ {fmt(saved.items.reduce((s, it) => s + Math.round(it.finalRate * it.materialWeight * (1 - Number(it.moisture || 0) / 100) * 100) / 100, 0))}</strong></p>}
           <p>Gross {fmt(saved.grossWeight)} kg &minus; Tare {fmt(saved.tareWeight)} kg = <strong>Net {fmt(saved.materialWeight)} kg</strong></p>
           {saved.remarks && <p>Remarks: {saved.remarks}</p>}
         </div>

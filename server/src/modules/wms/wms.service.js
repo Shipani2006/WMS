@@ -108,7 +108,7 @@ export async function getWeighment(id) {
   const [items] = await pool.query(
     `SELECT id, material_id AS materialId, material_type AS materialType, material_name AS materialName,
             weighbridge, gross_weight AS grossWeight, material_weight AS materialWeight,
-            rate, rate_adjust AS rateAdjust, final_rate AS finalRate, moisture
+            rate, rate_adjust AS rateAdjust, final_rate AS finalRate, moisture, bales
        FROM wms_weighment_items WHERE weighment_id = ? ORDER BY id`,
     [id]
   );
@@ -300,11 +300,11 @@ export async function createWeighment(rawInput, req) {
       await conn.query(
         `INSERT INTO wms_weighment_items
            (weighment_id, material_id, material_type, material_name, weighbridge, gross_weight,
-            material_weight, rate, rate_adjust, final_rate, moisture)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            material_weight, rate, rate_adjust, final_rate, moisture, bales)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           id, it.materialId || null, it.materialType || null, String(it.materialName || '').slice(0, 150) || 'Material',
-          input.weighbridge, gross, it.materialWeight, rate, adjust, rate + adjust, it.moisture,
+          input.weighbridge, gross, it.materialWeight, rate, adjust, rate + adjust, it.moisture, BALE_MATERIALS.includes(String(it.materialName).trim()) && Number(it.bales) > 0 ? Number(it.bales) : null,
         ]
       );
     }

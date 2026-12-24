@@ -39,6 +39,7 @@ export default function LoadSheetReport() {
   const [to, setTo] = useState(today());
   const [balance, setBalance] = useState('');
   const [rows, setRows] = useState(null);
+  const [shown, setShown] = useState({ from: '', to: '' }); // the dates the rows belong to
   const [msg, setMsg] = useState(null);
 
   const search = async (e) => {
@@ -46,6 +47,7 @@ export default function LoadSheetReport() {
     setMsg(null);
     try {
       const data = await wmsService.loadSheets({ from, to, balance });
+      setShown({ from, to });
       setRows(data.map((r, i) => ({ ...r, sno: i + 1, loadDate: fmtDate(r.loadDate), balPayDate: fmtDate(r.balPayDate) })));
     } catch (err) {
       setMsg({ type: 'error', text: err.response?.data?.message || 'Could not load the report.' });
@@ -69,7 +71,7 @@ export default function LoadSheetReport() {
       </form>
       {rows && (
         <div className="wbc__panel">
-          <div className="wsx__title">Load Sheet Report &middot; {fmtDate(from)} to {fmtDate(to)}</div>
+          <div className="wsx__title">Load Sheet Report &middot; {fmtDate(shown.from)} to {fmtDate(shown.to)}</div>
           <SheetTable columns={COLUMNS} rows={rows} />
         </div>
       )}

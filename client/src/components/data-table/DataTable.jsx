@@ -21,7 +21,7 @@
  * For bigger lists add `serverSide`: the server then does the searching, sorting and paging. It gets
  * ?page=1&pageSize=10&search=...&sort=<column key>&dir=asc|desc and answers { [dataKey]: [...one page], total }.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 import { Alert, Loader } from '../ui-kit';
 import { api, getErrorMessage } from '../../services/api';
@@ -62,13 +62,15 @@ export default function DataTable({ endpoint, dataKey = 'items', columns, defaul
   }, [search, serverSide]);
 
   const paramsKey = JSON.stringify(params || {});
+  const latest = useRef(0); // a slow answer to an older search must not replace a newer one
   const reload = useCallback(() => {
     setError('');
+    const mine = ++latest.current;
     const extra = serverSide ? { page, pageSize, search: query, sort: sort.key || undefined, dir: sort.dir } : {};
     return api
       .get(endpoint, { params: { ...JSON.parse(paramsKey), ...extra } })
-      .then((res) => { setRows(res.data.data[dataKey] || []); setTotal(res.data.data.total ?? 0); setTruncated(Boolean(res.data.data.truncated)); })
-      .catch((err) => setError(getErrorMessage(err, "Couldn't load the data. Try again.")));
+      .then((res) => { if (mine !== latest.current) return; setRows(res.data.data[dataKey] || []); setTotal(res.data.data.total ?? 0); setTruncated(Boolean(res.data.data.truncated)); })
+      .catch((err) => mine === latest.current && setError(getErrorMessage(err, "Couldn't load the data. Try again.")));
   }, [endpoint, dataKey, paramsKey, serverSide, page, pageSize, query, sort.key, sort.dir]);
 
   useEffect(() => {

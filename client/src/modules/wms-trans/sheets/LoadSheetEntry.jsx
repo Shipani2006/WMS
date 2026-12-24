@@ -124,14 +124,14 @@ export default function LoadSheetEntry() {
             <Field label="Material Name" id="f-mat"><input id="f-mat" value={form.materialName} onChange={set('materialName')} maxLength={120} required /></Field>
             <Field label="Total Tonage" id="f-ton"><input id="f-ton" type="number" step="0.01" min="0" value={form.totalTonage} onChange={set('totalTonage')} required /></Field>
             <Field label="Deduction" id="f-ded"><input id="f-ded" type="number" step="0.01" min="0" value={form.deduction} onChange={set('deduction')} /></Field>
-            <Field label="Per Ton" id="f-pt"><input id="f-pt" type="number" min="0" value={form.perTon} onChange={set('perTon')} required /></Field>
+            <Field label="Per Ton" id="f-pt"><input id="f-pt" type="number" min="0" step="0.01" value={form.perTon} onChange={set('perTon')} required /></Field>
             <Field label="Round Off Amt" id="f-ro"><input id="f-ro" value={c.roundOff} readOnly /></Field>
             <Field label="Total Amount" id="f-ta"><input id="f-ta" value={fmt(c.totalAmount)} readOnly /></Field>
-            <Field label="Load Charge" id="f-lc"><input id="f-lc" type="number" min="0" value={form.loadCharge} onChange={set('loadCharge')} /></Field>
+            <Field label="Load Charge" id="f-lc"><input id="f-lc" type="number" min="0" step="0.01" value={form.loadCharge} onChange={set('loadCharge')} /></Field>
             <Field label="Lorry Adv" id="f-la"><input id="f-la" value={fmt(c.lorryAdv)} readOnly /></Field>
-            <Field label="Second Weighment Charges" id="f-sw"><input id="f-sw" type="number" min="0" value={form.secondWeighment} onChange={set('secondWeighment')} /></Field>
+            <Field label="Second Weighment Charges" id="f-sw"><input id="f-sw" type="number" min="0" step="0.01" value={form.secondWeighment} onChange={set('secondWeighment')} /></Field>
             <Field label="Adv/Bal Paybl" id="f-ap"><input id="f-ap" value={fmt(c.advPayable)} readOnly /></Field>
-            <Field label="Lorry Bal" id="f-lb"><input id="f-lb" type="number" min="0" value={form.lorryBal} onChange={set('lorryBal')} /></Field>
+            <Field label="Lorry Bal" id="f-lb"><input id="f-lb" type="number" min="0" step="0.01" value={form.lorryBal} onChange={set('lorryBal')} /></Field>
             <Field label="Bal Pay Date" id="f-bd"><input id="f-bd" type="date" value={form.balPayDate} onChange={set('balPayDate')} /></Field>
             <Field label="Adv Bal" id="f-ab"><input id="f-ab" value={fmt(c.advBal)} readOnly /></Field>
             <Field label="Account Name" id="f-an"><input id="f-an" value={form.accountName} onChange={set('accountName')} maxLength={120} /></Field>
