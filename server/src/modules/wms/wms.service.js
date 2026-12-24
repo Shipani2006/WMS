@@ -41,8 +41,15 @@ export async function getOptions() {
   const [parties] = await pool.query(
     'SELECT id, code, name, kind FROM wms_parties WHERE is_active = 1 ORDER BY name'
   );
+  // The materials of the WMS Trans Item Master (type = the item's group), plus the WMS materials it does not have.
+  // The two tables number their rows separately, so the WMS ones are moved up to keep every id in the list unique.
   const [materials] = await pool.query(
-    'SELECT id, name, material_type AS materialType FROM wms_materials WHERE is_active = 1 ORDER BY name'
+    `SELECT i.id, i.name, COALESCE((SELECT g.name FROM wms_group_items gi JOIN wms_groups g ON g.id = gi.group_id WHERE gi.item_id = i.id LIMIT 1), '') AS materialType
+       FROM wms_items i
+     UNION ALL
+     SELECT m.id + 1000000, m.name, m.material_type FROM wms_materials m
+      WHERE m.is_active = 1 AND NOT EXISTS (SELECT 1 FROM wms_items i WHERE i.name = m.name)
+     ORDER BY name`
   );
   const [supervisors] = await pool.query(
     `SELECT u.id, u.name FROM users u JOIN roles r ON r.id = u.role_id
@@ -199,11 +206,9 @@ export async function createWeighment(rawInput, req) {
   let party = null;
   let partnerId = null;
   if (input.partnerId) {
-    // customer / vendor picked from the Business Partner master
-    const wanted = input.transactionType === 'Purchase' ? 'Vendor' : 'Customer';
-    const [[bp]] = await pool.query('SELECT id, party_name AS name, party_type AS type, status FROM wms_business_partners WHERE id = ?', [input.partnerId]);
+    // any active partner from the Business Partner master, customer or vendor
+    const [[bp]] = await pool.query('SELECT id, party_name AS name, status FROM wms_business_partners WHERE id = ?', [input.partnerId]);
     if (!bp) throw new AppError('Selected customer / vendor was not found.', 400);
-    if (bp.type !== wanted) throw new AppError(`Select a ${wanted.toLowerCase()} for a ${input.transactionType.toLowerCase()}.`, 400);
     if (bp.status !== 'Active') throw new AppError('That party is inactive.', 400);
     party = { id: null, name: bp.name };
     partnerId = bp.id;
@@ -386,14 +391,15 @@ export async function deleteWeighment(id, req) {
   return { id };
 }
 
-/** Type-ahead for the weighment party box: active vendors (purchase) or customers (sales) from the Business Partner master. */
+/** Type-ahead for the weighment party box: all active partners from the Business Partner master. */
 export async function searchPartners({ kind = 'customer', q = '' } = {}) {
+  // every active partner in the master; the type that fits the transaction comes first
   const type = kind === 'vendor' ? 'Vendor' : 'Customer';
   const like = `%${String(q).trim()}%`;
   const [rows] = await pool.query(
-    `SELECT id, party_name AS name FROM wms_business_partners
-      WHERE party_type = ? AND status = 'Active' AND party_name LIKE ? ORDER BY party_name LIMIT 40`,
-    [type, like]
+    `SELECT id, party_name AS name, party_type AS type FROM wms_business_partners
+      WHERE status = 'Active' AND party_name LIKE ? ORDER BY party_type = ? DESC, party_name LIMIT 10000`,
+    [like, type]
   );
   return rows;
 }

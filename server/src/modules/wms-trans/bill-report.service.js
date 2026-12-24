@@ -97,9 +97,15 @@ export async function billLegs(billNo) {
        FROM wms_weighments w JOIN wms_weighment_items i ON i.weighment_id = w.id WHERE w.bill_no = ? ORDER BY i.id`,
     [no]
   );
-  const legs = items.map((r, i) => ({
-    sno: i + 1, supplier: r.partyName || bill.partyName, material: r.materialName, loadType: 'Load',
-    gross: Number(r.gross), tare: Number(r.gross) - Number(r.net), net: Number(r.net),
-  }));
+  // The bill has one gross / tare pair, so the materials are weighed one after another: each leg starts at the
+  // weight the one before it ended on, and the last leg ends on the bill's tare. A net entry has no gross / tare.
+  let left = Number(bill.loadWeight);
+  const legs = items.map((r, i) => {
+    const net = Number(r.net);
+    const gross = left > 0 ? left : 0;
+    const tare = left > 0 ? Math.round((gross - net) * 100) / 100 : 0;
+    left = tare;
+    return { sno: i + 1, supplier: r.partyName || bill.partyName, material: r.materialName, loadType: 'Load', gross, tare, net };
+  });
   return { bill: { ...bill, loadWeight: Number(bill.loadWeight), emptyWeight: Number(bill.emptyWeight), netWeight: Number(bill.netWeight) }, legs, hasLegs: legs.length > 0 };
 }
