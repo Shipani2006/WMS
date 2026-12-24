@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { PageHeader } from '../../../components/ui-kit';
 import { wmsService } from '../../wms/wmsService';
 import { fmtDate, today } from './format';
 import MultiSelect from './MultiSelect';
@@ -102,7 +103,7 @@ export function LooseItemsReport() {
 
   return (
     <div className="wbc">
-      <h1 className="wbc__crumb">Stock Available For Sale &gt; Loose Items Report&gt;</h1>
+      <PageHeader title="Loose Items Report" subtitle="Loose stock available for sale, by location, group and material" />
       {msg && <div className={`wbc__msg wbc__msg--${msg.type}`} role="status">{msg.text}</div>}
       <Filters asOf={asOf} setAsOf={setAsOf} onView={view} onClear={clear} busy={busy}>
         <MultiSelect id="st-loc" label="Location" options={opts.locations.map((l) => ({ value: String(l.id), label: l.name }))} value={locs} onChange={setLocs} error={errs.loc} />
@@ -190,7 +191,7 @@ export function BaleItemsReport() {
 
   return (
     <div className="wbc">
-      <h1 className="wbc__crumb">Stock Available For Sale &gt; Bale Items Report&gt;</h1>
+      <PageHeader title="Bale Items Report" subtitle="Baled stock available for sale, by location and material" />
       {msg && <div className={`wbc__msg wbc__msg--${msg.type}`} role="status">{msg.text}</div>}
       <Filters asOf={asOf} setAsOf={setAsOf} onView={view} onClear={clear} busy={busy}>
         <MultiSelect id="bt-loc" label="Location" options={opts.locations.map((l) => ({ value: String(l.id), label: l.name }))} value={locs} onChange={setLocs} error={errs.loc} />

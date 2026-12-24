@@ -8,8 +8,8 @@ import * as v from '../../utils/validate.js';
 import { AppError } from '../../utils/AppError.js';
 import { recordAudit } from '../audit-logs/audit-logs.service.js';
 import { BALE_MATERIALS, looseReport } from './stock.service.js';
+import { LOCATION_CODES, resolveLocation } from './wms.service.js';
 
-const SITE = { name: 'Bhosari- pune', code: 'BH' }; // the weighbridge site this app runs for (same as the BH/GP bills)
 const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const r2 = (v) => Math.round(v * 100) / 100;
 const SOURCE = 'conversion';
@@ -21,10 +21,12 @@ function financialYear(d = v.istNow()) {
   return `${String(s).slice(2)}${String(s + 1).slice(2)}`;
 }
 
-async function site(conn = pool) {
-  const [[loc]] = await conn.query('SELECT id, name FROM wms_locations WHERE name = ? LIMIT 1', [SITE.name]);
+/** The location this conversion belongs to: the signed-in person's own godown, or the one they chose. */
+async function site(input, req, conn = pool) {
+  const id = await resolveLocation(input || {}, req || {});
+  const [[loc]] = await conn.query('SELECT id, name FROM wms_locations WHERE id = ? LIMIT 1', [id]);
   if (!loc) throw new AppError('The weighbridge location is not set up.', 500);
-  return loc;
+  return { ...loc, code: LOCATION_CODES[id] };
 }
 
 export async function getOptions() {
@@ -33,8 +35,8 @@ export async function getOptions() {
 }
 
 /** Latest conversion bills of this site, newest first. deletable = made on this screen (has stock rows). */
-export async function listConversions() {
-  const loc = await site();
+export async function listConversions(query = {}, req = {}) {
+  const loc = await site(query, req);
   const [rows] = await pool.query(
     `SELECT c.id, c.bill_no AS billNo, DATE_FORMAT(c.bill_date, '%Y-%m-%d') AS billDate, c.from_material AS fromMaterial, c.to_material AS toMaterial, c.weight,
             EXISTS (SELECT 1 FROM wms_stock_entries e WHERE e.source = ? AND e.note COLLATE utf8mb4_unicode_ci = c.bill_no) AS deletable
@@ -68,12 +70,13 @@ export async function createConversion(input, req) {
   const total = r2(rows.reduce((a, r) => a + r.weight, 0));
   const fromText = names.join(', ').slice(0, 120);
 
+  const loc = await site(input, req);
   const conn = await pool.getConnection();
   let locked = false;
+  const lockName = `conv:${loc.id}`; // per location, so two godowns never wait on each other
   try {
-    await namedLock(conn, 'conv'); locked = true;
+    await namedLock(conn, lockName); locked = true;
     await conn.beginTransaction();
-    const loc = await site(conn);
     // Stock guard: converting more than the loose stock on hand needs an explicit OK (the app only sees ledger + van sheet stock).
     if (!input.allowShortage) {
       const onHand = await looseReport({ locationIds: [loc.id], itemIds: [...ids.values()], db: conn });
@@ -86,7 +89,7 @@ export async function createConversion(input, req) {
         throw new AppError(`Not enough stock: ${short.map((s) => `${s.materialName} has ${s.available} kg, needs ${s.needed} kg`).join('; ')}.`, 409, { shortage: short });
       }
     }
-    const prefix = `${SITE.code}/ASM/${financialYear()}/`;
+    const prefix = `${loc.code}/ASM/${financialYear()}/`;
     const [[m]] = await conn.query(
       "SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(bill_no, '/', -1) AS UNSIGNED)), 0) AS mx FROM wms_trans_bale_conversions WHERE bill_no LIKE ?", [`${prefix}%`]);
     const billNo = `${prefix}${String(Number(m.mx) + 1).padStart(4, '0')}`;
@@ -105,7 +108,7 @@ export async function createConversion(input, req) {
     await conn.rollback();
     throw e;
   } finally {
-    if (locked) await conn.query('SELECT RELEASE_LOCK(?)', ['conv']).catch(() => {});
+    if (locked) await conn.query('SELECT RELEASE_LOCK(?)', [lockName]).catch(() => {});
     conn.release();
   }
 }

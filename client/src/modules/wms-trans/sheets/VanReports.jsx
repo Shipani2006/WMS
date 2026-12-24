@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { PageHeader } from '../../../components/ui-kit';
 import { wmsService } from '../../wms/wmsService';
 import SheetTable from './SheetTable';
 import { fmt, fmtDate, monthStart, today } from './format';
@@ -6,7 +7,7 @@ import '../../wms/wms.css';
 
 const COMPANY = 'CLARITAS RECYCLERS PRIVATE LIMITED';
 
-function ReportShell({ crumb, title, load, columns, mapRows }) {
+function ReportShell({ title, subtitle, printTitle, load, columns, mapRows }) {
   const [locations, setLocations] = useState([]);
   const [from, setFrom] = useState(monthStart());
   const [to, setTo] = useState(today());
@@ -31,7 +32,7 @@ function ReportShell({ crumb, title, load, columns, mapRows }) {
 
   return (
     <div className="wbc">
-      <h1 className="wbc__crumb">{crumb}</h1>
+      <PageHeader title={title} subtitle={subtitle} />
       {msg && <div className={`wbc__msg wbc__msg--${msg.type}`} role="status">{msg.text}</div>}
       <form className="wbc__panel wsx__filters" onSubmit={search}>
         <div className="wsx__field"><label htmlFor="vr-from">From Date</label><input id="vr-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></div>
@@ -48,7 +49,7 @@ function ReportShell({ crumb, title, load, columns, mapRows }) {
       {rows && (
         <div className="wbc__panel">
           <div className="wsx__title">Company Name : {COMPANY}</div>
-          <div className="wsx__title">{title}</div>
+          <div className="wsx__title">{printTitle || title}</div>
           <div>Branch Name : {shown.loc} &nbsp; From - {fmtDate(shown.from)} &nbsp; To - {fmtDate(shown.to)}</div>
           <SheetTable columns={columns} rows={rows} rowKey="sno" />
         </div>
@@ -72,7 +73,7 @@ export function VanDetailReport() {
     { key: 'profit', label: 'Profit and Loss(Net)', align: 'right', total: true, render: (r) => money(r, 'profit') },
   ];
   return (
-    <ReportShell crumb="Van > Reports > Detail Report>" title="Van Sheet Report" load={wmsService.vanDetailReport} columns={columns}
+    <ReportShell title="Van Detail Report" subtitle="Every van trip of the chosen dates, with its expenses and profit" printTitle="Van Sheet Report" load={wmsService.vanDetailReport} columns={columns}
       mapRows={(d) => d.map((r, i) => ({ ...r, sno: i + 1, dateText: fmtDate(r.date) }))} />
   );
 }
@@ -85,7 +86,7 @@ export function VanMonthlyReport() {
     { key: 'profit', label: 'Profit/Loss', align: 'right', total: true, render: (r) => money(r, 'profit') },
   ];
   return (
-    <ReportShell crumb="Van > Reports > Monthly Summary Report>" title="Van Sheet Monthly Report" load={wmsService.vanMonthlyReport} columns={columns}
+    <ReportShell title="Van Monthly Summary Report" subtitle="Van trips totalled by month" printTitle="Van Sheet Monthly Report" load={wmsService.vanMonthlyReport} columns={columns}
       mapRows={(d) => d.map((r, i) => ({ ...r, sno: i + 1 }))} />
   );
 }

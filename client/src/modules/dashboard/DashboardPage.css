@@ -103,3 +103,7 @@
 .dtable .ell { max-width: 100px; }
 .dtable th { letter-spacing: 0.02em; }
 .dash__table-wrap { margin: 0 calc(var(--space-4) * -1); padding: 0 var(--space-4); }
+.dash__check { display: flex; gap: 10px; align-items: flex-start; padding: var(--space-3) var(--space-5); border-radius: var(--radius-lg); border: 1px solid var(--color-border); font-size: var(--font-size-sm); }
+.dash__check.is-ok { background: #eef8f1; border-color: #bfe3cb; color: #1d6b3a; }
+.dash__check.is-bad { background: #fdecec; border-color: #e0a3a3; color: #8a1c1c; }
+.dash__check ul { margin: 6px 0 0; padding-left: 18px; }

@@ -1,0 +1,14 @@
+{
+  "name": "claritas-e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:playwright": "playwright test",
+    "test:selenium": "node --test selenium/e2e.test.js",
+    "test": "npm run test:playwright && npm run test:selenium"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.0",
+    "selenium-webdriver": "^4.27.0"
+  }
+}

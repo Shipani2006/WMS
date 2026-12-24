@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { PageHeader } from '../../../components/ui-kit';
 import { wmsService } from '../../wms/wmsService';
 import SheetTable from './SheetTable';
 import { fmt, fmtDate, monthStart, num, printSlip, today } from './format';
+import { acceptedQty, kmExpenses } from './vanMath';
 import '../../wms/wms.css';
 
 const EXPENSES = [
@@ -58,7 +60,14 @@ export default function VanSheetEntry() {
 
   const c = useMemo(() => (sheet ? compute(sheet, items) : null), [sheet, items]);
   const locked = sheet?.status === 'submitted';
-  const set = (k) => (e) => setSheet((s) => ({ ...s, [k]: e.target.value }));
+  const set = (k) => (e) => setSheet((s) => {
+    const next = { ...s, [k]: e.target.value };
+    if (k === 'odometerStart' || k === 'odometerEnd') {
+      const km = num(next.odometerEnd) - num(next.odometerStart);
+      if (num(next.odometerEnd) > 0 && km > 0) Object.assign(next, kmExpenses(km)); // diesel = km x 15, maintenance = km x 4 (still editable)
+    }
+    return next;
+  });
 
   const open = async (r) => {
     try {
@@ -92,8 +101,9 @@ export default function VanSheetEntry() {
   /* ---- material row dialog ---- */
   const dset = (k) => (e) => setDlg((d) => {
     const row = { ...d.row, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value };
-    if (k === 'godownQty' && !row.interchange) row.acceptedQty = row.godownQty; // accepted follows godown qty unless "Quantity Interchange" is ticked
-    if (k === 'interchange' && !row.interchange) row.acceptedQty = row.godownQty;
+    // accepted = the lower of party and godown quantity, unless "Quantity Interchange" is ticked
+    if ((k === 'godownQty' || k === 'partyQty') && !row.interchange) row.acceptedQty = acceptedQty(row.partyQty, row.godownQty);
+    if (k === 'interchange' && !row.interchange) row.acceptedQty = acceptedQty(row.partyQty, row.godownQty);
     return { ...d, row };
   });
   const addRow = () => {
@@ -126,7 +136,7 @@ export default function VanSheetEntry() {
 
   return (
     <div className="wbc">
-      <h1 className="wbc__crumb">Van &gt; Van Sheet Entry&gt;</h1>
+      <PageHeader title="Van Sheet Entry" subtitle="What the van brought back: quantity, expenses and the trip profit" />
       {msg && <div className={`wbc__msg wbc__msg--${msg.type}`} role="status">{msg.text}</div>}
 
       {!sheet && (

@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Data entry flow: WMS to WMS Trans</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#eef1f6;font:14px/1.5 "Segoe UI",system-ui,sans-serif;color:#2b3243}
+header{background:#1e2a4a;color:#fff;padding:20px 28px}
+header h1{margin:0;font-size:19px}
+header p{margin:5px 0 0;font-size:12.5px;opacity:.8}
+main{max-width:1180px;margin:0 auto;padding:20px 16px 60px}
+
+.band{background:#fff;border:1px solid #d7dce6;border-radius:10px;padding:14px 16px 16px;position:relative}
+.band + .arrow{margin:0}
+.band-h{display:flex;align-items:center;gap:10px;margin:0 0 12px}
+.step{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700;font-size:13px;flex:none}
+.band-t{font-weight:700;font-size:15px}
+.band-s{font-size:12.5px;color:#5b6475;margin-left:auto;text-align:right}
+
+.row{display:grid;gap:10px}
+.c4{grid-template-columns:repeat(4,1fr)}
+.c3{grid-template-columns:repeat(3,1fr)}
+.c2{grid-template-columns:repeat(2,1fr)}
+@media(max-width:860px){.c4,.c3,.c2{grid-template-columns:1fr 1fr}}
+@media(max-width:560px){.c4,.c3,.c2{grid-template-columns:1fr}}
+
+.card{border:1px solid #d9dfea;border-left-width:4px;border-radius:7px;background:#f7f9fc;padding:9px 11px}
+.card h4{margin:0 0 5px;font-size:13px}
+.card ul{margin:0;padding-left:15px}
+.card li{font-size:12.2px;margin:2px 0;color:#49525f}
+.tag{display:inline-block;font-size:10.5px;letter-spacing:.3px;text-transform:uppercase;padding:1px 6px;border-radius:9px;margin-left:6px;vertical-align:1px}
+
+.green{border-left-color:#1e8a5a}.green h4{color:#17724b}
+.blue{border-left-color:#2f6fd0}.blue h4{color:#2259ab}
+.purple{border-left-color:#6b4fc4}.purple h4{color:#573db0}
+.amber{border-left-color:#c98a00}.amber h4{color:#9c6b00}
+
+.arrow{display:flex;align-items:center;justify-content:center;gap:12px;padding:10px 0}
+.arrow .line{width:2px;height:24px;background:#2f6fd0;position:relative}
+.arrow .line::after{content:"";position:absolute;left:-5px;bottom:-8px;border-left:6px solid transparent;border-right:6px solid transparent;border-top:9px solid #2f6fd0}
+.arrow em{font-style:italic;color:#5b6475;font-size:12.5px}
+
+.note{background:#fff8e6;border:1px solid #f0dcae;border-radius:7px;padding:9px 12px;font-size:12.5px;margin-top:12px;color:#6b5420}
+.note b{color:#8a6a00}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:#5b6475;margin:14px 2px 0}
+.key{display:flex;align-items:center;gap:6px}
+.sw{width:12px;height:12px;border-radius:3px}
+table{border-collapse:collapse;width:100%;margin-top:8px;font-size:12.3px}
+th{background:#1e2a4a;color:#fff;text-align:left;padding:6px 8px}
+td{border-bottom:1px solid #e3e7ef;padding:6px 8px;vertical-align:top}
+tr:nth-child(even) td{background:#f7f9fc}
+code{background:#eef1f6;border:1px solid #dde2ec;border-radius:3px;padding:0 4px;font-size:11.5px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Data entry flow: WMS &rarr; WMS Trans</h1>
+  <p>Where a number is typed, what it becomes, and which screen shows it &middot; 22 December 2026</p>
+</header>
+<main>
+
+<!-- 1 -->
+<div class="band">
+  <div class="band-h"><span class="step" style="background:#1e8a5a">1</span>
+    <span class="band-t">You set up the lists &mdash; in WMS Trans</span>
+    <span class="band-s">Masters &middot; done once, changed rarely</span></div>
+  <div class="row c4">
+    <div class="card green"><h4>Business Partner</h4><ul><li>Vendors and customers</li><li>GST, address, bank</li></ul></div>
+    <div class="card green"><h4>Group Master<br>Group Item Mapping</h4><ul><li>Materials</li><li>Which group each belongs to</li></ul></div>
+    <div class="card green"><h4>NetEntry Mapping</h4><ul><li>Materials Net Entry may use</li></ul></div>
+    <div class="card green"><h4>User Master<br>WMS Configuration</h4><ul><li>Users, roles, branches</li><li>Weighbridge machines</li></ul></div>
+  </div>
+  <div class="note"><b>No weight here.</b> These screens only decide what the weighbridge will be allowed to choose from.</div>
+</div>
+
+<div class="arrow"><em>WMS reads these lists into its dropdowns</em><span class="line"></span></div>
+
+<!-- 2 -->
+<div class="band">
+  <div class="band-h"><span class="step" style="background:#2f6fd0">2</span>
+    <span class="band-t">You enter the transaction &mdash; in WMS</span>
+    <span class="band-s">The only place a weight is captured</span></div>
+  <div class="row c4">
+    <div class="card blue"><h4>Weighbridge Entry</h4><ul>
+      <li>Vehicle, Purchase/Sales, Type</li><li>Vendor from the master</li>
+      <li><b>Load weight</b>, then <b>Empty weight</b></li><li>Materials, rate, moisture</li>
+      <li>Finish &rarr; bill <code>BH/GP/...</code></li></ul></div>
+    <div class="card blue"><h4>Purchase (Net Entry)</h4><ul>
+      <li>Vehicle, vendor</li><li><b>Net weight typed</b>, no weighing</li>
+      <li>Only NetEntry materials</li><li>E way bill no</li></ul></div>
+    <div class="card blue"><h4>Sales</h4><ul>
+      <li>Pick a <b>Sale Order No</b></li><li>Customer fills in by itself</li>
+      <li>Weights, Eway Bill No</li><li>Confirm, then Finish &rarr; <code>BH/DC/...</code></li></ul></div>
+    <div class="card blue"><h4>Conversion</h4><ul>
+      <li>From loose material + weight</li><li>To bale material</li>
+      <li>Convert &rarr; bill <code>BH/ASM/...</code></li></ul></div>
+  </div>
+  <div class="note"><b>Two rules on save.</b> Both weighings must be taken before a material can be added, and the material weights must add up to gross minus tare exactly.</div>
+</div>
+
+<div class="arrow"><em>one Finish writes all three at the same moment</em><span class="line"></span></div>
+
+<!-- 3 -->
+<div class="band">
+  <div class="band-h"><span class="step" style="background:#6b4fc4">3</span>
+    <span class="band-t">What the save creates</span>
+    <span class="band-s">Three records, written together or not at all</span></div>
+  <div class="row c3">
+    <div class="card purple"><h4>The bill <span class="tag" style="background:#ede9fa;color:#573db0">1 row</span></h4>
+      <ul><li>Bill number, lorry, vendor</li><li>Load, Empty, Net weight</li><li>Status: finished / confirmed</li></ul></div>
+    <div class="card purple"><h4>The materials <span class="tag" style="background:#ede9fa;color:#573db0">1 per line</span></h4>
+      <ul><li>Material and its weight</li><li>Rate, rate adjust, final rate</li><li>Moisture, bales</li></ul></div>
+    <div class="card purple"><h4>The stock <span class="tag" style="background:#ede9fa;color:#573db0">1 per line</span></h4>
+      <ul><li><b>+</b> for a purchase</li><li><b>&minus;</b> for a sale</li><li>Nothing for a Van purchase &mdash; the van sheet adds it later</li></ul></div>
+  </div>
+  <div class="note">The branch bill counter also moves on by one, and is never reused.</div>
+</div>
+
+<div class="arrow"><em>every report reads these three, and adds the old imported data on top</em><span class="line"></span></div>
+
+<!-- 4 -->
+<div class="band">
+  <div class="band-h"><span class="step" style="background:#c98a00">4</span>
+    <span class="band-t">Where it shows up &mdash; in WMS Trans</span>
+    <span class="band-s">Reports only read; they never change a weight</span></div>
+  <div class="row c4">
+    <div class="card amber"><h4>Summary &middot; Detail</h4><ul><li>One line per bill</li><li>Detail &rarr; Legs shows each weighing</li></ul></div>
+    <div class="card amber"><h4>Stock Report<br>Stock Available For Sale</h4><ul><li>The stock rows added up</li><li>Plus submitted van sheets</li></ul></div>
+    <div class="card amber"><h4>PartyWise Purchase</h4><ul><li>One line per material per vendor</li><li>The POP check against Zoho</li></ul></div>
+    <div class="card amber"><h4>Vehicle Transaction<br>Activity Log</h4><ul><li>The bills by lorry</li><li>Load, Empty, each material, Finish</li></ul></div>
+  </div>
+  <div class="note"><b>One bill, two shapes.</b> Summary and Detail count <i>bills</i>, so a bill with two materials is one line. Stock and PartyWise count <i>materials</i>, so the same bill is two lines.</div>
+</div>
+
+<!-- worked example -->
+<div class="band" style="margin-top:18px">
+  <div class="band-h"><span class="step" style="background:#1e2a4a">&#9654;</span>
+    <span class="band-t">A real bill, followed through</span>
+    <span class="band-s">Entered on 21 December 2026 and traced</span></div>
+  <table>
+    <tr><th>Step</th><th>What happened</th></tr>
+    <tr><td>Masters</td><td>Vendor <b>Demo Scrap Traders</b> added in WMS Trans &rarr; Business Partner</td></tr>
+    <tr><td>WMS</td><td>Lorry <b>TN22XY9090</b>: Load 11,952 &minus; Empty 4,546 = <b>7,406 kg</b>. Split Iron Scrap 5,000 + Copper Scrap 2,406</td></tr>
+    <tr><td>Saved</td><td>Bill <code>BH/GP/2627/00002</code>, two material rows, two stock rows</td></tr>
+    <tr><td>Summary</td><td><b>One</b> line: 11,952 / 4,546 / 7,406 &middot; Closed</td></tr>
+    <tr><td>Stock Report</td><td>Iron Scrap <b>7,946</b> (5,000 here + 2,946 from the earlier bill), Copper Scrap <b>2,406</b></td></tr>
+    <tr><td>PartyWise</td><td><b>Two</b> lines, one per material, both under Demo Scrap Traders</td></tr>
+  </table>
+</div>
+
+<div class="band" style="margin-top:18px">
+  <div class="band-h"><span class="step" style="background:#8a2f2f">!</span>
+    <span class="band-t">Where the flow breaks today</span></div>
+  <table>
+    <tr><th>Point</th><th>What is wrong</th></tr>
+    <tr><td>Sales</td><td>No screen creates a sale order. Two seeded ones left, then the Sales tab cannot be used</td></tr>
+    <tr><td>Conversion</td><td>The branch is hard-coded to Bhosari, so another godown's bales land in Bhosari</td></tr>
+    <tr><td>Weighbridge</td><td>Get Weight returns a made-up number, not a reading from the indicator</td></tr>
+    <tr><td>Rate</td><td>The Material Rate master is saved but never read; rates are typed on every bill</td></tr>
+    <tr><td>Zoho</td><td>Nothing is sent. The reports only show numbers somebody compares by hand</td></tr>
+  </table>
+</div>
+
+<div class="legend">
+  <span class="key"><span class="sw" style="background:#1e8a5a"></span>WMS Trans masters</span>
+  <span class="key"><span class="sw" style="background:#2f6fd0"></span>WMS entry</span>
+  <span class="key"><span class="sw" style="background:#6b4fc4"></span>What is stored</span>
+  <span class="key"><span class="sw" style="background:#c98a00"></span>WMS Trans reports</span>
+</div>
+
+</main>
+</body>
+</html>

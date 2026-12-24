@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { PageHeader } from '../../../components/ui-kit';
 import { wmsService } from '../../wms/wmsService';
 import SheetTable from './SheetTable';
 import '../../wms/wms.css';
@@ -93,7 +94,7 @@ export default function LoadSheetEntry() {
 
   return (
     <div className="wbc">
-      <h1 className="wbc__crumb">Load Sheet &gt; Entry Load Sheet&gt;</h1>
+      <PageHeader title="Entry Load Sheet" subtitle="Load sheets: lorry, transport and tonnage of each despatch" />
       {msg && <div className={`wbc__msg wbc__msg--${msg.type}`} role="status">{msg.text}</div>}
 
       {!form && (

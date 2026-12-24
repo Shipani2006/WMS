@@ -405,3 +405,9 @@
 .login__subtitle { color: #b9c9ec; }
 .login__help { margin: var(--space-5) 0 0; font-size: var(--font-size-xs); text-align: center; color: #9fb6e8; }
 .login__title { text-shadow: none; }
+
+/* Small screens: the form sits on top of the scene, so dim it and make the card more solid. */
+@media (max-width: 767px) {
+  .login > .login__scene { opacity: 0.3; }
+  .login__card { background: color-mix(in srgb, var(--color-secondary) 78%, var(--color-primary) 12%); }
+}

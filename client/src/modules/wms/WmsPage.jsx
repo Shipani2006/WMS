@@ -5,6 +5,7 @@ import { LogOut, Scale } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import ConversionEntry from './ConversionEntry';
 import PurchaseNetEntry from './PurchaseNetEntry';
+import SaleOrderMaster from './SaleOrderMaster';
 import SalesOrderEntry from './SalesOrderEntry';
 import WeighbridgeScene from './WeighbridgeScene';
 import WeighmentEntry from './WeighmentEntry';
@@ -14,6 +15,7 @@ import './wms.css';
 const SCREENS = [
   { key: 'entry', label: 'Weighbridge Entry', render: () => <WeighmentEntry /> },
   { key: 'conversion', label: 'Conversion', needsMoney: true, render: () => <ConversionEntry /> },
+  { key: 'sale-order', label: 'Sale Order', needsMoney: true, render: () => <SaleOrderMaster /> },
   { key: 'sales', label: 'Sales', render: () => <SalesOrderEntry /> },
   { key: 'purchase', label: 'Purchase(Net Entry)', render: () => <PurchaseNetEntry /> },
 ];

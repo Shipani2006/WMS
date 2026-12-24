@@ -1,136 +1,171 @@
-.section-menu__list { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+/*
+ * The page menu of a section (WMS Trans: Setting, Masters, Reports, Van, ...).
+ *
+ * It sits on the navy sidebar, so everything here is light-on-dark. Three
+ * levels, each one step quieter than the one above it:
+ *
+ *   group heading   medium weight, icon, chevron        - what the pages are about
+ *   page link       lighter, indented under a guide     - a page you can open
+ *   open page       filled pill with an accent bar      - where you are now
+ */
 
-/* Sub-items sit under a guide line so it is clear which group they belong to. */
-.section-menu__list--nested {
-  position: relative;
+/* ---- Lists -------------------------------------------------------------- */
+.section-menu__list {
+  display: flex;
+  flex-direction: column;
   gap: 2px;
-  margin: 4px 0 var(--space-2) var(--space-4);
-  padding-left: var(--space-3);
-  border-left: 2px solid var(--color-border);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
+.section-menu > .section-menu__list > li + li { margin-top: 2px; }
+
+/* Pages of a group sit indented, behind a guide line that ties them to it. */
+.section-menu__list--nested {
+  gap: 1px;
+  margin: 3px 0 10px 23px;
+  padding: 2px 0 2px 11px;
+  border-left: 1px solid rgba(255, 255, 255, 0.14);
+  animation: section-menu-open 0.16s ease-out;
+}
+
+@keyframes section-menu-open {
+  from { opacity: 0; transform: translateY(-3px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .section-menu__list--nested { animation: none; }
+}
+
+/* ---- Shared shape of a row ---------------------------------------------- */
 .section-menu__link,
 .section-menu__group {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: var(--space-2);
   width: 100%;
   min-height: 40px;
-  padding: var(--space-2) var(--space-3);
+  padding: 0 var(--space-3);
   border: 0;
-  border-radius: var(--radius-md);
-  background: none;
-  color: var(--color-menu-text);
+  border-radius: var(--radius-lg);
+  background: transparent;
   font: inherit;
-  font-size: var(--font-size-md);
   text-align: left;
   text-decoration: none;
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 
-/* Group headings: bold, on a tinted bar, so they stand apart from the pages. */
+.section-menu__lead {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.section-menu__lead > span {
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.section-menu__icon { flex-shrink: 0; }
+
+/* ---- Group headings ------------------------------------------------------ */
 .section-menu__group {
-  background: var(--color-neutral-soft);
-  color: var(--color-text);
-  font-weight: var(--font-weight-bold, 700);
-  font-size: var(--font-size-md);
-  letter-spacing: 0.01em;
-}
-.section-menu__group:hover { background: var(--color-menu-hover); box-shadow: inset 0 0 0 1px var(--color-border); }
-.section-menu__group[aria-expanded='true'] { background: var(--color-primary-soft); color: var(--color-primary-hover); }
-.section-menu__group svg { flex-shrink: 0; opacity: 0.85; }
-
-/* Pages */
-.section-menu__list--nested .section-menu__link { font-size: var(--font-size-sm); min-height: 36px; color: var(--color-menu-text); }
-.section-menu__link:hover { background: var(--color-menu-hover); color: var(--color-text); text-decoration: none; }
-
-/* The page you are on: filled pill with an accent bar on the left. */
-.section-menu__link--active,
-.section-menu__link--active:hover {
-  background: var(--color-primary);
-  color: var(--color-on-primary);
+  color: #d5dbeb;
+  font-size: 13.5px;
   font-weight: var(--font-weight-semibold);
-  box-shadow: 0 2px 6px var(--color-focus-ring);
 }
 
-.section-menu__link:focus-visible,
-.section-menu__group:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+.section-menu__group .section-menu__icon { color: #8fb8ff; }
 
-/* ---- Colour per group: each heading, its guide line and its active page share one colour ---- */
-.section-menu > .section-menu__list > li { --tab: var(--color-primary); --tab-soft: var(--color-primary-soft); --tab-dark: var(--color-primary-hover); --tab-bright: var(--color-primary); }
+/* The chevron is a hint, not a label: it stays quiet until the row is used. */
+.section-menu__group > svg {
+  flex-shrink: 0;
+  opacity: 0.5;
+  transition: opacity 0.15s ease;
+}
 
-.section-menu__group { background: var(--tab-soft, var(--color-neutral-soft)); color: var(--tab-dark, var(--color-text)); border-left: 4px solid var(--tab, var(--color-primary)); }
-.section-menu__group:hover { background: var(--tab-soft, var(--color-menu-hover)); box-shadow: inset 0 0 0 1px var(--tab, var(--color-border)); }
-.section-menu__group[aria-expanded='true'] { background: var(--tab, var(--color-primary)); color: #fff; }
-.section-menu__list--nested { border-left-color: var(--tab, var(--color-border)); }
-.section-menu__list--nested .section-menu__link:hover { background: var(--tab-soft, var(--color-menu-hover)); color: var(--tab-dark, var(--color-text)); }
-.section-menu__list--nested .section-menu__link--active,
-.section-menu__list--nested .section-menu__link--active:hover { background: var(--tab, var(--color-primary)); color: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18); }
+.section-menu__group:hover { background: rgba(255, 255, 255, 0.07); color: #fff; }
+.section-menu__group:hover > svg { opacity: 0.85; }
+.section-menu__group[aria-expanded='true'] { background: rgba(255, 255, 255, 0.06); color: #fff; }
+.section-menu__group[aria-expanded='true'] > svg { opacity: 0.8; }
 
-/* ---- On the coloured sidebar: light text, glassy group bars, solid white active page ---- */
-.section-menu__link { color: rgba(255, 255, 255, 0.92); }
-.section-menu__group { background: rgba(255, 255, 255, 0.12); color: #fff; border-left-color: var(--tab-bright, #fff); }
-.section-menu__group:hover { background: rgba(255, 255, 255, 0.22); box-shadow: none; }
-.section-menu__group[aria-expanded='true'] { background: var(--tab, #408dfb); color: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); }
-.section-menu__list--nested { border-left-color: rgba(255, 255, 255, 0.4); }
-.section-menu__link:hover,
-.section-menu__list--nested .section-menu__link:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
-.section-menu__list--nested .section-menu__link--active,
-.section-menu__list--nested .section-menu__link--active:hover { background: #fff; color: var(--tab-dark, #1d4ed8); font-weight: 700; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); }
-.section-menu__link:focus-visible,
-.section-menu__group:focus-visible { outline-color: #fff; }
-.section-menu__list--nested .section-menu__link { color: rgba(255, 255, 255, 0.95); }
-.section-menu__list--nested .section-menu__link.section-menu__link--active,
-.section-menu__list--nested .section-menu__link.section-menu__link--active:hover { color: var(--tab-dark, #1d4ed8); }
+/* The group holding the page you are on stays marked even when it is folded,
+   so the sidebar still says where you are after you collapse it. */
+.section-menu__group--current { color: #fff; }
+.section-menu__group--current .section-menu__lead > span { font-weight: var(--font-weight-bold); }
 
-/* ---- Same navy + blue as the top bar ---- */
-.section-menu__group { background: var(--color-secondary-light); }
-.section-menu__group:hover { background: var(--color-secondary-light); box-shadow: inset 0 0 0 1px var(--color-primary); }
-.section-menu__link:hover,
-.section-menu__list--nested .section-menu__link:hover { background: var(--color-secondary-light); }
-.section-menu__list--nested { border-left-color: var(--color-secondary-light); }
-.section-menu__list--nested .section-menu__link.section-menu__link--active,
-.section-menu__list--nested .section-menu__link.section-menu__link--active:hover { background: var(--color-primary); color: var(--color-on-primary); }
+/* ---- Page links ---------------------------------------------------------- */
+.section-menu__list--nested .section-menu__link {
+  position: relative;
+  min-height: 34px;
+  border-radius: 7px;
+  color: #a9b2c9;
+  font-size: 13px;
+  font-weight: var(--font-weight-medium);
+}
 
-/* icon + label on the left, chevron on the right */
-.section-menu__lead { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
-.section-menu__icon { flex-shrink: 0; opacity: 0.9; }
+.section-menu__list--nested .section-menu__link .section-menu__icon { opacity: 0.75; }
 .section-menu__list--nested .section-menu__icon { width: 15px; height: 15px; }
 
-/* =====================================================================
-   Professional pass: quiet group headings, thin guide line, soft active state.
-   (.sidebar prefix makes these win over the earlier tinted-bar styles.)
-   ===================================================================== */
-.sidebar .section-menu > .section-menu__list { gap: 2px; }
-.sidebar .section-menu > .section-menu__list > li + li { margin-top: 2px; }
+.section-menu__link:hover { background: rgba(255, 255, 255, 0.07); color: #fff; }
+.section-menu__link:hover .section-menu__icon { opacity: 1; }
 
-.sidebar .section-menu__group {
-  min-height: 40px; padding: 0 var(--space-3); border: 0; border-left: 0; border-radius: 8px;
-  background: transparent; box-shadow: none; color: #d5dbeb; font-size: 13.5px; font-weight: 600; letter-spacing: 0;
+/* The page you are on. */
+.section-menu__list--nested .section-menu__link--active,
+.section-menu__list--nested .section-menu__link--active:hover {
+  background: rgba(64, 141, 251, 0.22);
+  color: #fff;
+  font-weight: var(--font-weight-semibold);
 }
-.sidebar .section-menu__group:hover { background: rgba(255, 255, 255, 0.07); color: #fff; box-shadow: none; }
-.sidebar .section-menu__group[aria-expanded='true'] { background: rgba(255, 255, 255, 0.06); color: #fff; box-shadow: none; }
-.sidebar .section-menu__group .section-menu__icon { color: #8fb8ff; opacity: 1; }
-.sidebar .section-menu__group > svg { opacity: 0.55; }
 
-.sidebar .section-menu__list--nested { margin: 2px 0 8px 22px; padding: 2px 0 2px 10px; gap: 1px; border-left: 1px solid rgba(255, 255, 255, 0.12); }
-.sidebar .section-menu__list--nested .section-menu__link {
-  position: relative; min-height: 34px; padding: 0 var(--space-3); border-radius: 7px;
-  background: transparent; box-shadow: none; color: #a9b2c9; font-size: 13px; font-weight: 500;
+.section-menu__list--nested .section-menu__link--active .section-menu__icon { color: #8fb8ff; opacity: 1; }
+
+/* An accent bar replacing that stretch of the guide line. */
+.section-menu__list--nested .section-menu__link--active::before {
+  content: '';
+  position: absolute;
+  left: -12px;
+  top: 5px;
+  bottom: 5px;
+  width: 3px;
+  border-radius: var(--radius-full);
+  background: #408dfb;
 }
-.sidebar .section-menu__list--nested .section-menu__link .section-menu__icon { opacity: 0.75; }
-.sidebar .section-menu__list--nested .section-menu__link:hover { background: rgba(255, 255, 255, 0.07); color: #fff; }
-.sidebar .section-menu__list--nested .section-menu__link--active,
-.sidebar .section-menu__list--nested .section-menu__link--active:hover { background: rgba(64, 141, 251, 0.2); color: #fff; font-weight: 600; box-shadow: none; }
-.sidebar .section-menu__list--nested .section-menu__link--active::before { content: ''; position: absolute; left: -11px; top: 6px; bottom: 6px; width: 3px; border-radius: 3px; background: #408dfb; }
-.sidebar .section-menu__list--nested .section-menu__link--active .section-menu__icon { color: #8fb8ff; opacity: 1; }
 
-/* plain (ungrouped) pages */
-.sidebar .section-menu > .section-menu__list > li > .section-menu__link { min-height: 40px; border-radius: 8px; color: #d5dbeb; font-weight: 600; }
-.sidebar .section-menu > .section-menu__list > li > .section-menu__link:hover { background: rgba(255, 255, 255, 0.07); color: #fff; }
-.sidebar .section-menu > .section-menu__list > li > .section-menu__link--active { background: rgba(64, 141, 251, 0.2); color: #fff; box-shadow: none; }
+/* ---- Pages with no group ------------------------------------------------- */
+.section-menu > .section-menu__list > li > .section-menu__link {
+  min-height: 40px;
+  color: #d5dbeb;
+  font-size: 13.5px;
+  font-weight: var(--font-weight-semibold);
+}
 
-.sidebar .section-menu__lead { gap: 11px; }
-.sidebar .section-menu__lead > span { line-height: 1.25; }
-.sidebar .sidebar__section-title { margin: var(--space-3) var(--space-3) var(--space-2); font-size: 11px; letter-spacing: 0.12em; color: #7f89a6; }
+.section-menu > .section-menu__list > li > .section-menu__link .section-menu__icon { color: #8fb8ff; }
+.section-menu > .section-menu__list > li > .section-menu__link--active,
+.section-menu > .section-menu__list > li > .section-menu__link--active:hover {
+  background: rgba(64, 141, 251, 0.22);
+  color: #fff;
+}
+
+/* ---- Keyboard ------------------------------------------------------------ */
+.section-menu__link:focus-visible,
+.section-menu__group:focus-visible {
+  outline: 2px solid #8fb8ff;
+  outline-offset: -2px;
+}
+
+/* ---- Section caption above the menu -------------------------------------- */
+.sidebar .sidebar__section-title {
+  margin: var(--space-3) var(--space-3) var(--space-2);
+  color: #7f89a6;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+}
+

@@ -16,18 +16,22 @@ function DeleteButton({ row, onDone }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [reason, setReason] = useState('');
   async function remove() {
+    if (reason.trim().length < 5) { setError('Enter the reason for deleting the bale (at least 5 characters).'); return; }
     setBusy(true); setError('');
-    try { await api.delete(`/wms-trans/delete-bale/${row.id}`); setOpen(false); onDone(); } catch (e) { setError(getErrorMessage(e, "Couldn't delete the bale.")); } finally { setBusy(false); }
+    try { await api.delete(`/wms-trans/delete-bale/${row.id}`, { data: { reason: reason.trim() } }); setOpen(false); onDone(); } catch (e) { setError(getErrorMessage(e, "Couldn't delete the bale.")); } finally { setBusy(false); }
   }
   return (
     <>
-      <Button size="sm" variant="danger" icon={Trash2} onClick={() => { setError(''); setOpen(true); }}>Delete</Button>
+      <Button size="sm" variant="danger" icon={Trash2} onClick={() => { setError(''); setReason(''); setOpen(true); }}>Delete</Button>
       {open && (
         <Modal title="Are you sure?" size="sm" onClose={busy ? undefined : () => setOpen(false)}
-          footer={<><Button variant="ghost" onClick={() => setOpen(false)} disabled={busy}>Cancel</Button><Button variant="danger" onClick={remove} loading={busy}>Confirm</Button></>}>
+          footer={<><Button variant="ghost" onClick={() => setOpen(false)} disabled={busy}>Cancel</Button><Button variant="danger" onClick={remove} loading={busy} disabled={reason.trim().length < 5}>Confirm</Button></>}>
           {error && <Alert tone="danger">{error}</Alert>}
           <p>Delete bale <strong>{row.baleNo}</strong> ({row.materialName}, {w(row.weight)} kg)? Once deleted it will not be recovered.</p>
+          <Input label="Reason for deleting (required)" value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />
+          <p style={{ fontSize: 12, opacity: 0.7, marginTop: 6 }}>The reason is saved in the Activity Log with your name.</p>
         </Modal>
       )}
     </>

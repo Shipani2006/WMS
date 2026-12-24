@@ -5,7 +5,7 @@ import './wms.css';
 
 const EMPTY = {
   vehicleNumber: '', transactionType: '', locationType: '', partnerId: '', partyName: '', weighType: '',
-  weighbridge: 'Weighment One', materialId: '', weight: 0, supervisorName: '', remarks: '',
+  weighbridge: 'Weighment One', materialId: '', weight: 0, supervisorName: '', remarks: '', ewayBillNo: '',
 };
 
 const fmt = (n) => Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
@@ -123,7 +123,7 @@ export default function WeighmentEntry() {
       const w = await wmsService.create({
         vehicleNumber: form.vehicleNumber, transactionType: form.transactionType, locationType: form.locationType,
         partnerId: Number(form.partnerId), supervisorName: form.supervisorName, weighbridge: form.weighbridge,
-        grossWeight: gross, tareWeight: tare, remarks: form.remarks,
+        grossWeight: gross, tareWeight: tare, remarks: form.remarks, ewayBillNo: form.ewayBillNo,
         items: items.map((it) => ({ ...it, ...(items.length === 1 ? { materialWeight } : {}), rate: Number(it.rate) || 0, rateAdjust: Number(it.rateAdjust) || 0, moisture: Number(it.moisture) || 0 })),
       });
       setSaved(w);
@@ -149,7 +149,7 @@ export default function WeighmentEntry() {
       setForm({
         ...EMPTY, vehicleNumber: w.vehicleNumber, transactionType: w.transactionType, locationType: w.locationType,
         partnerId: w.partnerId || '', partyName: w.partyName || '', weighbridge: w.weighbridge, supervisorName: w.supervisorName || '',
-        remarks: w.remarks || '', weight: Number(w.tareWeight),
+        remarks: w.remarks || '', weight: Number(w.tareWeight), ewayBillNo: w.ewayBillNo || '',
       });
       setMsg(null);
     } catch {
@@ -242,6 +242,10 @@ export default function WeighmentEntry() {
                 </select>
               </div>
               <div className="wbc__row"><label>No Of Material</label><input aria-label="No Of Material" value={items.length} readOnly /></div>
+              <div className="wbc__row">
+                <label htmlFor="wb-eway">E way bill no</label>
+                <input id="wb-eway" value={form.ewayBillNo} onChange={set('ewayBillNo')} maxLength={30} disabled={locked} />
+              </div>
               <div className="wbc__row"><label>Type</label><input aria-label="Type" value={direction} readOnly /></div>
               <div className="wbc__row"><label>Material Weight</label><output className="wbc__big">{fmt(saved ? saved.materialWeight : materialWeight)}</output></div>
               <div className="wbc__row"><label>Gross Weight</label><output className="wbc__big">{fmt(gross)}</output></div>
@@ -288,6 +292,13 @@ export default function WeighmentEntry() {
       {/* ---------- Details ---------- */}
       <div className="wbc__details">
         <div className="wbc__legend">Details</div>
+        {(() => {
+          const sum = Math.round(items.reduce((s, it) => s + Number(it.materialWeight || 0), 0) * 100) / 100;
+          const net = Math.round(materialWeight * 100) / 100;
+          return items.length > 1 && !locked && Math.abs(sum - net) > 0.5
+            ? <div className="wbc__mismatch" role="alert">Weight mismatch: the materials add up to {fmt(sum)} kg but gross &minus; tare is {fmt(net)} kg (difference {fmt(sum - net)} kg). Make them equal before you finish.</div>
+            : null;
+        })()}
         <div className="wbc__tablewrap">
           <table className="wbc__table">
             <thead>

@@ -24,11 +24,14 @@
     "qa": "node tests/api.test.mjs && node tests/security.test.mjs && node tests/fixes.test.mjs",
     "db:import:bills": "node database/import-bills.js",
     "db:import:bales": "node database/import-bale-data.js",
-    "db:import:more": "node database/import-more-data.js"
+    "db:import:more": "node database/import-more-data.js",
+    "test": "node --test tests/unit.test.js",
+    "test:api": "node --test tests/api.test.js",
+    "test:integration": "node --test tests/integration.test.js",
+    "test:all": "node --test tests/"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
-    "claritas-transport": "file:..",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "exceljs": "^4.4.0",

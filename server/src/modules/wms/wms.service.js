@@ -7,6 +7,7 @@ import * as v from '../../utils/validate.js';
 import { stockReport } from '../wms-trans/bale-report.service.js';
 import { BALE_MATERIALS } from './stock.service.js';
 import { recordAudit } from '../audit-logs/audit-logs.service.js';
+import { reconcile } from './reconcile.js';
 
 export const BRIDGES = ['Weighment One', 'Weighment Two'];
 export const LOCATION_TYPES = ['Godown', 'Van', 'Inter Godown', 'Outside'];
@@ -20,7 +21,7 @@ export const LOCATION_CODES = { 1: 'CH', 2: 'MV', 3: 'KD', 4: 'PD', 5: 'CO', 6: 
 const DEFAULT_LOCATION = 10;
 
 /** The location a bill belongs to: a signed-in godown person works at their own location; admin / head / supervisor may choose one. */
-async function resolveLocation(input, req) {
+export async function resolveLocation(input, req) {
   const asked = input.locationId === undefined || input.locationId === null || input.locationId === '' ? 0 : Number(input.locationId);
   if (Number.isNaN(asked)) throw new AppError('Choose a valid location.', 400);
   if (req.user?.role !== 'godown' && asked && !LOCATION_CODES[asked]) throw new AppError('Choose a valid location.', 400);
@@ -106,7 +107,8 @@ export async function getWeighment(id) {
        FROM wms_weighment_items WHERE weighment_id = ? ORDER BY id`,
     [id]
   );
-  return { ...w, items };
+  // gross - tare against the sum of the per-material weights: a difference is flagged, never silently accepted
+  return { ...w, items, reconciliation: reconcile(w.materialWeight, items) };
 }
 
 export async function createWeighment(rawInput, req) {
@@ -349,11 +351,11 @@ export async function updateDispatch(id, { ewayBillNo, dispatchedAt }, req) {
 }
 
 /** Open sale orders with their item lists, for the "Sales Order To Sales" screen. */
-export async function listSaleOrders() {
+export async function listSaleOrders({ includeClosed = false } = {}) {
   const [orders] = await pool.query(
-    `SELECT so.id, so.order_no AS orderNo, so.order_date AS orderDate, so.party_id AS partyId, p.name AS customerName
+    `SELECT so.id, so.order_no AS orderNo, so.order_date AS orderDate, so.party_id AS partyId, so.status, p.name AS customerName
        FROM wms_sale_orders so JOIN wms_parties p ON p.id = so.party_id
-      WHERE so.status = 'open' ORDER BY so.order_date DESC, so.id DESC`
+      ${includeClosed ? '' : "WHERE so.status = 'open'"} ORDER BY so.order_date DESC, so.id DESC`
   );
   if (orders.length === 0) return [];
   const [items] = await pool.query(
@@ -362,6 +364,80 @@ export async function listSaleOrders() {
     [orders.map((o) => o.id)]
   );
   return orders.map((o) => ({ ...o, items: items.filter((i) => i.saleOrderId === o.id) }));
+}
+
+/**
+ * Raise a sale order, so the "Sales Order To Sales" screen has something to weigh against.
+ * Until this existed the only sale orders were the two put there by migration 102.
+ */
+export async function createSaleOrder(input, req) {
+  const partyId = Number(input.partyId) || 0;
+  const [[party]] = await pool.query("SELECT id, name FROM wms_parties WHERE id = ? AND is_active = 1", [partyId]);
+  if (!party) throw new AppError('Choose a customer.', 400);
+
+  const orderDate = v.str(input.orderDate, 10, 'Order date', { required: true, pattern: /^\d{4}-\d{2}-\d{2}$/, patternMessage: 'Order date must be yyyy-mm-dd.' });
+  const list = Array.isArray(input.items) ? input.items : [];
+  if (list.length === 0) throw new AppError('Add at least one material.', 400);
+  if (list.length > 100) throw new AppError('Too many rows.', 400);
+
+  const rows = list.map((it) => ({ name: String(it.itemName || '').trim(), qty: Math.round((Number(it.qty) || 0) * 100) / 100 }));
+  if (rows.some((r) => !r.name)) throw new AppError('Select the material in every row.', 400);
+  if (rows.some((r) => !(r.qty > 0))) throw new AppError('Quantity must be more than 0.', 400);
+  if (rows.some((r) => r.qty > 1_000_000)) throw new AppError('Quantity is too large (most 1,000,000 kg per row).', 400);
+
+  const names = [...new Set(rows.map((r) => r.name))];
+  const [known] = await pool.query('SELECT id, name FROM wms_materials WHERE name IN (?)', [names]);
+  const ids = new Map(known.map((k) => [k.name, k.id]));
+  if (names.some((nm) => !ids.has(nm))) throw new AppError('Unknown material in the list.', 400);
+
+  const conn = await pool.getConnection();
+  let locked = false;
+  try {
+    const [[g]] = await conn.query('SELECT GET_LOCK(?, 10) AS ok', ['sale-order']);
+    if (!Number(g.ok)) throw new AppError('The system is busy. Try again.', 503);
+    locked = true;
+    await conn.beginTransaction();
+    const prefix = `SO/${financialYear()}/`;
+    const [[m]] = await conn.query(
+      "SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(order_no, '/', -1) AS UNSIGNED)), 0) AS mx FROM wms_sale_orders WHERE order_no LIKE ?",
+      [`${prefix}%`]
+    );
+    const orderNo = `${prefix}${String(Number(m.mx) + 1).padStart(4, '0')}`;
+    const [r] = await conn.query(
+      "INSERT INTO wms_sale_orders (order_no, order_date, party_id, status) VALUES (?, ?, ?, 'open')",
+      [orderNo, orderDate, party.id]
+    );
+    await conn.query('INSERT INTO wms_sale_order_items (sale_order_id, material_id, item_name, qty) VALUES ?', [
+      rows.map((x) => [r.insertId, ids.get(x.name), x.name, x.qty]),
+    ]);
+    await recordAudit({
+      req, conn, module: 'wms', action: 'created',
+      summary: `Sale order ${orderNo} for ${party.name}, ${rows.length} material(s)`,
+      recordType: 'wms_sale_orders', recordId: r.insertId, recordLabel: orderNo,
+    });
+    await conn.commit();
+    return { id: r.insertId, orderNo, orderDate, partyId: party.id, customerName: party.name, items: rows };
+  } catch (e) {
+    await conn.rollback();
+    throw e;
+  } finally {
+    if (locked) await conn.query('SELECT RELEASE_LOCK(?)', ['sale-order']).catch(() => {});
+    conn.release();
+  }
+}
+
+/** An order that has not been weighed against yet can be withdrawn. */
+export async function deleteSaleOrder(id, req) {
+  const [[so]] = await pool.query('SELECT id, order_no AS orderNo, status FROM wms_sale_orders WHERE id = ?', [Number(id)]);
+  if (!so) throw new AppError('Sale order not found.', 404);
+  const [[used]] = await pool.query('SELECT COUNT(*) AS n FROM wms_weighments WHERE sale_order_id = ?', [so.id]);
+  if (Number(used.n) > 0) throw new AppError('This order has already been weighed against, so it cannot be deleted.', 409);
+  await pool.query('DELETE FROM wms_sale_orders WHERE id = ?', [so.id]); // items go with it (ON DELETE CASCADE)
+  await recordAudit({
+    req, module: 'wms', action: 'deleted', summary: `Sale order ${so.orderNo} deleted`,
+    recordType: 'wms_sale_orders', recordId: so.id, recordLabel: so.orderNo,
+  });
+  return { id: so.id };
 }
 
 /** "Confirm" button: locks a finished bill. */

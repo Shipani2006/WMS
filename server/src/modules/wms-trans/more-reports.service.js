@@ -104,10 +104,13 @@ export async function stockBaleMaterials() {
   return m.map((r) => r.name);
 }
 export async function deleteBale(req, id) {
+  // a bale is only deleted with a written reason, which is kept in the audit log (the old screen asked for none)
+  const reason = text(req.body?.reason, 300);
+  if (reason.length < 5) throw new AppError('Enter the reason for deleting the bale (at least 5 characters).', 400);
   const [[b]] = await pool.query("SELECT id, bale_no AS baleNo, weight, material_name AS materialName, location_id AS locationId FROM wms_trans_bales WHERE id = ? AND status <> 'Billed'", [Number(id)]);
   if (!b) throw new AppError('Bale not found, or it is already billed.', 404);
   await pool.query('DELETE FROM wms_trans_bales WHERE id = ?', [b.id]);
-  await recordAudit({ req, module: 'wms-trans', action: 'deleted', summary: `Deleted bale ${b.baleNo} (${b.materialName}, ${b.weight} kg)`, recordType: 'wms_trans_bales', recordId: b.id, recordLabel: `Bale ${b.baleNo}`, oldValues: b, newValues: null });
+  await recordAudit({ req, module: 'wms-trans', action: 'deleted', summary: `Deleted bale ${b.baleNo} (${b.materialName}, ${b.weight} kg). Reason: ${reason}`, recordType: 'wms_trans_bales', recordId: b.id, recordLabel: `Bale ${b.baleNo}`, oldValues: b, newValues: { reason } });
 }
 
 // ---------------- Activity Log ----------------

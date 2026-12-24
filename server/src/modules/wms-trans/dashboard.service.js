@@ -6,6 +6,7 @@ import { pool } from '../../config/db.js';
 import { istNow } from '../../utils/validate.js';
 import { ALL_BILLS } from './bill-report.service.js';
 import * as van from '../wms/van.service.js';
+import { TOLERANCE_KG } from '../wms/reconcile.js';
 
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const num = (v) => Number(v) || 0;
@@ -59,6 +60,12 @@ export async function getDashboard({ locationId = 0 } = {}) {
 
   const [[partners]] = await pool.query("SELECT SUM(party_type='Vendor') AS vendors, SUM(party_type='Customer') AS customers FROM wms_business_partners WHERE status = 'Active'");
 
+  // bills whose net weight is not the sum of their material weights (PRD: mismatches are surfaced on the dashboard)
+  const [mismatch] = await pool.query(
+    `SELECT w.bill_no AS billNo, w.material_weight AS netWeight, SUM(i.material_weight) AS itemsTotal
+       FROM wms_weighments w JOIN wms_weighment_items i ON i.weighment_id = w.id
+      GROUP BY w.id, w.bill_no, w.material_weight HAVING ABS(w.material_weight - SUM(i.material_weight)) > ? ORDER BY w.id DESC LIMIT 10`, [TOLERANCE_KG]);
+
   return {
     asOf: today,
     today: { bills: num(day.bills), kg: num(day.kg) },
@@ -70,5 +77,6 @@ export async function getDashboard({ locationId = 0 } = {}) {
     recent: recent.map((r) => ({ ...r, netWeight: num(r.netWeight) })),
     van: { openOrders: num(orders.open), ordersThisMonth: num(orders.total), draftSheets: num(sheets.draft), submittedSheets: vanReport.length, profit: Math.round(vanProfit * 100) / 100, kgs: Math.round(vanKgs * 100) / 100 },
     partners: { vendors: num(partners.vendors), customers: num(partners.customers) },
+    weightMismatches: mismatch.map((r) => ({ billNo: r.billNo, netWeight: num(r.netWeight), itemsTotal: num(r.itemsTotal), difference: Math.round((num(r.itemsTotal) - num(r.netWeight)) * 100) / 100 })),
   };
 }

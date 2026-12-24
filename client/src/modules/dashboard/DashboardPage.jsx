@@ -1,7 +1,7 @@
 /** Dashboard: operations overview of WMS bills and Van purchases. */
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowDownRight, ArrowRight, ArrowUpRight, FileText, IndianRupee, Scale, Truck, Users } from 'lucide-react';
+import { AlertTriangle, ArrowDownRight, ArrowRight, ArrowUpRight, CheckCircle2, FileText, IndianRupee, Scale, Truck, Users } from 'lucide-react';
 import { Alert, Loader } from '../../components/ui-kit';
 import { useAuth } from '../../context/AuthContext';
 import { dashboardService } from './dashboardService';
@@ -197,6 +197,19 @@ export default function DashboardPage() {
         <div><Users size={16} aria-hidden="true" /><span>Active vendors</span><b>{fmt(d.partners.vendors)}</b></div>
         <div><Users size={16} aria-hidden="true" /><span>Active customers</span><b>{fmt(d.partners.customers)}</b></div>
       </section>
+
+      {(() => {
+        const bad = d.weightMismatches || [];
+        return bad.length > 0 ? (
+          <section className="dash__check is-bad" aria-label="Weight check" role="alert">
+            <AlertTriangle size={18} aria-hidden="true" />
+            <div><b>{bad.length} bill{bad.length === 1 ? '' : 's'} where gross &minus; tare does not match the material weights</b>
+              <ul>{bad.map((b) => <li key={b.billNo}>{b.billNo}: net {fmt(b.netWeight)} kg, materials {fmt(b.itemsTotal)} kg ({b.difference > 0 ? '+' : ''}{fmt(b.difference)} kg)</li>)}</ul></div>
+          </section>
+        ) : (
+          <section className="dash__check is-ok" aria-label="Weight check"><CheckCircle2 size={18} aria-hidden="true" /><div><b>Weight check passed</b> &middot; every bill's net weight matches its material weights.</div></section>
+        );
+      })()}
 
       <div className="dash__grid">
         <section className="panel panel--wide">

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { PageHeader } from '../../../components/ui-kit';
 import { wmsService } from '../../wms/wmsService';
 import SheetTable from './SheetTable';
 import { fmt, fmtDate, monthStart, printSlip, today } from './format';
@@ -98,7 +99,7 @@ export default function VanPurchaseOrder() {
 
   return (
     <div className="wbc">
-      <h1 className="wbc__crumb">Van &gt; Van Purchase Order&gt;</h1>
+      <PageHeader title="Van Purchase Order" subtitle="Orders raised before a van leaves to collect material" />
       {msg && <div className={`wbc__msg wbc__msg--${msg.type}`} role="status">{msg.text}</div>}
 
       {!form && (

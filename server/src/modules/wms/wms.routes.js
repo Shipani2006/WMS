@@ -6,6 +6,7 @@ import { sendSuccess } from '../../utils/response.js';
 import * as service from './wms.service.js';
 import * as loadSheets from './loadsheet.service.js';
 import * as van from './van.service.js';
+import * as vanMaster from './van-master.service.js';
 import * as stock from './stock.service.js';
 import * as conversion from './conversion.service.js';
 
@@ -42,8 +43,14 @@ router.post('/weighments', asyncHandler(async (req, res) =>
 router.patch('/weighments/:id/dispatch', asyncHandler(async (req, res) =>
   sendSuccess(res, { message: 'Dispatch details saved.', data: await service.updateDispatch(Number(req.params.id), req.body || {}, req) })));
 
-router.get('/sale-orders', asyncHandler(async (_req, res) =>
-  sendSuccess(res, { message: 'Open sale orders.', data: await service.listSaleOrders() })));
+router.get('/sale-orders', asyncHandler(async (req, res) =>
+  sendSuccess(res, { message: 'Sale orders.', data: await service.listSaleOrders({ includeClosed: req.query.all === '1' }) })));
+
+router.post('/sale-orders', canCorrect, asyncHandler(async (req, res) =>
+  sendSuccess(res, { status: 201, message: 'Sale order raised.', data: await service.createSaleOrder(req.body || {}, req) })));
+
+router.delete('/sale-orders/:id', canCorrect, asyncHandler(async (req, res) =>
+  sendSuccess(res, { message: 'Sale order deleted.', data: await service.deleteSaleOrder(Number(req.params.id), req) })));
 
 router.patch('/weighments/:id/confirm', canCorrect, asyncHandler(async (req, res) =>
   sendSuccess(res, { message: 'Bill confirmed.', data: await service.confirmWeighment(Number(req.params.id), req) })));
@@ -66,6 +73,12 @@ router.delete('/load-sheets/:id', canCorrect, asyncHandler(async (req, res) =>
 // ---- Van ----
 const vq = (req) => ({ from: String(req.query.from || ''), to: String(req.query.to || ''), locationId: Number(req.query.locationId) || 0 });
 const ok = (res, data, message = 'OK', status = 200) => sendSuccess(res, { status, message, data });
+// Van master: the list of vans itself. Only admin / head / supervisor may change it.
+router.get('/van/vans', asyncHandler(async (req, res) => ok(res, await vanMaster.listVans({ includeInactive: req.query.all === '1' }))));
+router.post('/van/vans', canCorrect, asyncHandler(async (req, res) => ok(res, await vanMaster.createVan(req.body || {}, req), 'Van added.', 201)));
+router.put('/van/vans/:id', canCorrect, asyncHandler(async (req, res) => ok(res, await vanMaster.updateVan(Number(req.params.id), req.body || {}, req), 'Van updated.')));
+router.delete('/van/vans/:id', canCorrect, asyncHandler(async (req, res) => ok(res, await vanMaster.deleteVan(Number(req.params.id), req), 'Van removed.')));
+
 router.get('/van/options', asyncHandler(async (_req, res) => ok(res, await van.getOptions())));
 router.get('/van/orders', asyncHandler(async (req, res) => ok(res, await van.listOrders(vq(req)))));
 router.get('/van/orders/:id', asyncHandler(async (req, res) => ok(res, await van.getOrder(Number(req.params.id)))));
@@ -88,7 +101,7 @@ router.get('/stock/bale', asyncHandler(async (req, res) => ok(res, await stock.b
 // ---- Conversion (loose material -> bale) ----
 const cv = (res, message, data, status = 200) => sendSuccess(res, { status, message, data });
 router.get('/conversions/options', asyncHandler(async (_req, res) => cv(res, 'Conversion options.', await conversion.getOptions())));
-router.get('/conversions', asyncHandler(async (_req, res) => cv(res, 'Conversions.', await conversion.listConversions())));
+router.get('/conversions', asyncHandler(async (req, res) => cv(res, 'Conversions.', await conversion.listConversions(req.query || {}, req))));
 router.post('/conversions', canCorrect, asyncHandler(async (req, res) => cv(res, 'Converted.', await conversion.createConversion(req.body || {}, req), 201)));
 router.delete('/conversions/:id', canCorrect, asyncHandler(async (req, res) => cv(res, 'Conversion deleted.', await conversion.deleteConversion(Number(req.params.id), req))));
 

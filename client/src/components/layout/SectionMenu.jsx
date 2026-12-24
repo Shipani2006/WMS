@@ -36,9 +36,12 @@ export default function SectionMenu({ onNavigate }) {
             return <li key={node.item.key}><NavLink to={node.item.path} onClick={onNavigate} className={linkClass}><Lead icon={itemIcon(node.item)} label={node.item.label} /></NavLink></li>;
           }
           const open = opened.includes(node.label);
+          // A folded group still shows that the page you are on lives inside it.
+          const current = node.items.some((i) => pathname === i.path || pathname.startsWith(`${i.path}/`));
+          const groupClass = ['section-menu__group', current && 'section-menu__group--current'].filter(Boolean).join(' ');
           return (
             <li key={node.label}>
-              <button type="button" className="section-menu__group" aria-expanded={open} onClick={() => toggle(node.label)}>
+              <button type="button" className={groupClass} aria-expanded={open} onClick={() => toggle(node.label)}>
                 <Lead icon={GROUP_ICONS[node.label] || DEFAULT_ICON} label={node.label} />
                 {open ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronRight size={16} aria-hidden="true" />}
               </button>
