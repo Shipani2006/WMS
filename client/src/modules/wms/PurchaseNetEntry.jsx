@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pencil, Trash2 } from 'lucide-react';
 import DispatchButton from './DispatchButton';
+import WeighmentSlip from './WeighmentSlip';
 import { wmsService } from './wmsService';
 import { PartnerPicker } from './WeighmentEntry';
 import { useHistory } from './useHistory';
@@ -19,6 +20,7 @@ export default function PurchaseNetEntry() {
   const [form, setForm] = useState(EMPTY);
   const [items, setItems] = useState([]);
   const [saved, setSaved] = useState(null);
+  const [weighedAt, setWeighedAt] = useState({}); // when each weight was read: In / Out time on the bill
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
   const [printing, setPrinting] = useState(''); // '' | 'weighment' | 'invoice'
@@ -40,12 +42,13 @@ export default function PurchaseNetEntry() {
   const locked = Boolean(saved);
   const confirmed = saved?.status === 'confirmed';
 
-  const clear = () => { setForm(EMPTY); setItems([]); setSaved(null); setMsg(null); };
+  const clear = () => { setWeighedAt({}); setForm(EMPTY); setItems([]); setSaved(null); setMsg(null); };
 
   const getWeight = async () => {
     setMsg(null);
     try {
       const r = await wmsService.reading(BRIDGE);
+      setWeighedAt((t) => ({ ...t, Load: new Date().toISOString() }));
       setForm((f) => ({ ...f, weight: r.weight }));
       if (r.simulated) fail('No weighbridge is connected: this is a TEST weight, not a real reading.');
     } catch (e) {
@@ -77,7 +80,7 @@ export default function PurchaseNetEntry() {
     try {
       const w = await wmsService.create({
         entryKind: 'net', vehicleNumber: form.vehicleNumber, locationType: form.locationType, ...(godown ? { partyId: Number(form.partyId) } : { partnerId: Number(form.partnerId) }),
-        weighbridge: BRIDGE, remarks: form.remarks, ewayBillNo: form.ewayBillNo,
+        weighbridge: BRIDGE, remarks: form.remarks, ewayBillNo: form.ewayBillNo, weighedAt: Object.values(weighedAt),
         items: items.map((it) => ({ ...it, rate: Number(it.rate) || 0, rateAdjust: Number(it.rateAdjust) || 0, moisture: Number(it.moisture) || 0 })),
       });
       setSaved(w);
@@ -284,7 +287,9 @@ export default function PurchaseNetEntry() {
         </div>
       </div>
 
-      {printing && saved && (
+      {printing === 'weighment' && saved && <WeighmentSlip bill={saved} />}
+
+      {printing === 'invoice' && saved && (
         <div className="wms-print">
           <h2>{printing === 'invoice' ? 'Invoice' : 'Weighment Slip'} - Purchase (Net Entry)</h2>
           <p className="wms-print__sub">Weight Bridge Management &middot; Bhosari, Pune</p>

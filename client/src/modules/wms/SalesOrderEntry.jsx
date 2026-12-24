@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import DispatchButton from './DispatchButton';
+import WeighmentSlip from './WeighmentSlip';
 import { wmsService } from './wmsService';
 import { useHistory } from './useHistory';
 import { useAuth } from '../../context/AuthContext';
@@ -21,6 +22,7 @@ export default function SalesOrderEntry() {
   const [tare, setTare] = useState(0);
   const [items, setItems] = useState([]);
   const [saved, setSaved] = useState(null);
+  const [weighedAt, setWeighedAt] = useState({}); // when each weight was read: In / Out time on the bill
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
   const [printing, setPrinting] = useState(false);
@@ -43,7 +45,7 @@ export default function SalesOrderEntry() {
   const locked = Boolean(saved);
   const confirmed = saved?.status === 'confirmed';
 
-  const clear = () => { setForm(EMPTY); setGross(0); setTare(0); setItems([]); setSaved(null); setMsg(null); };
+  const clear = () => { setWeighedAt({}); setForm(EMPTY); setGross(0); setTare(0); setItems([]); setSaved(null); setMsg(null); };
 
   const getWeight = async () => {
     setMsg(null);
@@ -51,6 +53,7 @@ export default function SalesOrderEntry() {
     if (!form.weighType) return fail('Select Load or Empty first.');
     try {
       const r = await wmsService.reading(form.weighbridge, form.weighType === 'Empty' ? gross : 0, form.weighType === 'Load' ? tare : 0);
+      setWeighedAt((t) => ({ ...t, [form.weighType]: new Date().toISOString() }));
       setForm((f) => ({ ...f, weight: r.weight }));
       if (form.weighType === 'Load') setGross(r.weight); else setTare(r.weight);
       if (r.simulated) fail('No weighbridge is connected: this is a TEST weight, not a real reading.');
@@ -95,7 +98,7 @@ export default function SalesOrderEntry() {
     try {
       const w = await wmsService.create({
         saleOrderId: order.id, vehicleNumber: form.vehicleNumber, weighbridge: form.weighbridge,
-        grossWeight: gross, tareWeight: tare, remarks: form.remarks, ewayBillNo: form.ewayBillNo,
+        grossWeight: gross, tareWeight: tare, remarks: form.remarks, ewayBillNo: form.ewayBillNo, weighedAt: Object.values(weighedAt),
         items: items.map((it) => ({ ...it, ...(items.length === 1 ? { materialWeight } : {}), moisture: Number(it.moisture) || 0 })),
       });
       setSaved(w);
@@ -305,27 +308,7 @@ export default function SalesOrderEntry() {
         </div>
       </div>
 
-      {printing && saved && (
-        <div className="wms-print">
-          <h2>Weighment Slip - Sales Order</h2>
-          <p className="wms-print__sub">Weight Bridge Management &middot; Bhosari, Pune</p>
-          <table className="wms-print__meta"><tbody>
-            <tr><th>Invoice No</th><td>{saved.billNo}</td><th>Date</th><td>{fmtDateTime(saved.createdAt)}</td></tr>
-            <tr><th>Sale Order</th><td>{saved.saleOrderNo || '-'}</td><th>Vehicle</th><td>{saved.vehicleNumber}</td></tr>
-            <tr><th>Customer</th><td>{saved.partyName}</td><th>Eway Bill</th><td>{saved.ewayBillNo || '-'}</td></tr>
-          </tbody></table>
-          <table className="wms-print__items">
-            <thead><tr><th>#</th><th>Material</th><th>Gross (kg)</th><th>Net (kg)</th><th>Bales</th><th>Moisture</th></tr></thead>
-            <tbody>
-              {saved.items.map((it, i) => (
-                <tr key={it.id}><td>{i + 1}</td><td>{it.materialName}</td><td>{fmt(it.grossWeight)}</td><td>{fmt(it.materialWeight)}</td><td>{it.bales ?? ''}</td><td>{fmt(it.moisture)}</td></tr>
-              ))}
-            </tbody>
-          </table>
-          <p>Gross {fmt(saved.grossWeight)} kg &minus; Tare {fmt(saved.tareWeight)} kg = <strong>Net {fmt(saved.materialWeight)} kg</strong></p>
-          {saved.remarks && <p>Remarks: {saved.remarks}</p>}
-        </div>
-      )}
+      {printing && saved && <WeighmentSlip bill={saved} />}
     </div>
   );
 }

@@ -100,6 +100,7 @@ export async function getWeighment(id) {
             tare_weight AS tareWeight, material_weight AS materialWeight, remarks,
             eway_bill_no AS ewayBillNo, dispatched_at AS dispatchedAt, sale_order_id AS saleOrderId, entry_kind AS entryKind,
             status, confirmed_at AS confirmedAt, created_at AS createdAt,
+            in_time AS inTime, out_time AS outTime, created_by_name AS createdBy,
             (SELECT so.order_no FROM wms_sale_orders so WHERE so.id = wms_weighments.sale_order_id) AS saleOrderNo
        FROM wms_weighments WHERE id = ?`,
     [id]
@@ -114,6 +115,13 @@ export async function getWeighment(id) {
   );
   // gross - tare against the sum of the per-material weights: a difference is flagged, never silently accepted
   return { ...w, items, reconciliation: reconcile(w.materialWeight, items) };
+}
+
+/** [in, out]: the first and the last time a weight was read. Times that make no sense are left out. */
+function weighingTimes(list) {
+  const times = (Array.isArray(list) ? list : []).slice(0, 2).map((t) => new Date(typeof t === 'string' ? t : NaN))
+    .filter((d) => d.getTime() > Date.now() - 7 * 864e5 && d.getTime() < Date.now() + 36e5).sort((a, b) => a - b);
+  return [times[0] ?? null, times.length > 1 ? times[1] : null];
 }
 
 export async function createWeighment(rawInput, req) {
@@ -283,13 +291,13 @@ export async function createWeighment(rawInput, req) {
     const [result] = await conn.query(
       `INSERT INTO wms_weighments
          (bill_no, vehicle_number, transaction_type, location_type, party_id, partner_id, party_name, sale_order_id, entry_kind, direction, supervisor_name,
-          weighbridge, gross_weight, tare_weight, material_weight, remarks, eway_bill_no, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          weighbridge, gross_weight, tare_weight, material_weight, remarks, eway_bill_no, created_by, in_time, out_time, created_by_name)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         billNo, vehicle, input.transactionType, input.locationType, party?.id ?? null, partnerId, party?.name ?? null, saleOrder?.id ?? null, saleOrder ? 'sale' : net ? 'net' : 'gross', direction,
         supervisorName, input.weighbridge, gross, tare, materialWeight,
         remarks || null,
-        eway || null, req.user.dbId ?? null,
+        eway || null, req.user.dbId ?? null, ...weighingTimes(input.weighedAt), req.user.username ?? null,
       ]
     );
     const id = result.insertId;

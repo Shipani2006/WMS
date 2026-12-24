@@ -451,3 +451,27 @@ h1.wbc__crumb { margin: 0 0 6px; }
   .deskapp.deskapp .wbc__row { grid-template-columns: 92px minmax(0, 1fr); }
   .deskapp .wbc__tablewrap { overflow-x: auto; }
 }
+
+/* ---- The weighment bill (WeighmentSlip.jsx) ---- */
+@media print {
+  body.wms-printing .wms-slip { display: flex; flex-direction: column; box-sizing: border-box; min-height: 270mm; padding: 0; border: 1px solid #000; font-family: Cambria, Georgia, serif; font-size: 13px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .wms-slip p, .wms-slip h2, .wms-slip h3 { margin: 0; }
+  .wms-slip__head { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px; padding: 10px 14px; text-align: center; border-bottom: 1px solid #000; }
+  .wms-slip__head h2 { font-size: 22px; } .wms-slip__head p { font-size: 17px; font-weight: bold; }
+  .wms-slip__head img { width: 190px; }
+  .wms-slip__facts { display: grid; grid-template-columns: 1fr 1fr; column-gap: 24px; row-gap: 8px; padding: 14px 16px 8px; }
+  .wms-slip__facts p { display: grid; grid-template-columns: 160px 1fr; min-height: 18px; }
+  .wms-slip__weights { display: flex; justify-content: space-between; padding: 6px 16px 10px; border-bottom: 1px solid #000; }
+  .wms-slip__photos { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid #000; }
+  .wms-slip__photos > div + div { border-left: 1px solid #000; }
+  .wms-slip__photos h3 { padding: 8px; text-align: center; font-size: 15px; border-bottom: 1px solid #000; }
+  .wms-slip__photos h3 + div { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 7px; }
+  .wms-slip__photo { height: 120px; border: 1px solid #bbb; }
+  .wms-slip__title { padding: 6px; text-align: center; font-size: 15px; }
+  .wms-slip__items { flex: 1; padding: 0 16px; }
+  .wms-slip__item { break-inside: avoid; margin-bottom: 8px; }
+  .wms-slip__item p { display: grid; grid-template-columns: 50px 1fr 100px; }
+  .wms-slip__item > div { display: grid; grid-template-columns: 1fr 1fr; gap: 40%; }
+  .wms-slip__remarks { padding: 4px 16px; }
+  .wms-slip__foot { display: flex; justify-content: space-between; padding: 8px 16px; }
+}

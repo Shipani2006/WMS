@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pencil, Trash2 } from 'lucide-react';
 import DispatchButton from './DispatchButton';
+import WeighmentSlip from './WeighmentSlip';
 import { wmsService } from './wmsService';
 import { useAuth } from '../../context/AuthContext';
 import { useHistory } from './useHistory';
@@ -60,6 +61,7 @@ export default function WeighmentEntry() {
   const [tare, setTare] = useState(0);
   const [items, setItems] = useState([]);
   const [saved, setSaved] = useState(null);
+  const [weighedAt, setWeighedAt] = useState({}); // when each weight was read: In / Out time on the bill
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
   const [printMode, setPrintMode] = useState(null);
@@ -79,7 +81,7 @@ export default function WeighmentEntry() {
   const materialWeight = gross > 0 && tare > 0 && gross > tare ? gross - tare : 0;
   const locked = Boolean(saved);
 
-  const clear = () => { setForm(EMPTY); setGross(0); setTare(0); setItems([]); setSaved(null); setMsg(null); };
+  const clear = () => { setWeighedAt({}); setForm(EMPTY); setGross(0); setTare(0); setItems([]); setSaved(null); setMsg(null); };
 
   const getWeight = async () => {
     setMsg(null);
@@ -87,6 +89,7 @@ export default function WeighmentEntry() {
     if (!form.weighType) return fail('Select Load or Empty in the second Type box first.');
     try {
       const r = await wmsService.reading(form.weighbridge, form.weighType === 'Empty' ? gross : 0, form.weighType === 'Load' ? tare : 0);
+      setWeighedAt((t) => ({ ...t, [form.weighType]: new Date().toISOString() }));
       setForm((f) => ({ ...f, weight: r.weight }));
       if (form.weighType === 'Load') setGross(r.weight); else setTare(r.weight);
       if (r.simulated) fail('No weighbridge is connected: this is a TEST weight, not a real reading.');
@@ -131,7 +134,7 @@ export default function WeighmentEntry() {
       const w = await wmsService.create({
         vehicleNumber: form.vehicleNumber, transactionType: form.transactionType, locationType: form.locationType,
         partnerId: Number(form.partnerId), supervisorName: form.supervisorName, weighbridge: form.weighbridge,
-        grossWeight: gross, tareWeight: tare, remarks: form.remarks, ewayBillNo: form.ewayBillNo,
+        grossWeight: gross, tareWeight: tare, remarks: form.remarks, ewayBillNo: form.ewayBillNo, weighedAt: Object.values(weighedAt),
         items: items.map((it) => ({ ...it, ...(items.length === 1 ? { materialWeight } : {}), rate: Number(it.rate) || 0, rateAdjust: Number(it.rateAdjust) || 0, moisture: Number(it.moisture) || 0 })),
       });
       setSaved(w);
@@ -367,7 +370,9 @@ export default function WeighmentEntry() {
         </div>
       </div>
 
-      {printMode && saved && (
+      {printMode === 'weighment' && saved && <WeighmentSlip bill={saved} />}
+
+      {printMode === 'invoice' && saved && (
         <div className="wms-print">
           <h2>{printMode === 'invoice' ? 'Invoice' : 'Weighment Slip'}</h2>
           <p className="wms-print__sub">Weight Bridge Management &middot; Bhosari, Pune</p>
