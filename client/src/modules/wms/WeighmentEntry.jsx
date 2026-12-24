@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pencil, Trash2 } from 'lucide-react';
+import DispatchButton from './DispatchButton';
 import { wmsService } from './wmsService';
 import { useAuth } from '../../context/AuthContext';
 import { useHistory } from './useHistory';
@@ -85,7 +86,7 @@ export default function WeighmentEntry() {
     if (!form.weighbridge) return fail('Select a weighbridge.');
     if (!form.weighType) return fail('Select Load or Empty in the second Type box first.');
     try {
-      const r = await wmsService.reading(form.weighbridge, form.weighType === 'Empty' ? gross : 0);
+      const r = await wmsService.reading(form.weighbridge, form.weighType === 'Empty' ? gross : 0, form.weighType === 'Load' ? tare : 0);
       setForm((f) => ({ ...f, weight: r.weight }));
       if (form.weighType === 'Load') setGross(r.weight); else setTare(r.weight);
       if (r.simulated) fail('No weighbridge is connected: this is a TEST weight, not a real reading.');
@@ -275,8 +276,9 @@ export default function WeighmentEntry() {
               <div className="wbc__row"><label>No Of Material</label><input aria-label="No Of Material" value={items.length} readOnly /></div>
               <div className="wbc__row">
                 <label htmlFor="wb-eway">E way bill no</label>
-                <input id="wb-eway" value={form.ewayBillNo} onChange={set('ewayBillNo')} maxLength={30} disabled={locked} />
+                <input id="wb-eway" value={form.ewayBillNo} onChange={set('ewayBillNo')} maxLength={30} disabled={saved?.status === 'confirmed'} />
               </div>
+              <DispatchButton bill={saved} ewayBillNo={form.ewayBillNo} onError={fail} onSaved={(w) => { setSaved(w); setMsg({ type: 'ok', text: `Eway bill and dispatch saved for ${w.billNo}.` }); }} />
               <div className="wbc__row"><label>Type</label><input aria-label="Type" value={direction} readOnly /></div>
               <div className="wbc__row"><label>Material Weight</label><output className="wbc__big">{fmt(saved ? saved.materialWeight : materialWeight)}</output></div>
               <div className="wbc__row"><label>Gross Weight</label><output className="wbc__big">{fmt(gross)}</output></div>

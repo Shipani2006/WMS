@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pencil, Trash2 } from 'lucide-react';
+import DispatchButton from './DispatchButton';
 import { wmsService } from './wmsService';
 import { PartnerPicker } from './WeighmentEntry';
 import { useHistory } from './useHistory';
@@ -211,8 +212,9 @@ export default function PurchaseNetEntry() {
               <div className="wbc__row"><label>No Of Material</label><input aria-label="No Of Material" value={items.length} readOnly /></div>
               <div className="wbc__row">
                 <label htmlFor="ne-eway">E way bill no</label>
-                <input id="ne-eway" value={form.ewayBillNo} onChange={set('ewayBillNo')} maxLength={30} disabled={locked} />
+                <input id="ne-eway" value={form.ewayBillNo} onChange={set('ewayBillNo')} maxLength={30} disabled={saved?.status === 'confirmed'} />
               </div>
+              <DispatchButton bill={saved} ewayBillNo={form.ewayBillNo} onError={fail} onSaved={(w) => { setSaved(w); setMsg({ type: 'ok', text: `Eway bill and dispatch saved for ${w.billNo}.` }); }} />
               <div className="wbc__row"><label>Material Weight</label><output className="wbc__big">{fmt(saved ? saved.materialWeight : total)}</output></div>
             </div>
             <div className="wbc__cams" aria-label="Vehicle cameras">

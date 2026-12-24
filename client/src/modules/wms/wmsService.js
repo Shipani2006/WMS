@@ -12,7 +12,7 @@ const removeChecked = (url) => api.delete(url).then(unwrap).catch((e) => {
 export const wmsService = {
   options: () => api.get('/wms/options').then(unwrap),
   partners: (kind, q) => api.get('/wms/partners', { params: { kind, q } }).then(unwrap),
-  reading: (bridge, below = 0) => api.get('/wms/weighbridge/reading', { params: { bridge, below } }).then(unwrap),
+  reading: (bridge, below = 0, above = 0) => api.get('/wms/weighbridge/reading', { params: { bridge, below, above } }).then(unwrap),
   list: (q = '', kind = '') => api.get('/wms/weighments', { params: { q, kind } }).then(unwrap),
   saleOrders: () => api.get('/wms/sale-orders').then(unwrap),
   addSaleOrder: (payload) => api.post('/wms/sale-orders', payload).then(unwrap),

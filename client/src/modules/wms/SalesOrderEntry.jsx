@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Trash2 } from 'lucide-react';
+import DispatchButton from './DispatchButton';
 import { wmsService } from './wmsService';
 import { useHistory } from './useHistory';
 import { useAuth } from '../../context/AuthContext';
 import './wms.css';
 
-const EMPTY = { saleOrderId: '', vehicleNumber: '', weighType: '', weighbridge: 'Weighment One', materialId: '', weight: 0, ewayBillNo: '', remarks: '' };
+const EMPTY = { saleOrderId: '', vehicleNumber: '', weighType: 'Empty', weighbridge: 'Weighment One', materialId: '', weight: 0, ewayBillNo: '', remarks: '' };
 
 const fmt = (n) => Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('en-GB').replaceAll('/', '-') : '');
@@ -49,7 +50,7 @@ export default function SalesOrderEntry() {
     if (!form.weighbridge) return fail('Select a weighbridge.');
     if (!form.weighType) return fail('Select Load or Empty first.');
     try {
-      const r = await wmsService.reading(form.weighbridge, form.weighType === 'Empty' ? gross : 0);
+      const r = await wmsService.reading(form.weighbridge, form.weighType === 'Empty' ? gross : 0, form.weighType === 'Load' ? tare : 0);
       setForm((f) => ({ ...f, weight: r.weight }));
       if (form.weighType === 'Load') setGross(r.weight); else setTare(r.weight);
       if (r.simulated) fail('No weighbridge is connected: this is a TEST weight, not a real reading.');
@@ -186,7 +187,7 @@ export default function SalesOrderEntry() {
           <div className="wbc__row"><label>Customer Name</label><input aria-label="Customer Name" value={saved?.partyName || order?.customerName || ''} readOnly /></div>
           <div className="wbc__row">
             <label htmlFor="so-wt">Type</label>
-            <select id="so-wt" value={form.weighType} onChange={set('weighType')}>
+            <select id="so-wt" value={form.weighType} onChange={set('weighType')} disabled={!form.saleOrderId}>
               <option value="" />
               <option>Load</option>
               <option>Empty</option>
@@ -194,7 +195,7 @@ export default function SalesOrderEntry() {
           </div>
           <div className="wbc__row">
             <label htmlFor="so-br">Weighment</label>
-            <select id="so-br" value={form.weighbridge} onChange={set('weighbridge')}>
+            <select id="so-br" value={form.weighbridge} onChange={set('weighbridge')} disabled={!form.saleOrderId}>
               <option value="">--Select Weighment Bridge --</option>
               {bridges.map((b) => <option key={b}>{b}</option>)}
             </select>
@@ -222,8 +223,9 @@ export default function SalesOrderEntry() {
             <div className="wbc__row"><label>No of Items</label><input aria-label="No of Items" value={items.length} readOnly /></div>
             <div className="wbc__row">
               <label htmlFor="so-eway">Eway Bill No</label>
-              <input id="so-eway" value={form.ewayBillNo} onChange={set('ewayBillNo')} maxLength={30} disabled={locked} />
+              <input id="so-eway" value={form.ewayBillNo} onChange={set('ewayBillNo')} maxLength={30} disabled={saved?.status === 'confirmed'} />
             </div>
+            <DispatchButton bill={saved} ewayBillNo={form.ewayBillNo} onError={fail} onSaved={(w) => { setSaved(w); setMsg({ type: 'ok', text: `Eway bill and dispatch saved for ${w.billNo}.` }); }} />
             <div className="wbc__row"><label>Material Weight</label><output className="wbc__big">{fmt(saved ? saved.materialWeight : materialWeight)}</output></div>
             <div className="wbc__row"><label>Gross Weight</label><output className="wbc__big">{fmt(gross)}</output></div>
             <div className="wbc__row"><label>Tar Weight</label><output className="wbc__big">{tare ? fmt(tare) : ''}</output></div>

@@ -69,9 +69,9 @@ export async function getOptions() {
  * There is no scale hardware connected yet, so this returns a simulated reading.
  * Replace the body with the real indicator read (serial port / TCP) when the device is available.
  */
-export function readWeighbridge(bridge, below = 0) {
+export function readWeighbridge(bridge, below = 0, above = 0) {
   if (!BRIDGES.includes(bridge)) throw new AppError('Select a weighbridge first.', 400);
-  const weight = below > 0 ? Math.round(below * (0.25 + Math.random() * 0.35)) : Math.round(3000 + Math.random() * 12000);
+  const weight = below > 0 ? Math.round(below * (0.25 + Math.random() * 0.35)) : Math.round(Math.max(above, 0) + 3000 + Math.random() * 12000);
   return { bridge, weight, simulated: true };
 }
 

@@ -26,7 +26,7 @@ router.get('/options', asyncHandler(async (_req, res) =>
   sendSuccess(res, { message: 'WMS options.', data: await service.getOptions() })));
 
 router.get('/weighbridge/reading', asyncHandler(async (req, res) =>
-  sendSuccess(res, { message: 'Weighbridge reading.', data: service.readWeighbridge(String(req.query.bridge || ''), Number(req.query.below) || 0) })));
+  sendSuccess(res, { message: 'Weighbridge reading.', data: service.readWeighbridge(String(req.query.bridge || ''), Number(req.query.below) || 0, Number(req.query.above) || 0) })));
 
 router.get('/weighments', asyncHandler(async (req, res) =>
   sendSuccess(res, { message: 'Weighments.', data: await service.listWeighments({ locationId: req.user.scopeLocation, q: String(req.query.q || ''), kind: ['sale', 'net', 'gross'].includes(req.query.kind) ? req.query.kind : '' }) })));
