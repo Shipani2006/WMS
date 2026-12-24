@@ -2,6 +2,9 @@
  * Express app: global middleware + route registration.
  * To add a module: create src/modules/<name>/<name>.routes.js and register it below.
  */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
@@ -21,7 +24,8 @@ if (process.env.TRUST_PROXY) {
   const v = process.env.TRUST_PROXY;
   app.set('trust proxy', /^\d+$/.test(v) ? Number(v) : v === 'true' ? true : v === 'false' ? false : v);
 }
-app.use(helmet());
+// upgrade-insecure-requests would break an office install that is opened over plain http://
+app.use(helmet({ contentSecurityPolicy: { directives: { upgradeInsecureRequests: null } } }));
 app.use(cors({ origin: env.clientUrl }));
 app.use(express.json({ limit: '1mb' }));
 app.use(morgan(isProduction ? 'combined' : 'dev'));
@@ -32,6 +36,13 @@ app.use('/api/auth', authRoutes);
 app.use('/api/wms-trans', wmsTransRoutes); // WMS Trans
 app.use('/api/audit-logs', auditLogRoutes);
 app.use('/api/wms', wmsRoutes);
+
+// ---- The built app (production): `npm run build`, then this server also serves the pages --------
+const dist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../client/dist');
+if (isProduction && fs.existsSync(path.join(dist, 'index.html'))) {
+  app.use(express.static(dist, { index: false }));
+  app.get(/^(?!\/api(\/|$)).*/, (_req, res) => res.sendFile(path.join(dist, 'index.html')));
+}
 
 // ---- Errors (keep last) ---------------------------------------------------
 app.use(notFound);

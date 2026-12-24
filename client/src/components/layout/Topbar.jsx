@@ -1,16 +1,19 @@
 /**
  * Top bar: menu button (mobile), user info and sign-out.
  */
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { LogOut, Menu } from 'lucide-react';
+import { KeyRound, LogOut, Menu } from 'lucide-react';
 import { Avatar, Button } from '../ui-kit';
 import { ROLE_LABELS } from '../../config/roles';
 import { useAuth } from '../../context/AuthContext';
+import ChangePassword from './ChangePassword';
 import './Topbar.css';
 
 export default function Topbar({ onMenuClick, menuOpen }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const [changing, setChanging] = useState(false);
 
   const handleSignOut = () => {
     logout();
@@ -40,8 +43,10 @@ export default function Topbar({ onMenuClick, menuOpen }) {
           </div>
         </div>
 
+        <Button variant="ghost" icon={KeyRound} onClick={() => setChanging(true)} aria-label="Change password" title="Change password" />
         <Button variant="ghost" icon={LogOut} onClick={handleSignOut} aria-label="Sign out" title="Sign out" />
       </div>
+      {changing && <ChangePassword onClose={() => setChanging(false)} onChanged={() => { window.alert('Password changed. Sign in with the new password.'); handleSignOut(); }} />}
     </header>
   );
 }

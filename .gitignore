@@ -15,6 +15,9 @@ blob-report/
 .env.*
 !.env.example
 
+# Database backups hold real data. Never commit.
+backups/
+
 # Logs and OS files
 *.log
 npm-debug.log*

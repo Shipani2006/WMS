@@ -46,6 +46,7 @@ export default function PurchaseNetEntry() {
     try {
       const r = await wmsService.reading(BRIDGE);
       setForm((f) => ({ ...f, weight: r.weight }));
+      if (r.simulated) fail('No weighbridge is connected: this is a TEST weight, not a real reading.');
     } catch (e) {
       fail(e.response?.data?.message || 'Could not read the weighbridge.');
     }

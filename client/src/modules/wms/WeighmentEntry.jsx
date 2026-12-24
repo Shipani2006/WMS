@@ -88,6 +88,7 @@ export default function WeighmentEntry() {
       const r = await wmsService.reading(form.weighbridge, form.weighType === 'Empty' ? gross : 0);
       setForm((f) => ({ ...f, weight: r.weight }));
       if (form.weighType === 'Load') setGross(r.weight); else setTare(r.weight);
+      if (r.simulated) fail('No weighbridge is connected: this is a TEST weight, not a real reading.');
     } catch (e) {
       fail(e.response?.data?.message || 'Could not read the weighbridge.');
     }
