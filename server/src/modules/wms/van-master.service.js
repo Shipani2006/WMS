@@ -5,6 +5,7 @@
 import { pool } from '../../config/db.js';
 import { AppError } from '../../utils/AppError.js';
 import { recordAudit } from '../audit-logs/audit-logs.service.js';
+import { withKeyLock } from '../../utils/keyedLock.js';
 
 const SELECT = 'SELECT id, vehicle_number AS vehicleNumber, is_active AS isActive FROM wms_vans';
 
@@ -42,7 +43,11 @@ async function validate(body, { id = 0 } = {}) {
   return { vehicleNumber, isActive: body.isActive === undefined ? true : !!body.isActive };
 }
 
-export async function createVan(body, req) {
+// one at a time, so the same number cannot be added twice with different spacing
+export const createVan = (body, req) => withKeyLock('van', () => createVanNow(body, req));
+export const updateVan = (id, body, req) => withKeyLock('van', () => updateVanNow(id, body, req));
+
+async function createVanNow(body, req) {
   const { vehicleNumber, isActive } = await validate(body);
   const [r] = await pool.query('INSERT INTO wms_vans (vehicle_number, is_active) VALUES (?, ?)', [vehicleNumber, isActive ? 1 : 0]);
   await recordAudit({
@@ -52,7 +57,7 @@ export async function createVan(body, req) {
   return get(r.insertId);
 }
 
-export async function updateVan(id, body, req) {
+async function updateVanNow(id, body, req) {
   const before = await get(id);
   const { vehicleNumber, isActive } = await validate(body, { id: before.id });
   await pool.query('UPDATE wms_vans SET vehicle_number = ?, is_active = ? WHERE id = ?', [vehicleNumber, isActive ? 1 : 0, before.id]);

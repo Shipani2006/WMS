@@ -1,5 +1,12 @@
 import { useMemo, useState } from 'react';
 
+/** The text a cell is searched by: a stored date also matches the way it is shown (24/12/2026). */
+const searchText = (v) => {
+  const s = String(v ?? '');
+  const d = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  return (d ? `${s} ${d[3]}/${d[2]}/${d[1]} ${d[3]}-${d[2]}-${d[1]}` : s).toLowerCase();
+};
+
 /**
  * Table with "Show entries", Search and paging, like the list screens of the old system.
  * columns: [{ key, label, render?(row), align?, total? }]   (total: true adds a Total row)
@@ -12,7 +19,7 @@ export default function SheetTable({ columns, rows, rowKey = 'id', empty = 'No d
   const filtered = useMemo(() => {
     const s = q.trim().toLowerCase();
     if (!s) return rows;
-    return rows.filter((r) => columns.some((c) => String(r[c.key] ?? '').toLowerCase().includes(s)));
+    return rows.filter((r) => columns.some((c) => searchText(r[c.key]).includes(s)));
   }, [rows, q, columns]);
 
   const pages = Math.max(1, Math.ceil(filtered.length / size));

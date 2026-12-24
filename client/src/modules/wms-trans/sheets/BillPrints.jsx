@@ -1,91 +1,15 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Download, FileText, Info, Search } from 'lucide-react';
 import { Alert, PageHeader } from '../../../components/ui-kit';
 import { wmsService } from '../../wms/wmsService';
-import { fmt, fmtDate, num, printSlip } from './format';
-import '../../wms/wms.css';
+import BillDocument from './BillDocs';
+import { num, printSlip } from './format';
 import './BillPrint.css';
-
-const COMPANY = 'Claritas Recyclers Private Limited';
-// moisture is not paid for (the same sum as the invoice of the Weighment Entry screen)
-const amount = (it) => Math.round(num(it.materialWeight) * num(it.finalRate) * (1 - num(it.moisture) / 100) * 100) / 100;
-const dt = (d) => (d ? new Date(d).toLocaleString('en-GB') : '');
-
-/** The document that is printed for each screen. `bill` is a weighment with its items. */
-function Document({ kind, bill, pages }) {
-  const head = (title) => (
-    <>
-      <h2>{title}</h2>
-      <p className="wms-print__sub">{COMPANY} &middot; Weight Bridge Management</p>
-      <table className="wms-print__meta"><tbody>
-        <tr><th>{bill.transactionType === 'Sales' ? 'Invoice No' : 'Bill No'}</th><td>{bill.billNo}</td><th>Date</th><td>{dt(bill.createdAt)}</td></tr>
-        <tr><th>Vehicle</th><td>{bill.vehicleNumber}</td><th>{bill.transactionType === 'Sales' ? 'Customer' : 'Vendor'}</th><td>{bill.partyName}</td></tr>
-        <tr><th>Type</th><td>{bill.transactionType} ({bill.direction}) - {bill.locationType}</td><th>E way bill</th><td>{bill.ewayBillNo || '-'}</td></tr>
-      </tbody></table>
-    </>
-  );
-
-  if (kind === 'weighment') {
-    return (
-      <div className="wms-print">
-        {head('Weighment Slip')}
-        <table className="wms-print__items">
-          <thead><tr><th>#</th><th>Material</th><th>Weighbridge</th><th>Gross</th><th>Net weight (kg)</th><th>Moisture</th></tr></thead>
-          <tbody>{bill.items.map((it, i) => <tr key={it.id}><td>{i + 1}</td><td>{it.materialName}</td><td>{it.weighbridge}</td><td>{fmt(it.grossWeight)}</td><td>{fmt(it.materialWeight)}</td><td>{fmt(it.moisture)}</td></tr>)}</tbody>
-        </table>
-        <p>Gross {fmt(bill.grossWeight)} kg &middot; Tare {fmt(bill.tareWeight)} kg &middot; <strong>Net {fmt(bill.materialWeight)} kg</strong></p>
-        {bill.supervisorName && <p>Grading supervisor: {bill.supervisorName}</p>}
-        {bill.remarks && <p>Remarks: {bill.remarks}</p>}
-      </div>
-    );
-  }
-
-  if (kind === 'invoice') {
-    const total = bill.items.reduce((s, it) => s + amount(it), 0);
-    return (
-      <div className="wms-print">
-        {head(bill.transactionType === 'Sales' ? 'Detail Invoice Slip' : 'Invoice Slip')}
-        <table className="wms-print__items">
-          <thead><tr><th>#</th><th>Material</th><th>Net (kg)</th><th>Rate</th><th>Rate Adjust</th><th>Final Rate</th><th>Moisture %</th><th>Amount</th></tr></thead>
-          <tbody>{bill.items.map((it, i) => <tr key={it.id}><td>{i + 1}</td><td>{it.materialName}</td><td>{fmt(it.materialWeight)}</td><td>{fmt(it.rate)}</td><td>{fmt(it.rateAdjust)}</td><td>{fmt(it.finalRate)}</td><td>{fmt(it.moisture)}</td><td>{fmt(amount(it))}</td></tr>)}</tbody>
-          <tfoot><tr><th colSpan={2}>Total</th><th>{fmt(bill.materialWeight)}</th><th colSpan={4} /><th>{fmt(total)}</th></tr></tfoot>
-        </table>
-        {bill.remarks && <p>Remarks: {bill.remarks}</p>}
-      </div>
-    );
-  }
-
-  if (kind === 'image-sorting') {
-    return (
-      <div className="wms-print">
-        {head('Sorting Bill (with images)')}
-        <table className="wms-print__items">
-          <thead><tr><th>#</th><th>Material</th><th>Net (kg)</th><th>Image</th></tr></thead>
-          <tbody>{bill.items.map((it, i) => <tr key={it.id} style={{ height: 120 }}><td>{i + 1}</td><td>{it.materialName}</td><td>{fmt(it.materialWeight)}</td><td /></tr>)}</tbody>
-        </table>
-      </div>
-    );
-  }
-
-  // blank sorting bill: one empty ruled page per requested page
-  return (
-    <div className="wms-print">
-      {Array.from({ length: pages }, (_, p) => (
-        <div key={p} className="wms-print__page">
-          {head(`Sorting Bill (blank) - page ${p + 1} of ${pages}`)}
-          <table className="wms-print__items">
-            <thead><tr><th>Sno</th><th>Material</th><th>Weight (kg)</th><th>Remarks</th></tr></thead>
-            <tbody>{Array.from({ length: 18 }, (_, i) => <tr key={i} style={{ height: 30 }}><td>{i + 1}</td><td /><td /><td /></tr>)}</tbody>
-          </table>
-        </div>
-      ))}
-    </div>
-  );
-}
 
 function BillPrint({ title, intro, outputs, label, type, kind, withPages }) {
   const [no, setNo] = useState('');
-  const [pages, setPages] = useState('1');
+  const [pages, setPages] = useState('2');
   const [slip, setSlip] = useState(null);
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -146,7 +70,7 @@ function BillPrint({ title, intro, outputs, label, type, kind, withPages }) {
             )}
             <div className="bp__actions">
               <button type="submit" className="bp__btn bp__btn--primary" disabled={busy}><Download size={18} aria-hidden="true" />{busy ? 'Preparing…' : 'Download'}</button>
-              <button type="button" className="bp__btn bp__btn--ghost" disabled={busy} onClick={() => { setNo(''); setPages('1'); setMsg(null); setSlip(null); }}>Clear</button>
+              <button type="button" className="bp__btn bp__btn--ghost" disabled={busy} onClick={() => { setNo(''); setPages('2'); setMsg(null); setSlip(null); }}>Clear</button>
             </div>
           </form>
         </section>
@@ -161,14 +85,14 @@ function BillPrint({ title, intro, outputs, label, type, kind, withPages }) {
           <p className="bp__note"><Info size={16} aria-hidden="true" /><span>Only {type.toLowerCase()} bills are accepted on this screen.</span></p>
         </aside>
       </div>
-      {slip && <Document kind={kind} bill={slip.bill} pages={slip.pages} />}
+      {slip && createPortal(<BillDocument kind={kind} bill={slip.bill} pages={slip.pages} />, document.body)}
     </div>
   );
 }
 
-export const PurchaseImageSortingBill = () => <BillPrint title="Image Sorting Bill" intro="Print > Purchase — sorting sheet with a space for a photo of each material." outputs="A sorting bill listing each material with an image box." label="Bill Number" type="Purchase" kind="image-sorting" />;
+export const PurchaseImageSortingBill = () => <BillPrint title="Image Sorting Bill" intro="Print > Purchase — sorting bill with the weights, each material and space for photos." outputs="The sorting bill with each material and its weight." label="Bill Number" type="Purchase" kind="image-sorting" />;
 export const PurchaseBlankSortingBill = () => <BillPrint title="Blank Sorting Bill" intro="Print > Purchase — empty sorting sheets for the bill, ready to fill by hand." outputs="One blank ruled sheet per page, headed with the bill details." label="Bill Number" type="Purchase" kind="blank-sorting" withPages />;
-export const PurchaseWeighmentSlip = () => <BillPrint title="Weighment Slip" intro="Print > Purchase — gross, tare and net weights of the bill." outputs="The weighment slip with every material, gross, net and moisture." label="Bill Number" type="Purchase" kind="weighment" />;
+export const PurchaseWeighmentSlip = () => <BillPrint title="Weighment Slip" intro="Print > Purchase — gross, tare and net weights of the bill." outputs="The weighment receipt with each material and its quantity." label="Bill Number" type="Purchase" kind="weighment" />;
 export const PurchaseInvoiceSlip = () => <BillPrint title="Invoice Slip" intro="Print > Purchase — materials, rates and the bill amount." outputs="The invoice slip with rate, final rate and amount per material." label="Bill Number" type="Purchase" kind="invoice" />;
-export const SalesWeighmentSlip = () => <BillPrint title="Weighment Slip" intro="Print > Sales — gross, tare and net weights of the invoice." outputs="The weighment slip with every material, gross, net and moisture." label="Invoice Number" type="Sales" kind="weighment" />;
-export const SalesDetailInvoiceSlip = () => <BillPrint title="Detail Invoice Slip" intro="Print > Sales — materials, rates and the invoice amount." outputs="The detail invoice with rate, final rate and amount per material." label="Invoice Number" type="Sales" kind="invoice" />;
+export const SalesWeighmentSlip = () => <BillPrint title="Weighment Slip" intro="Print > Sales — gross, tare and net weights of the invoice." outputs="The weighment slip with load, empty and net weight and their times." label="Invoice Number" type="Sales" kind="weighment" />;
+export const SalesDetailInvoiceSlip = () => <BillPrint title="Detail Invoice Slip" intro="Print > Sales — the bales and materials of the invoice." outputs="The invoice slip with each bale, its QR date and quantity." label="Invoice Number" type="Sales" kind="invoice" />;

@@ -9,6 +9,7 @@ import { AppError } from '../../utils/AppError.js';
 import { recordAudit } from '../audit-logs/audit-logs.service.js';
 import { BALE_MATERIALS, looseReport } from './stock.service.js';
 import { LOCATION_CODES, resolveLocation } from './wms.service.js';
+import { assertCanRemove, stockLockName, withStockLock } from './stock-guard.js';
 
 const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -73,7 +74,7 @@ export async function createConversion(input, req) {
   const loc = await site(input, req);
   const conn = await pool.getConnection();
   let locked = false;
-  const lockName = `conv:${loc.id}`; // per location, so two godowns never wait on each other
+  const lockName = stockLockName(loc.id); // the same lock as sales, so both cannot use one stock
   try {
     await namedLock(conn, lockName); locked = true;
     await conn.beginTransaction();
@@ -113,22 +114,26 @@ export async function createConversion(input, req) {
   }
 }
 
-export async function deleteConversion(id, req) {
-  const [[c]] = await pool.query('SELECT id, bill_no AS billNo, weight FROM wms_trans_bale_conversions WHERE id = ?', [id]);
+export async function deleteConversion(id, req, { force = false } = {}) {
+  const [[c]] = await pool.query('SELECT id, bill_no AS billNo, weight, location_id AS locationId FROM wms_trans_bale_conversions WHERE id = ?', [id]);
   if (!c) throw new AppError('Conversion bill not found.', 404);
-  const conn = await pool.getConnection();
-  try {
-    await conn.beginTransaction();
-    const [del] = await conn.query('DELETE FROM wms_stock_entries WHERE source = ? AND note = ?', [SOURCE, c.billNo]);
-    if (del.affectedRows === 0) throw new AppError('This bill was imported from the old system and cannot be deleted here.', 409);
-    await conn.query('DELETE FROM wms_trans_bale_conversions WHERE id = ?', [id]);
-    await recordAudit({ req, conn, module: 'wms', action: 'conversion_deleted', summary: `Conversion ${c.billNo} deleted`, recordType: 'wms_trans_bale_conversions', recordId: id, recordLabel: c.billNo });
-    await conn.commit();
-    return { id };
-  } catch (e) {
-    await conn.rollback();
-    throw e;
-  } finally {
-    conn.release();
-  }
+  return withStockLock(c.locationId, async (conn) => {
+    // the bales it made leave the stock again
+    if (!force) {
+      const [made] = await conn.query("SELECT item_name AS name, weight FROM wms_stock_entries WHERE source = ? AND note = ? AND weight > 0", [SOURCE, c.billNo]);
+      await assertCanRemove(c.locationId, made, conn);
+    }
+    try {
+      await conn.beginTransaction();
+      const [del] = await conn.query('DELETE FROM wms_stock_entries WHERE source = ? AND note = ?', [SOURCE, c.billNo]);
+      if (del.affectedRows === 0) throw new AppError('This bill was imported from the old system and cannot be deleted here.', 409);
+      await conn.query('DELETE FROM wms_trans_bale_conversions WHERE id = ?', [id]);
+      await recordAudit({ req, conn, module: 'wms', action: 'conversion_deleted', summary: `Conversion ${c.billNo} deleted`, recordType: 'wms_trans_bale_conversions', recordId: id, recordLabel: c.billNo });
+      await conn.commit();
+      return { id };
+    } catch (e) {
+      await conn.rollback();
+      throw e;
+    }
+  });
 }

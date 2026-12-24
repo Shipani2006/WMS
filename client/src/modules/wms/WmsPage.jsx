@@ -20,7 +20,7 @@ const SCREENS = [
   { key: 'purchase', label: 'Purchase(Net Entry)', render: () => <PurchaseNetEntry /> },
 ];
 
-const SHORTCUTS = { F1: 'F1', F2: 'F2', F5: 'F5', F7: 'F7', F8: 'F8', F9: 'F9' };
+const SHORTCUTS = { F1: 'F1', F2: 'F2', F3: 'F3', F5: 'F5', F7: 'F7', F8: 'F8', F9: 'F9' };
 
 export default function WmsPage() {
   const { user, logout } = useAuth();
@@ -38,7 +38,7 @@ export default function WmsPage() {
     return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); };
   }, [open]);
 
-  // F1, F2, F5, F7, F8, F9 and Ctrl+G press the matching button of the open screen.
+  // F1, F2, F3, F5, F7, F8, F9 and Ctrl+G press the matching button of the open screen.
   useEffect(() => {
     const onKey = (e) => {
       const key = e.ctrlKey && e.key.toLowerCase() === 'g' ? 'Ctrl+G' : SHORTCUTS[e.key];

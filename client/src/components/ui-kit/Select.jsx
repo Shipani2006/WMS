@@ -10,7 +10,7 @@ import './Select.css';
  * When there is no visible label, pass aria-label instead.
  */
 export const Select = forwardRef(function Select(
-  { label, options = [], placeholder, error, id, className = '', size = 'md', ...rest },
+  { label, options = [], placeholder, clearable = false, error, id, className = '', size = 'md', ...rest },
   ref
 ) {
   const autoId = useId();
@@ -34,7 +34,7 @@ export const Select = forwardRef(function Select(
           {...rest}
         >
           {placeholder && (
-            <option value="" disabled>
+            <option value="" disabled={!clearable}>
               {placeholder}
             </option>
           )}

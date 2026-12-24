@@ -1,0 +1,228 @@
+/** The six documents of the Print screens, laid out like the ones the old weighbridge software prints. */
+import './BillDocs.css';
+
+const COMPANY = 'CLARITAS RECYCLERS PRIVATE LIMITED';
+const COMPANY_SHORT = 'CLARITAS RECYCLERS PVT. LTD.';
+const COMPLAINT_NO = '9940093113';
+const PLACES = { CH: 'Cheemasandra', MV: 'Madhavaram', KD: 'Kundrathur', PD: 'Puducherry', CO: 'Coimbatore', HA: 'Harlur', TJ: 'Thanjavur', DA: 'Dasanapura', WG: 'Wagholi', BH: 'Bhosari', HY: 'Hyderabad' };
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+const pad = (n) => String(n).padStart(2, '0');
+const kg = (n) => String(Math.round(num(n) * 100) / 100);
+const grouped = (n) => num(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
+const money = (n) => num(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// moisture is not paid for (the same sum as the invoice of the Weighment Entry screen)
+const amount = (it) => Math.round(num(it.materialWeight) * num(it.finalRate) * (1 - num(it.moisture) / 100) * 100) / 100;
+
+const clock = (d, secs) => `${pad(d.getHours() % 12 || 12)}:${pad(d.getMinutes())}${secs ? `:${pad(d.getSeconds())}` : ''} ${d.getHours() < 12 ? 'AM' : 'PM'}`;
+const time = (v) => (v ? clock(new Date(v), true) : '');
+const dotDate = (d) => `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`;
+const dashDate = (d) => `${pad(d.getDate())}-${MONTHS[d.getMonth()]}-${d.getFullYear()}`;
+const slipStamp = (v) => {
+  if (!v) return '';
+  const d = new Date(v);
+  return `${pad(d.getDate())}-${MONTHS[d.getMonth()]}-${String(d.getFullYear()).slice(2)}\u00a0\u00a0${clock(d, true).replace(/^0/, '').replace(' ', '')}`;
+};
+
+const inTime = (bill) => bill.inTime || bill.createdAt;
+const place = (bill) => { const code = String(bill.billNo).split('/')[0]; return PLACES[code] || code; };
+// a purchase arrives loaded and leaves empty; a sale is the other way round
+const loadTime = (bill) => (bill.transactionType === 'Sales' ? bill.outTime : inTime(bill));
+const emptyTime = (bill) => (bill.transactionType === 'Sales' ? inTime(bill) : bill.outTime);
+
+/* ---- Sales > Weighment Slip (landscape) ---- */
+function SalesWeighment({ bill }) {
+  const row = (label, value, when) => <tr><th>{label}</th><td>{value}</td><td>{when}</td></tr>;
+  return (
+    <div className="bd bd--wide">
+      <h1>{COMPANY}</h1>
+      <p className="bd-sub">Weighment Slip</p>
+      <div className="bd-wslip">
+        <table><tbody>
+          {row('Invoice No', bill.billNo)}
+          {row('Vehicle No', bill.vehicleNumber)}
+          <tr><th>Customer Name</th><td colSpan={2}>{bill.partyName}</td></tr>
+          {row('Load Weight', kg(bill.grossWeight), slipStamp(loadTime(bill)))}
+          {row('Empty Weight', kg(bill.tareWeight), slipStamp(emptyTime(bill)))}
+          {row('Net Weight', kg(bill.materialWeight))}
+        </tbody></table>
+      </div>
+      {/* camera photos go here; no camera is connected yet */}
+      <div className="bd-photos4" />
+    </div>
+  );
+}
+
+/* ---- Sales > Detail Invoice Slip ---- */
+function SalesInvoice({ bill }) {
+  // one line per scanned bale; a material without scanned bales prints as one line
+  const bales = bill.baleList || [];
+  const scanned = new Set(bales.map((b) => b.materialName));
+  const lines = [
+    ...bales.map((b) => ({ name: b.materialName, bale: b.baleNo, qr: b.qrDate, qty: b.weight })),
+    ...bill.items.filter((it) => !scanned.has(it.materialName)).map((it) => ({ name: it.materialName, bale: it.bales ? `${it.bales} bales` : '', qr: '', qty: it.materialWeight })),
+  ];
+  const fact = (label, value) => <p><span>{label}</span><span>{value}</span></p>;
+  return (
+    <div className="bd">
+      <h1>{COMPANY}</h1>
+      <p className="bd-sub bd-sub--bold">Invoice Slip</p>
+      <div className="bd-inv">
+        <div>
+          {fact('Invoice No', bill.billNo)}
+          {fact('Vehicle No', bill.vehicleNumber)}
+          {fact('Invoice Date', dotDate(new Date(bill.createdAt)).replace(/\./g, '/'))}
+          {fact('Customer Name', bill.partyName)}
+        </div>
+        <div>
+          {fact('Load Weight', kg(bill.grossWeight))}
+          {fact('Empty Weight', kg(bill.tareWeight))}
+          {fact('Net Weight', kg(bill.materialWeight))}
+        </div>
+      </div>
+      <table className="bd-bales">
+        <thead><tr><th>Sno</th><th>Item Name</th><th>Bale No</th><th>QrDate</th><th>Qty</th></tr></thead>
+        <tbody>{lines.map((l, i) => <tr key={i}><td>{i + 1}</td><td>{l.name}</td><td>{l.bale}</td><td>{l.qr}</td><td>{kg(l.qty)}</td></tr>)}</tbody>
+      </table>
+      <p className="bd-total"><b>Total Kgs</b><span>{kg(bill.materialWeight)}</span></p>
+    </div>
+  );
+}
+
+/* ---- Purchase sorting bills (framed sheet) ---- */
+function SortingHead({ bill, blank }) {
+  const fact = (label, value) => <p><span>{label}</span><span>{value}</span></p>;
+  const colon = blank ? ':' : '';
+  return (
+    <>
+      <header className={blank ? 'bd-shead bd-shead--blank' : 'bd-shead'}><h1>{COMPANY}</h1><h2>SORTING BILL</h2></header>
+      <div className="bd-sfacts">
+        <div>
+          {fact(`Date${colon}`, dotDate(new Date(bill.createdAt)))}
+          {fact('Vendor Name/Code:', bill.partyName)}
+          {fact('Vehicle No:', bill.vehicleNumber)}
+          {fact('In Time:', time(inTime(bill)))}
+          {fact('Godown:', place(bill))}
+          {fact(`Bill No${colon}`, bill.billNo)}
+        </div>
+        <div>
+          {fact('Supervisor Name:', bill.supervisorName)}
+          {fact('Driver Name:', '')}
+          {fact('Out Time:', blank ? '' : time(bill.outTime))}
+          {fact('Purchase Mode:', bill.locationType)}
+        </div>
+      </div>
+      <div className="bd-grid bd-weights">
+        <span>Load Weight</span><span>{kg(bill.grossWeight)}</span>
+        <span>Net Weight</span><span>{blank ? '' : kg(bill.materialWeight)}</span>
+        <span>Empty Weight</span><span>{blank ? '' : kg(bill.tareWeight)}</span>
+      </div>
+      {/* photo cells: no camera is connected yet */}
+      <div className="bd-grid bd-cells"><span /><span /><span /><span /><span /><span /></div>
+    </>
+  );
+}
+
+const Signatures = ({ second }) => <footer className="bd-sign"><span>Supervisor Signature</span><span>{second}</span></footer>;
+
+function ImageSorting({ bill }) {
+  return (
+    <div className="bd bd--framed">
+      <div className="bd-frame">
+        <SortingHead bill={bill} />
+        <div className="bd-sitems">
+          {bill.items.map((it, i) => (
+            <div key={it.id} className="bd-sitem">
+              <p><span>{i ? `1.${i}` : '1'}</span><span>{it.materialName}</span><span>{kg(it.materialWeight)}</span></p>
+              <div />
+            </div>
+          ))}
+        </div>
+        <Signatures second="Head Supervisor Signature" />
+      </div>
+    </div>
+  );
+}
+
+// each sheet holds 14 rows; the last one holds 12 and the Total line
+function BlankSorting({ bill, pages }) {
+  return Array.from({ length: pages }, (_, p) => {
+    const last = p === pages - 1;
+    return (
+      <div key={p} className="bd bd--framed">
+        <div className="bd-frame">
+          <SortingHead bill={bill} blank />
+          <table className="bd-ruled">
+            <thead><tr><th>Sno</th><th>Particulars</th><th>Weight in KGS</th><th>Remarks</th></tr></thead>
+            <tbody>
+              {Array.from({ length: last ? 12 : 14 }, (_, i) => <tr key={i}><td>{p * 14 + i + 1}</td><td /><td /><td /></tr>)}
+              {last && <tr><td /><td>Total</td><td /><td /></tr>}
+            </tbody>
+          </table>
+          <Signatures second="Manager Signature" />
+        </div>
+      </div>
+    );
+  });
+}
+
+/* ---- Purchase > Weighment Slip and Invoice Slip (receipt) ---- */
+function Receipt({ bill, priced }) {
+  const d = new Date(inTime(bill));
+  const fact = (label, value) => <p><span>{label}</span><span>:</span><span>{value}</span></p>;
+  const total = bill.items.reduce((s, it) => s + amount(it), 0);
+  return (
+    <div className={priced ? 'bd bd-receipt bd-receipt--priced' : 'bd bd-receipt'}>
+      <h1>{COMPANY_SHORT}</h1>
+      <p className="bd-small">Complaint No: {COMPLAINT_NO}</p>
+      <p className="bd-center">{place(bill)}</p>
+      <p className="bd-center">{bill.transactionType}</p>
+      <div className="bd-rfacts">
+        {fact('Bill No', bill.billNo)}
+        {fact('Date & time', `${dashDate(d)} ${clock(d)}`)}
+        {fact('Name', String(bill.partyName || '').toUpperCase())}
+        {fact('Vehicle No', bill.vehicleNumber)}
+      </div>
+      <p className="bd-rweights">
+        <span>Gross Wt :&emsp;{kg(bill.grossWeight)}</span>
+        <span>Tar Wt :&emsp;{kg(bill.tareWeight)}</span>
+        <span>Net Wt :&emsp;{kg(bill.materialWeight)}</span>
+      </p>
+      <table className="bd-ritems">
+        <thead>
+          {priced
+            ? <tr><th>SI.No</th><th>Name</th><th>Qty</th><th>Rate</th><th>Amount</th></tr>
+            : <tr><th>S.No</th><th>Material Name</th><th>Quantity</th></tr>}
+        </thead>
+        <tbody>
+          {bill.items.map((it, i) => (
+            <tr key={it.id}>
+              <td>{i + 1}</td><td>{it.materialName}</td><td>{kg(it.materialWeight)}</td>
+              {priced && <><td>{money(it.finalRate)}</td><td>{money(amount(it))}</td></>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {priced
+        ? <p className="bd-rtotal"><span>Total Kg :&emsp;{grouped(bill.materialWeight)}</span><span>Total Amt:&emsp;{money(total)}</span></p>
+        : <p className="bd-rtotal bd-rtotal--qty"><span>Total (Kg) :</span><span>{kg(bill.materialWeight)}</span></p>}
+      <p className="bd-rsign"><span>Vendor Signature</span><span>Authorized Signature</span></p>
+      <p className="bd-center">THANK YOU VISIT AGAIN</p>
+    </div>
+  );
+}
+
+export default function BillDocument({ kind, bill, pages }) {
+  const sale = bill.transactionType === 'Sales';
+  return (
+    <div className="bill-doc">
+      {kind === 'weighment' && sale && <SalesWeighment bill={bill} />}
+      {kind === 'invoice' && sale && <SalesInvoice bill={bill} />}
+      {kind === 'weighment' && !sale && <Receipt bill={bill} />}
+      {kind === 'invoice' && !sale && <Receipt bill={bill} priced />}
+      {kind === 'image-sorting' && <ImageSorting bill={bill} />}
+      {kind === 'blank-sorting' && <BlankSorting bill={bill} pages={pages} />}
+    </div>
+  );
+}

@@ -44,6 +44,7 @@ function EditBillNo({ row, onDone }) {
 
 export default function UpdateBillNoPage() {
   const [params, setParams] = useState({});
+  const [run, setRun] = useState(0);
   const columns = [
     { key: 'billNo', header: 'Bill No' },
     { key: 'billDate', header: 'Date' },
@@ -57,8 +58,8 @@ export default function UpdateBillNoPage() {
     <div style={{ display: 'grid', gap: 'var(--space-4)', gridTemplateColumns: 'minmax(0, 1fr)' }}>
       <PageHeader title="Update Bill No" subtitle="Correct the bill number of a bill. The latest 1,000 bills are listed; use the filters to find older ones." />
       <Card>
-        <BillSearch onSearch={(f) => setParams(toParams(f))} />
-        <DataTable endpoint={BILLS_ENDPOINT} dataKey="items" columns={columns} params={params} />
+        <BillSearch onSearch={(f) => { setRun((n) => n + 1); setParams(toParams(f)); }} />
+        <DataTable key={run} endpoint={BILLS_ENDPOINT} dataKey="items" columns={columns} params={params} />
       </Card>
     </div>
   );

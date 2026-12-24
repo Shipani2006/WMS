@@ -7,6 +7,7 @@ import { istNow } from '../../utils/validate.js';
 import { ALL_BILLS } from './bill-report.service.js';
 import * as van from '../wms/van.service.js';
 import { TOLERANCE_KG } from '../wms/reconcile.js';
+import { LOCATION_CODES } from '../wms/wms.service.js';
 
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const num = (v) => Number(v) || 0;
@@ -66,7 +67,8 @@ export async function getDashboard({ locationId = 0 } = {}) {
   const [mismatch] = await pool.query(
     `SELECT w.bill_no AS billNo, w.material_weight AS netWeight, SUM(i.material_weight) AS itemsTotal
        FROM wms_weighments w JOIN wms_weighment_items i ON i.weighment_id = w.id
-      GROUP BY w.id, w.bill_no, w.material_weight HAVING ABS(w.material_weight - SUM(i.material_weight)) > ? ORDER BY w.id DESC LIMIT 10`, [TOLERANCE_KG]);
+      ${locationId ? 'WHERE w.bill_no LIKE ?' : ''}
+      GROUP BY w.id, w.bill_no, w.material_weight HAVING ABS(w.material_weight - SUM(i.material_weight)) > ? ORDER BY w.id DESC LIMIT 10`, [...(locationId ? [`${LOCATION_CODES[locationId]}/%`] : []), TOLERANCE_KG]);
 
   return {
     asOf: today,

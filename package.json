@@ -9,7 +9,9 @@
     "db:migrate": "npm run db:migrate --prefix server",
     "db:seed": "npm run db:seed --prefix server",
     "db:setup": "npm run db:setup --prefix server",
-    "build": "npm run build --prefix client"
+    "build": "npm run build --prefix client",
+    "start": "npm start --prefix server",
+    "db:backup": "npm run db:backup --prefix server"
   },
   "devDependencies": {
     "concurrently": "^9.1.0"

@@ -42,6 +42,7 @@ export default function DeleteBalePage() {
   const materials = useRemoteOptions('/wms-trans/delete-bale/materials', (d) => d.items);
   const [form, setForm] = useState({ from: daysAgo(29), to: today(), locationId: '', material: '' });
   const [params, setParams] = useState(null);
+  const [run, setRun] = useState(0);
   const [error, setError] = useState('');
   useEffect(() => { mastersToolsService.locations().then(setLocations).catch(() => {}); }, []);
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -57,7 +58,7 @@ export default function DeleteBalePage() {
   function search(e) {
     e.preventDefault();
     if (!form.locationId) { setError('Please select branch'); return; }
-    setError(''); setParams(Object.fromEntries(Object.entries(form).filter(([, v]) => v)));
+    setError(''); setRun((n) => n + 1); setParams(Object.fromEntries(Object.entries(form).filter(([, v]) => v)));
   }
 
   return (
@@ -69,11 +70,11 @@ export default function DeleteBalePage() {
             <Input label="From Date" type="date" value={form.from} onChange={set('from')} />
             <Input label="To Date" type="date" value={form.to} onChange={set('to')} />
             <Select label="Branch Filter" value={form.locationId} onChange={set('locationId')} error={error} placeholder="Please select branch" options={locations.map((l) => ({ value: String(l.id), label: l.name }))} />
-            <Select label="Material Name" value={form.material} onChange={set('material')} placeholder="All" options={materials.map((m) => ({ value: m, label: m }))} />
+            <Select label="Material Name" value={form.material} onChange={set('material')} placeholder="All" clearable options={materials.map((m) => ({ value: m, label: m }))} />
           </div>
           <div><Button type="submit">Search</Button></div>
         </form>
-        {params && <DataTable endpoint="/wms-trans/delete-bale" dataKey="items" columns={columns} params={params} defaultPageSize={25} emptyMessage="No bales found." />}
+        {params && <DataTable key={run} endpoint="/wms-trans/delete-bale" dataKey="items" columns={columns} params={params} defaultPageSize={25} emptyMessage="No bales found." />}
       </Card>
     </div>
   );

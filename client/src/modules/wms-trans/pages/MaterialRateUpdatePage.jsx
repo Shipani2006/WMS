@@ -52,6 +52,7 @@ export default function MaterialRateUpdatePage() {
 
   async function getMaterial(e) {
     e?.preventDefault();
+    if (dirty.length && !window.confirm(`${dirty.length} rate change(s) are not saved. Load again and lose them?`)) return;
     reset(); setBusy('get');
     try {
       const items = await mastersToolsService.rates(toQuery(source));
@@ -123,7 +124,7 @@ export default function MaterialRateUpdatePage() {
                       <tr key={r.itemId} style={{ borderTop: '1px solid var(--color-border, #e5e7eb)' }}>
                         <td style={{ padding: 'var(--space-2)' }}>{r.name}</td>
                         <td style={{ padding: 'var(--space-1) var(--space-2)' }}>
-                          <input type="number" min="0" step="0.01" inputMode="decimal" aria-label={`Rate of ${r.name}`} value={r.rate}
+                          <input type="number" min="0" step="0.01" inputMode="decimal" disabled={busy === 'save'} aria-label={`Rate of ${r.name}`} value={r.rate}
                             onChange={(e) => setRows((rs) => rs.map((x) => (x.itemId === r.itemId ? { ...x, rate: e.target.value } : x)))}
                             style={{ width: '100%', padding: 'var(--space-2)', font: 'inherit', borderRadius: 'var(--radius-md)', border: `1px solid ${r.rate.trim() !== r.original.trim() ? 'var(--color-primary, #2563eb)' : 'var(--color-border, #d1d5db)'}` }} />
                         </td>

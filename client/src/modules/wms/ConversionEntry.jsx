@@ -16,6 +16,7 @@ export default function ConversionEntry() {
   const [toMaterial, setToMaterial] = useState('');
   const [billNo, setBillNo] = useState('');
   const [history, setHistory] = useState([]);
+  const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
 
@@ -38,6 +39,7 @@ export default function ConversionEntry() {
   }, [material, bridge]);
 
   const total = rows.reduce((a, r) => a + r.weight, 0);
+  const found = history.filter((h) => `${h.billNo} ${fmtDate(h.billDate)}`.toLowerCase().includes(q.trim().toLowerCase()));
 
   const clear = () => { setMaterial(''); setBridge(''); setWeight(0); setRows([]); setToMaterial(''); setBillNo(''); setMsg(null); };
   const add = () => {
@@ -128,11 +130,14 @@ export default function ConversionEntry() {
 
         <fieldset className="wbc__panel wbc__search">
           <legend>Search</legend>
+          <div className="wbc__searchbar">
+            <input aria-label="Search conversion bills" value={q} onChange={(e) => setQ(e.target.value)} />
+          </div>
           <div className="wbc__tablewrap wbc__tablewrap--grey">
             <table className="wbc__table">
               <thead><tr><th>BillNo</th><th>BillDate</th><th>Delete</th></tr></thead>
               <tbody>
-                {history.map((h) => (
+                {found.map((h) => (
                   <tr key={h.id}>
                     <td>{h.billNo}</td><td>{fmtDate(h.billDate)}</td>
                     <td><button type="button" className="wbc__icon" aria-label={`Delete ${h.billNo}`} disabled={!h.deletable} onClick={() => remove(h)}><Trash2 size={13} aria-hidden="true" /></button></td>

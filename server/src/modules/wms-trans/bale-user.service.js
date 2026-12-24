@@ -2,6 +2,7 @@
 import { pool } from '../../config/db.js';
 import { AppError } from '../../utils/AppError.js';
 import { recordAudit } from '../audit-logs/audit-logs.service.js';
+import { withKeyLock } from '../../utils/keyedLock.js';
 
 const SELECT = `
   SELECT b.id, b.user_no AS userNo, b.user_name AS userName, b.location_id AS locationId, l.name AS locationName
@@ -46,7 +47,11 @@ async function nextNo(locationId) {
 const audit = (req, action, summary, b, oldValues, newValues) =>
   recordAudit({ req, module: 'wms-trans', action, summary, recordType: 'wms_bale_users', recordId: b.id, recordLabel: `${b.userName} (${b.locationName})`, oldValues, newValues });
 
-export async function createBaleUser(req, body) {
+// one at a time, so two saves cannot be given the same User ID
+export const createBaleUser = (req, body) => withKeyLock('bale-user', () => createBaleUserNow(req, body));
+export const updateBaleUser = (req, id, body) => withKeyLock('bale-user', () => updateBaleUserNow(req, id, body));
+
+async function createBaleUserNow(req, body) {
   const { userName, locationId } = await validate(body);
   const [res] = await pool.query('INSERT INTO wms_bale_users (user_no, user_name, location_id) VALUES (?,?,?)', [await nextNo(locationId), userName, locationId]);
   const b = await get(res.insertId);
@@ -54,7 +59,7 @@ export async function createBaleUser(req, body) {
   return b;
 }
 
-export async function updateBaleUser(req, id, body) {
+async function updateBaleUserNow(req, id, body) {
   const before = await get(id);
   const { userName, locationId } = await validate(body);
   // Moving to another location gives the user the next free User ID there.

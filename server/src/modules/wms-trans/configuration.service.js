@@ -35,6 +35,7 @@ export async function updateMachine(req, id, body) {
   if (pcName.length > 80) errors.pcName = 'Keep it under 80 characters';
   if (weighmentSystem.length > 30) errors.weighmentSystem = 'Keep it under 30 characters';
   if (location.length > 80) errors.location = 'Keep it under 80 characters';
+  for (const [k, value] of Object.entries({ pcName, weighmentSystem, location })) if (/[<>]/.test(value)) errors[k] = 'Remove < and > characters';
   if (Object.keys(errors).length) throw new AppError('Check the highlighted fields.', 400, { errors });
 
   await pool.query('UPDATE wms_machines SET pc_name = ?, weighment_system = ?, location = ? WHERE id = ?', [pcName, weighmentSystem, location, before.id]);

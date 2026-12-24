@@ -8,6 +8,7 @@ import { stockReport } from '../wms-trans/bale-report.service.js';
 import { BALE_MATERIALS } from './stock.service.js';
 import { recordAudit } from '../audit-logs/audit-logs.service.js';
 import { reconcile } from './reconcile.js';
+import { assertCanRemove, withStockLock } from './stock-guard.js';
 
 export const BRIDGES = ['Weighment One', 'Weighment Two'];
 export const LOCATION_TYPES = ['Godown', 'Van', 'Inter Godown', 'Outside'];
@@ -58,6 +59,9 @@ export async function getOptions() {
   );
   // Purchase Net Entry offers only the materials set in WMS Trans > Net Entry Mapping
   const [netMaterials] = await pool.query("SELECT i.id, i.name, 'Net entry' AS materialType FROM wms_net_entry_items n JOIN wms_items i ON i.id = n.item_id ORDER BY i.name");
+  // the bales a conversion makes are sold like any material, though neither master lists them
+  const listed = new Set(materials.map((m) => m.name));
+  BALE_MATERIALS.forEach((name, i) => { if (!listed.has(name)) materials.push({ id: 2000000 + i, name, materialType: 'BALE' }); });
   return { parties, materials, netMaterials, supervisors, bridges: BRIDGES, locationTypes: LOCATION_TYPES };
 }
 
@@ -65,9 +69,9 @@ export async function getOptions() {
  * There is no scale hardware connected yet, so this returns a simulated reading.
  * Replace the body with the real indicator read (serial port / TCP) when the device is available.
  */
-export function readWeighbridge(bridge, below = 0) {
+export function readWeighbridge(bridge, below = 0, above = 0) {
   if (!BRIDGES.includes(bridge)) throw new AppError('Select a weighbridge first.', 400);
-  const weight = below > 0 ? Math.round(below * (0.25 + Math.random() * 0.35)) : Math.round(3000 + Math.random() * 12000);
+  const weight = below > 0 ? Math.round(below * (0.25 + Math.random() * 0.35)) : Math.round(Math.max(above, 0) + 3000 + Math.random() * 12000);
   return { bridge, weight, simulated: true };
 }
 
@@ -96,6 +100,7 @@ export async function getWeighment(id) {
             tare_weight AS tareWeight, material_weight AS materialWeight, remarks,
             eway_bill_no AS ewayBillNo, dispatched_at AS dispatchedAt, sale_order_id AS saleOrderId, entry_kind AS entryKind,
             status, confirmed_at AS confirmedAt, created_at AS createdAt,
+            in_time AS inTime, out_time AS outTime, created_by_name AS createdBy,
             (SELECT so.order_no FROM wms_sale_orders so WHERE so.id = wms_weighments.sale_order_id) AS saleOrderNo
        FROM wms_weighments WHERE id = ?`,
     [id]
@@ -104,12 +109,24 @@ export async function getWeighment(id) {
   const [items] = await pool.query(
     `SELECT id, material_id AS materialId, material_type AS materialType, material_name AS materialName,
             weighbridge, gross_weight AS grossWeight, material_weight AS materialWeight,
-            rate, rate_adjust AS rateAdjust, final_rate AS finalRate, moisture
+            rate, rate_adjust AS rateAdjust, final_rate AS finalRate, moisture, bales
        FROM wms_weighment_items WHERE weighment_id = ? ORDER BY id`,
     [id]
   );
+  // the scanned bales billed on this invoice, listed one by one on the printed invoice slip
+  const [baleList] = await pool.query(
+    'SELECT bale_no AS baleNo, qr_date AS qrDate, material_name AS materialName, weight FROM wms_trans_bales WHERE invoice_no = ? ORDER BY id',
+    [w.billNo]
+  );
   // gross - tare against the sum of the per-material weights: a difference is flagged, never silently accepted
-  return { ...w, items, reconciliation: reconcile(w.materialWeight, items) };
+  return { ...w, items, baleList, reconciliation: reconcile(w.materialWeight, items) };
+}
+
+/** [in, out]: the first and the last time a weight was read. Times that make no sense are left out. */
+function weighingTimes(list) {
+  const times = (Array.isArray(list) ? list : []).slice(0, 2).map((t) => new Date(typeof t === 'string' ? t : NaN))
+    .filter((d) => d.getTime() > Date.now() - 7 * 864e5 && d.getTime() < Date.now() + 36e5).sort((a, b) => a - b);
+  return [times[0] ?? null, times.length > 1 ? times[1] : null];
 }
 
 export async function createWeighment(rawInput, req) {
@@ -193,7 +210,7 @@ export async function createWeighment(rawInput, req) {
   const names = [...new Set(items.map((it) => v.str(it.materialName, 150, 'Material name')).filter(Boolean))];
   if (items.some((it) => !String(it.materialName || '').trim())) throw new AppError('Choose a material for every line.', 400);
   const [known] = await pool.query('SELECT name FROM wms_materials WHERE name IN (?) UNION SELECT name FROM wms_items WHERE name IN (?)', [names, names]);
-  const knownSet = new Set(known.map((r) => String(r.name).toLowerCase()));
+  const knownSet = new Set([...known.map((r) => String(r.name)), ...BALE_MATERIALS].map((x) => x.toLowerCase()));
   const unknown = names.find((nm) => !knownSet.has(nm.toLowerCase()));
   if (unknown) throw new AppError(`Material "${unknown}" is not in the material list.`, 400);
   if (net) {
@@ -279,13 +296,13 @@ export async function createWeighment(rawInput, req) {
     const [result] = await conn.query(
       `INSERT INTO wms_weighments
          (bill_no, vehicle_number, transaction_type, location_type, party_id, partner_id, party_name, sale_order_id, entry_kind, direction, supervisor_name,
-          weighbridge, gross_weight, tare_weight, material_weight, remarks, eway_bill_no, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          weighbridge, gross_weight, tare_weight, material_weight, remarks, eway_bill_no, created_by, in_time, out_time, created_by_name)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         billNo, vehicle, input.transactionType, input.locationType, party?.id ?? null, partnerId, party?.name ?? null, saleOrder?.id ?? null, saleOrder ? 'sale' : net ? 'net' : 'gross', direction,
         supervisorName, input.weighbridge, gross, tare, materialWeight,
         remarks || null,
-        eway || null, req.user.dbId ?? null,
+        eway || null, req.user.dbId ?? null, ...weighingTimes(input.weighedAt), req.user.username ?? null,
       ]
     );
     const id = result.insertId;
@@ -296,11 +313,11 @@ export async function createWeighment(rawInput, req) {
       await conn.query(
         `INSERT INTO wms_weighment_items
            (weighment_id, material_id, material_type, material_name, weighbridge, gross_weight,
-            material_weight, rate, rate_adjust, final_rate, moisture)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            material_weight, rate, rate_adjust, final_rate, moisture, bales)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           id, it.materialId || null, it.materialType || null, String(it.materialName || '').slice(0, 150) || 'Material',
-          input.weighbridge, gross, it.materialWeight, rate, adjust, rate + adjust, it.moisture,
+          input.weighbridge, gross, it.materialWeight, rate, adjust, rate + adjust, it.moisture, BALE_MATERIALS.includes(String(it.materialName).trim()) && Number(it.bales) > 0 ? Number(it.bales) : null,
         ]
       );
     }
@@ -390,8 +407,10 @@ export async function createSaleOrder(input, req) {
   const items = [];
   for (const line of lines) {
     const name = v.str(line.materialName, 150, 'Material name');
-    const [[m]] = await pool.query(
+    const [[found]] = await pool.query(
       'SELECT id, name FROM wms_items WHERE name = ? UNION ALL SELECT id + 1000000, name FROM wms_materials WHERE name = ? AND is_active = 1 LIMIT 1', [name, name]);
+    const bale = BALE_MATERIALS.indexOf(name);
+    const m = found || (bale >= 0 ? { id: 2000000 + bale, name } : null);
     if (!m) throw new AppError(`Material "${name || ''}" is not in the material list.`, 400);
     if (items.some((i) => i.name === m.name)) throw new AppError('The same material is on the order twice.', 400);
     items.push({ id: m.id, name: m.name, qty: r2(v.number(line.qty, 'Quantity', { min: 0.01, max: 10_000_000 })) });
@@ -439,8 +458,8 @@ export async function deleteSaleOrder(id, req) {
 /** "Confirm" button: locks a finished bill. */
 export async function confirmWeighment(id, req) {
   const w = await getWeighment(id);
-  if (w.status === 'confirmed') throw new AppError('This bill is already confirmed.', 400);
-  await pool.query("UPDATE wms_weighments SET status = 'confirmed', confirmed_at = NOW() WHERE id = ?", [id]);
+  const [r] = await pool.query("UPDATE wms_weighments SET status = 'confirmed', confirmed_at = NOW() WHERE id = ? AND status <> 'confirmed'", [id]);
+  if (!r.affectedRows) throw new AppError('This bill is already confirmed.', 400);
   await recordAudit({
     req, module: 'wms', action: 'weighment_confirmed', summary: `Bill ${w.billNo} confirmed`,
     recordType: 'wms_weighments', recordId: id, recordLabel: w.billNo,
@@ -449,24 +468,29 @@ export async function confirmWeighment(id, req) {
 }
 
 /** Delete column in the search list: only bills that are not confirmed yet. */
-export async function deleteWeighment(id, req) {
+export async function deleteWeighment(id, req, { force = false } = {}) {
   const w = await getWeighment(id);
   if (w.status === 'confirmed') throw new AppError('A confirmed bill cannot be deleted.', 400);
+  const [moved] = await pool.query("SELECT location_id AS locationId, item_name AS name, weight FROM wms_stock_entries WHERE source = 'weighment' AND note = ?", [`w:${id}`]);
   // the stock the bill moved goes back
-  const conn = await pool.getConnection();
-  try {
-    await conn.beginTransaction();
-    await conn.query("DELETE FROM wms_stock_entries WHERE source = 'weighment' AND note = ?", [`w:${id}`]);
-    await conn.query('DELETE FROM wms_weighments WHERE id = ?', [id]);
-    // a sale order whose bill is removed can be billed again
-    if (w.saleOrderId) await conn.query("UPDATE wms_sale_orders SET status = 'open' WHERE id = ?", [w.saleOrderId]);
-    await conn.commit();
-  } catch (error) {
-    await conn.rollback();
-    throw error;
-  } finally {
-    conn.release();
-  }
+  await withStockLock(moved[0]?.locationId ?? 0, async (conn) => {
+    if (!force && moved.length) await assertCanRemove(moved[0].locationId, moved, conn);
+    try {
+      await conn.beginTransaction();
+      // checked again with the row locked: it may have been confirmed or deleted a moment ago
+      const [[now]] = await conn.query('SELECT status FROM wms_weighments WHERE id = ? FOR UPDATE', [id]);
+      if (!now) throw new AppError('Weighment not found.', 404);
+      if (now.status === 'confirmed') throw new AppError('A confirmed bill cannot be deleted.', 400);
+      await conn.query("DELETE FROM wms_stock_entries WHERE source = 'weighment' AND note = ?", [`w:${id}`]);
+      await conn.query('DELETE FROM wms_weighments WHERE id = ?', [id]);
+      // a sale order whose bill is removed can be billed again
+      if (w.saleOrderId) await conn.query("UPDATE wms_sale_orders SET status = 'open' WHERE id = ?", [w.saleOrderId]);
+      await conn.commit();
+    } catch (error) {
+      await conn.rollback();
+      throw error;
+    }
+  });
   await recordAudit({
     req, module: 'wms', action: 'weighment_deleted', summary: `Bill ${w.billNo} (vehicle ${w.vehicleNumber}) deleted`,
     recordType: 'wms_weighments', recordId: id, recordLabel: w.billNo,

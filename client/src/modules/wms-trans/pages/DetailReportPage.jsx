@@ -58,6 +58,7 @@ function LegsDialog({ billNo, onClose }) {
 
 export default function DetailReportPage() {
   const [params, setParams] = useState(null);
+  const [run, setRun] = useState(0);
   const [legsFor, setLegsFor] = useState('');
   const columns = [
     { key: 'billNo', header: 'Bill No' },
@@ -76,8 +77,8 @@ export default function DetailReportPage() {
     <div style={{ display: 'grid', gap: 'var(--space-4)', gridTemplateColumns: 'minmax(0, 1fr)' }}>
       <PageHeader title="Detail" subtitle="Every bill of the chosen dates, one row each. Legs shows the weighings behind a bill." />
       <Card>
-        <ReportFilters onSearch={setParams} />
-        {params && <DataTable endpoint="/wms-trans/reports/bills" dataKey="items" columns={columns} params={params} defaultPageSize={25} emptyMessage="No bills found." />}
+        <ReportFilters onSearch={(f) => { setRun((n) => n + 1); setParams(f); }} />
+        {params && <DataTable key={run} endpoint="/wms-trans/reports/bills" dataKey="items" columns={columns} params={params} defaultPageSize={25} emptyMessage="No bills found." />}
       </Card>
       {legsFor && <LegsDialog key={legsFor} billNo={legsFor} onClose={() => setLegsFor('')} />}
     </div>

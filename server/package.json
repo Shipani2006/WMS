@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
+    "db:backup": "node scripts/backup.js",
     "db:migrate": "node database/migrate.js",
     "db:seed": "node database/seed.js",
     "db:seed:wms-trans": "node database/seed-wms-trans.js",
@@ -40,7 +41,11 @@
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
     "morgan": "^1.10.0",
-    "mysql2": "^3.11.5"
+    "mysql2": "^3.27.0"
+  },
+  "overrides": {
+    "unzipper": "^0.12.5",
+    "uuid": "^11.1.1"
   },
   "engines": {
     "node": ">=18.18"

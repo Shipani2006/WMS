@@ -108,9 +108,9 @@ export default function VanSheetEntry() {
   });
   const addRow = () => {
     const r = dlg.row;
-    if (!r.itemId) return setMsg({ type: 'error', text: 'Select the material.' });
-    if (!(num(r.vanRate) >= 0) || r.vanRate === '' || r.godownRate === '') return setMsg({ type: 'error', text: 'Enter the van rate and the godown rate.' });
-    if (num(r.acceptedQty) <= 0) return setMsg({ type: 'error', text: 'Accepted quantity must be more than 0.' });
+    if (!r.itemId) return setDlg((d) => ({ ...d, error: 'Select the material.' }));
+    if (!(num(r.vanRate) >= 0) || r.vanRate === '' || r.godownRate === '') return setDlg((d) => ({ ...d, error: 'Enter the van rate and the godown rate.' }));
+    if (num(r.acceptedQty) <= 0) return setDlg((d) => ({ ...d, error: 'Accepted quantity must be more than 0.' }));
     const name = opts.items.find((i) => String(i.id) === String(r.itemId))?.name || '';
     const row = { ...r, itemId: Number(r.itemId), itemName: name };
     setItems((list) => (dlg.index == null ? [...list, row] : list.map((x, i) => (i === dlg.index ? row : x))));
@@ -235,6 +235,7 @@ export default function VanSheetEntry() {
         <div className="wsx__overlay" role="dialog" aria-modal="true" aria-label="Add material">
           <div className="wsx__dialog">
             <div className="wbc__legend">Please Enter List of Stock Purchased</div>
+            {dlg.error && <div className="wbc__msg wbc__msg--error" role="alert">{dlg.error}</div>}
             <div className="wsx__grid">
               <Field label="Material Name*" id="d-mat">
                 <select id="d-mat" value={dlg.row.itemId} onChange={dset('itemId')}>
@@ -270,11 +271,12 @@ export default function VanSheetEntry() {
             <tr><th>Odometer</th><td>{fmt(slip.odometerStart)} to {fmt(slip.odometerEnd)} ({fmt(slip.totals.kilometer)} km)</td><th>GST</th><td>{slip.gstType} {slip.gstNo || ''}</td></tr>
           </tbody></table>
           <table className="wms-print__items">
-            <thead><tr><th>#</th><th>Material</th><th>Van Rate</th><th>Accepted Qty</th><th>Amount</th></tr></thead>
+            <thead><tr><th>#</th><th>Material</th>{slip.kind === 'details' && <><th>Godown Rate</th><th>Party Qty</th><th>Godown Qty</th></>}<th>Van Rate</th><th>Accepted Qty</th><th>Amount</th>{slip.kind === 'details' && <th>Profit / (Loss)</th>}</tr></thead>
             <tbody>
-              {slip.items.map((l, i) => <tr key={l.id}><td>{i + 1}</td><td>{l.itemName}</td><td>{fmt(l.vanRate)}</td><td>{fmt(l.acceptedQty)}</td><td>{fmt(l.costVan)}</td></tr>)}
+              {slip.items.map((l, i) => <tr key={l.id}><td>{i + 1}</td><td>{l.itemName}</td>{slip.kind === 'details' && <><td>{fmt(l.godownRate)}</td><td>{fmt(l.partyQty)}</td><td>{fmt(l.godownQty)}</td></>}<td>{fmt(l.vanRate)}</td><td>{fmt(l.acceptedQty)}</td><td>{fmt(l.costVan)}</td>{slip.kind === 'details' && <td>{fmt(l.profit)}</td>}</tr>)}
             </tbody>
           </table>
+          {slip.kind === 'details' && <p>{EXPENSES.filter(([k]) => Number(slip[k]) > 0).map(([k, label]) => `${label}: ${fmt(slip[k])}`).join(' · ')}</p>}
           {slip.kind === 'details' && (
             <p>Expenses: {fmt(slip.totals.expenses)} &middot; Total as per VP rate: {fmt(slip.totals.purchaseRate)} &middot; Total as per GP rate: {fmt(slip.totals.gpRate)} &middot; Profit/Loss: <strong>{fmt(slip.totals.profit)}</strong></p>
           )}
