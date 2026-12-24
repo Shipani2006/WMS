@@ -1,4 +1,5 @@
 /** WMS Trans > Reports > Delete Bale: bales in stock (not billed yet) of a branch, each with a Delete button. */
+import { daysAgo, today } from '../components/dates';
 import { useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { Alert, Button, Card, Input, Modal, PageHeader, Select } from '../../../components/ui-kit';
@@ -9,8 +10,6 @@ import { mastersToolsService } from '../services/mastersToolsService';
 import { useRemoteOptions } from '../components/useRemoteOptions';
 
 const w = (n) => Number(n).toLocaleString('en-IN');
-const today = () => new Date().toISOString().slice(0, 10);
-const daysAgo = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
 
 function DeleteButton({ row, onDone }) {
   const [open, setOpen] = useState(false);
@@ -49,7 +48,7 @@ export default function DeleteBalePage() {
 
   const columns = [
     { key: 'baleNo', header: 'BaleNo', sortValue: (r) => Number(r.baleNo) || 0 },
-    { key: 'baleDate', header: 'Bale Date' },
+    { key: 'baleDate', header: 'Bale Date', sortValue: (r) => String(r.baleDate || '').replace(/^(\d\d)-(\d\d)-(\d{4})/, '$3$2$1') },
     { key: 'weight', header: 'Weight', align: 'right', render: (r) => w(r.weight), sortValue: (r) => r.weight },
     { key: 'materialName', header: 'MaterialName' },
     { key: 'location', header: 'Location' },

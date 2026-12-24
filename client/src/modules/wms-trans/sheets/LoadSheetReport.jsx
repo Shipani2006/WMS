@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { PageHeader } from '../../../components/ui-kit';
 import { wmsService } from '../../wms/wmsService';
 import SheetTable from './SheetTable';
+import { today } from './format';
 import '../../wms/wms.css';
 
-const today = () => new Date().toISOString().slice(0, 10);
 const fmtDate = (d) => (d ? d.split('-').reverse().join('/') : '');
 
 const COLUMNS = [

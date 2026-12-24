@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pencil, Trash2 } from 'lucide-react';
 import { wmsService } from './wmsService';
+import { PartnerPicker } from './WeighmentEntry';
 import './wms.css';
 
 const BRIDGE = 'Weighment Two';
-const EMPTY = { vehicleNumber: '', locationType: 'Godown', partyId: '', materialId: '', weight: 0, ewayBillNo: '', remarks: '' };
+const EMPTY = { vehicleNumber: '', locationType: 'Godown', partyId: '', partnerId: '', partyName: '', materialId: '', weight: 0, ewayBillNo: '', remarks: '' };
 
 const fmt = (n) => Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('en-GB') : '');
@@ -30,11 +31,9 @@ export default function PurchaseNetEntry() {
     loadHistory();
   }, [loadHistory]);
 
-  // Godown -> the godown list; Van / Outside -> vendors (and customers), as in the weighbridge app.
-  const parties = useMemo(
-    () => opts.parties.filter((p) => (form.locationType === 'Godown' ? p.kind === 'godown' : p.kind !== 'godown')),
-    [opts.parties, form.locationType]
-  );
+  // Godown -> the godown list; Van / Outside -> the Business Partner master.
+  const godown = form.locationType === 'Godown';
+  const parties = useMemo(() => opts.parties.filter((p) => p.kind === 'godown'), [opts.parties]);
   const total = items.reduce((s, it) => s + Number(it.materialWeight || 0), 0);
   const locked = Boolean(saved);
   const confirmed = saved?.status === 'confirmed';
@@ -68,12 +67,12 @@ export default function PurchaseNetEntry() {
   const finish = async () => {
     setMsg(null);
     if (!form.vehicleNumber.trim()) return fail('Enter the vehicle number.');
-    if (!form.partyId) return fail('Select the vendor.');
+    if (godown ? !form.partyId : !form.partnerId) return fail('Select the vendor.');
     if (items.length === 0) return fail('Add at least one material.');
     setBusy(true);
     try {
       const w = await wmsService.create({
-        entryKind: 'net', vehicleNumber: form.vehicleNumber, locationType: form.locationType, partyId: Number(form.partyId),
+        entryKind: 'net', vehicleNumber: form.vehicleNumber, locationType: form.locationType, ...(godown ? { partyId: Number(form.partyId) } : { partnerId: Number(form.partnerId) }),
         weighbridge: BRIDGE, remarks: form.remarks, ewayBillNo: form.ewayBillNo,
         items: items.map((it) => ({ ...it, rate: Number(it.rate) || 0, rateAdjust: Number(it.rateAdjust) || 0, moisture: Number(it.moisture) || 0 })),
       });
@@ -116,7 +115,7 @@ export default function PurchaseNetEntry() {
       const w = await wmsService.get(row.id);
       setSaved(w);
       setItems(w.items);
-      setForm({ ...EMPTY, vehicleNumber: w.vehicleNumber, locationType: w.locationType, partyId: w.partyId || '', ewayBillNo: w.ewayBillNo || '', remarks: w.remarks || '' });
+      setForm({ ...EMPTY, vehicleNumber: w.vehicleNumber, locationType: w.locationType, partyId: w.partyId || '', partnerId: w.partnerId || '', partyName: w.partyName || '', ewayBillNo: w.ewayBillNo || '', remarks: w.remarks || '' });
       setMsg(null);
     } catch {
       fail('Could not open that entry.');
@@ -156,7 +155,7 @@ export default function PurchaseNetEntry() {
           <div className="wbc__row"><label>Transaction Type</label><input aria-label="Transaction Type" value="Purchase" readOnly /></div>
           <div className="wbc__row">
             <label htmlFor="ne-type">Type</label>
-            <select id="ne-type" value={form.locationType} onChange={(e) => setForm((f) => ({ ...f, locationType: e.target.value, partyId: '' }))}>
+            <select id="ne-type" value={form.locationType} onChange={(e) => setForm((f) => ({ ...f, locationType: e.target.value, partyId: '', partnerId: '', partyName: '' }))}>
               <option>Godown</option>
               <option>Van</option>
               <option>Outside</option>
@@ -164,10 +163,16 @@ export default function PurchaseNetEntry() {
           </div>
           <div className="wbc__row">
             <label htmlFor="ne-party">Vendor Name</label>
-            <select id="ne-party" value={form.partyId} onChange={set('partyId')}>
-              <option value="" />
-              {parties.map((p) => <option key={p.id} value={p.id}>{p.code ? `${p.code} ` : ''}{p.name}</option>)}
-            </select>
+            {godown ? (
+              <select id="ne-party" value={form.partyId} onChange={set('partyId')}>
+                <option value="" />
+                {parties.map((p) => <option key={p.id} value={p.id}>{p.code ? `${p.code} ` : ''}{p.name}</option>)}
+              </select>
+            ) : (
+              <PartnerPicker id="ne-party" kind="vendor" disabled={locked} text={form.partyName}
+                onText={(t) => setForm((f) => ({ ...f, partyName: t, partnerId: '' }))}
+                onPick={(p) => setForm((f) => ({ ...f, partnerId: p.id, partyName: p.name }))} />
+            )}
           </div>
           <div className="wbc__row">
             <label htmlFor="ne-tx">Type</label>
@@ -252,12 +257,12 @@ export default function PurchaseNetEntry() {
         <div className="wbc__tablewrap">
           <table className="wbc__table">
             <thead>
-              <tr><th>Sno</th><th>Material Type</th><th>Material Name</th><th>Weighment Name</th><th>Material Weight</th><th>Rate (₹)</th><th>Rate Adjust (₹)</th><th>Edit</th><th>Final Rate (₹)</th><th>Moisture / Rust</th><th>Add</th><th>Sub Items</th><th>Print</th><th>Delete</th></tr>
+              <tr><th>Sno</th><th>Material Type</th><th>Material Name</th><th>Weighment Name</th><th>Material Weight</th><th>Bales</th><th>Rate (₹)</th><th>Rate Adjust (₹)</th><th>Edit</th><th>Final Rate (₹)</th><th>Moisture / Rust</th><th>Add</th><th>Sub Items</th><th>Print</th><th>Delete</th></tr>
             </thead>
             <tbody>
               {items.map((it, i) => (
                 <tr key={it.id || i}>
-                  <td>{i + 1}</td><td>{it.materialType}</td><td>{it.materialName}</td><td>{it.weighbridge}</td><td>{fmt(it.materialWeight)}</td>
+                  <td>{i + 1}</td><td>{it.materialType}</td><td>{it.materialName}</td><td>{it.weighbridge}</td><td>{fmt(it.materialWeight)}</td><td>{/BALE$/.test(it.materialName) && (locked ? '' : <input type="number" min="0" step="1" value={it.bales ?? ''} aria-label="Bales" onChange={(e) => setItems((l) => l.map((x, idx) => (idx === i ? { ...x, bales: e.target.value } : x)))} />)}</td>
                   <td>{locked ? fmt(it.rate) : <input type="number" min="0" value={it.rate} aria-label="Rate" onChange={(e) => editItem(i, 'rate', e.target.value)} />}</td>
                   <td>{locked ? fmt(it.rateAdjust) : <input type="number" value={it.rateAdjust} aria-label="Rate adjust" onChange={(e) => editItem(i, 'rateAdjust', e.target.value)} />}</td>
                   <td>{!locked && <button type="button" className="wbc__icon" aria-label="Edit rate" onClick={(e) => e.currentTarget.closest('tr').querySelector('input[aria-label="Rate"]')?.focus()}><Pencil size={12} aria-hidden="true" /></button>}</td>
@@ -267,7 +272,7 @@ export default function PurchaseNetEntry() {
                   <td>{!locked && <button type="button" className="wbc__icon" aria-label="Delete row" onClick={() => setItems((l) => l.filter((_, idx) => idx !== i))}><Trash2 size={13} aria-hidden="true" /></button>}</td>
                 </tr>
               ))}
-              {items.length === 0 && <tr><td colSpan={14} className="wbc__empty">No materials added.</td></tr>}
+              {items.length === 0 && <tr><td colSpan={15} className="wbc__empty">No materials added.</td></tr>}
             </tbody>
           </table>
         </div>

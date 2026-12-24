@@ -62,8 +62,8 @@ export async function baleConversions(q) {
   const [rows] = await pool.query(
     `SELECT c.id, c.bill_no AS billNo, DATE_FORMAT(c.bill_date, '%d/%m/%Y') AS billDate, c.from_material AS fromMaterial, c.to_material AS toMaterial,
             c.bale_count AS baleCount, c.weight, c.status, l.name AS location
-       FROM wms_trans_bale_conversions c JOIN wms_locations l ON l.id = c.location_id WHERE ${where.join(' AND ')} ORDER BY c.bill_date, c.bill_no LIMIT ${MAX_ROWS}`, args);
-  return { items: num(rows, ['weight']) };
+       FROM wms_trans_bale_conversions c JOIN wms_locations l ON l.id = c.location_id WHERE ${where.join(' AND ')} ORDER BY c.bill_date, c.bill_no LIMIT ${MAX_ROWS + 1}`, args);
+  return { items: num(rows.slice(0, MAX_ROWS), ['weight']), truncated: rows.length > MAX_ROWS };
 }
 
 export async function baleFilters() {
@@ -81,6 +81,6 @@ export async function baleTransactions(q) {
   const [rows] = await pool.query(
     `SELECT b.id, DATE_FORMAT(b.scanned_date, '%d/%m/%Y') AS scannedDate, l.name AS location, b.supervisor, b.bale_no AS baleNo, b.qr_date AS qrDate, b.weight,
             b.material_name AS materialName, b.status, b.party_name AS partyName, b.invoice_no AS invoiceNo, DATE_FORMAT(b.invoice_date, '%d/%m/%Y') AS invoiceDate
-       FROM wms_trans_bales b JOIN wms_locations l ON l.id = b.location_id WHERE ${where.join(' AND ')} ORDER BY b.scanned_date, b.qr_date, b.bale_no LIMIT ${MAX_ROWS}`, args);
-  return { items: num(rows, ['weight']) };
+       FROM wms_trans_bales b JOIN wms_locations l ON l.id = b.location_id WHERE ${where.join(' AND ')} ORDER BY b.scanned_date, b.qr_date, b.bale_no LIMIT ${MAX_ROWS + 1}`, args);
+  return { items: num(rows.slice(0, MAX_ROWS), ['weight']), truncated: rows.length > MAX_ROWS };
 }

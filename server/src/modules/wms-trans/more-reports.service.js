@@ -54,6 +54,9 @@ function range(q, where, args, column) {
 }
 const num = (rows, keys) => rows.map((r) => { const o = { ...r }; for (const k of keys) o[k] = Number(o[k]); return o; });
 
+/** At most MAX_ROWS rows; `truncated` says that more matched, so the screen can ask for fewer dates. */
+const capped = (rows, keys) => ({ items: num(rows.slice(0, MAX_ROWS), keys), truncated: rows.length > MAX_ROWS });
+
 // ---------------- PartyWise Purchase ----------------
 export async function partywise(q) {
   const where = []; const args = [];
@@ -68,8 +71,8 @@ export async function partywise(q) {
     `SELECT MIN(p.id) AS id, l.name AS location, p.vendor_name AS vendorName, p.material_group AS materialGroup, p.material_name AS materialName,
             SUM(p.quantity) AS quantity, SUM(p.moisture) AS moisture, SUM(p.quantity + p.moisture) AS total
        FROM ${ALL_PARTYWISE} JOIN wms_locations l ON l.id = p.location_id WHERE ${where.join(' AND ')}
-      GROUP BY l.name, p.vendor_name, p.material_group, p.material_name ORDER BY l.name, p.vendor_name, p.material_group, p.material_name LIMIT ${MAX_ROWS}`, args);
-  return { items: num(rows, ['quantity', 'moisture', 'total']) };
+      GROUP BY l.name, p.vendor_name, p.material_group, p.material_name ORDER BY l.name, p.vendor_name, p.material_group, p.material_name LIMIT ${MAX_ROWS + 1}`, args);
+  return capped(rows, ['quantity', 'moisture', 'total']);
 }
 export async function partywiseFilters() {
   const [g] = await pool.query(`SELECT DISTINCT material_group AS name FROM ${ALL_PARTYWISE} WHERE material_group <> '' ORDER BY material_group`);
@@ -77,7 +80,8 @@ export async function partywiseFilters() {
   return { groups: g.map((r) => r.name), materials: m.map((r) => r.name) };
 }
 export async function partywiseWorkbook(q) {
-  const { items } = await partywise(q);
+  const { items, truncated } = await partywise(q);
+  if (truncated) throw new AppError('Too many rows. Choose fewer dates or one location.', 400);
   if (!items.length) throw new AppError('No records found.', 404);
   const wb = new ExcelJS.Workbook(); const ws = wb.addWorksheet('PartyWise Purchase');
   ws.columns = [{ header: 'Location', key: 'location', width: 22 }, { header: 'Vendor Name', key: 'vendorName', width: 40 }, { header: 'Material Group', key: 'materialGroup', width: 22 },
@@ -109,7 +113,24 @@ export async function deleteBale(req, id) {
   if (reason.length < 5) throw new AppError('Enter the reason for deleting the bale (at least 5 characters).', 400);
   const [[b]] = await pool.query("SELECT id, bale_no AS baleNo, weight, material_name AS materialName, location_id AS locationId FROM wms_trans_bales WHERE id = ? AND status <> 'Billed'", [Number(id)]);
   if (!b) throw new AppError('Bale not found, or it is already billed.', 404);
-  await pool.query('DELETE FROM wms_trans_bales WHERE id = ?', [b.id]);
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const [gone] = await conn.query("DELETE FROM wms_trans_bales WHERE id = ? AND status <> 'Billed'", [b.id]);
+    // the bale is counted in the stock figures, so it is taken out of them too
+    if (gone.affectedRows) {
+      await conn.query(
+        `INSERT INTO wms_stock_entries (entry_date, location_id, kind, item_name, bale_count, weight, source, note)
+         VALUES (DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+05:30')), ?, 'bale', ?, -1, ?, 'bale-delete', ?)`,
+        [b.locationId, b.materialName, -Number(b.weight), `b:${b.id}`]);
+    }
+    await conn.commit();
+  } catch (error) {
+    await conn.rollback();
+    throw error;
+  } finally {
+    conn.release();
+  }
   await recordAudit({ req, module: 'wms-trans', action: 'deleted', summary: `Deleted bale ${b.baleNo} (${b.materialName}, ${b.weight} kg). Reason: ${reason}`, recordType: 'wms_trans_bales', recordId: b.id, recordLabel: `Bale ${b.baleNo}`, oldValues: b, newValues: { reason } });
 }
 
@@ -124,7 +145,7 @@ export async function activityLog(q) {
   const billNo = text(q.billNo, 40); if (billNo) { where.push('a.bill_no LIKE ?'); args.push(like(billNo)); }
   const [rows] = await pool.query(
     `SELECT a.id, a.bill_no AS billNo, l.name AS locationName, a.transaction_type AS transactionType, a.material_type AS materialType, a.material_name AS materialName,
-            a.material_weight AS materialWeight, a.user_name AS userName, DATE_FORMAT(a.logged_at, '%d-%m-%Y %h:%i %p') AS loggedAt
-       FROM ${ALL_ACTIVITY} JOIN wms_locations l ON l.id = a.location_id WHERE ${where.join(' AND ')} ORDER BY a.logged_at, a.id LIMIT ${MAX_ROWS}`, args);
-  return { items: num(rows, ['materialWeight']) };
+            a.material_weight AS materialWeight, a.user_name AS userName, DATE_FORMAT(a.logged_at, '%d-%m-%Y %h:%i %p') AS loggedAt, DATE_FORMAT(a.logged_at, '%Y%m%d%H%i') AS sortAt
+       FROM ${ALL_ACTIVITY} JOIN wms_locations l ON l.id = a.location_id WHERE ${where.join(' AND ')} ORDER BY a.logged_at, a.bill_no, FIELD(a.material_type, 'Load', 'Empty', 'Transaction', 'Sub-Item', 'Finish'), a.id LIMIT ${MAX_ROWS + 1}`, args);
+  return capped(rows, ['materialWeight']);
 }

@@ -1,12 +1,11 @@
 /** WMS Trans > Reports > PartyWise Purchase Report: purchases per vendor and material. View shows a table, Download gives an Excel file. */
+import { daysAgo, today } from '../components/dates';
 import { useEffect, useState } from 'react';
 import { Alert, Button, Card, Input, PageHeader, Select } from '../../../components/ui-kit';
 import DataTable from '../../../components/data-table/DataTable';
 import { api } from '../../../services/api';
 import { blobErrorMessage, downloadFile, mastersToolsService } from '../services/mastersToolsService';
 
-const today = () => new Date().toISOString().slice(0, 10);
-const daysAgo = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
 const q = (n) => Number(n).toLocaleString('en-IN');
 const columns = [
   { key: 'location', header: 'Location' },

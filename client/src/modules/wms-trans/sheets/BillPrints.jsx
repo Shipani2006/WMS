@@ -7,7 +7,8 @@ import '../../wms/wms.css';
 import './BillPrint.css';
 
 const COMPANY = 'Claritas Recyclers Private Limited';
-const amount = (it) => Math.round(num(it.materialWeight) * num(it.finalRate) * 100) / 100;
+// moisture is not paid for (the same sum as the invoice of the Weighment Entry screen)
+const amount = (it) => Math.round(num(it.materialWeight) * num(it.finalRate) * (1 - num(it.moisture) / 100) * 100) / 100;
 const dt = (d) => (d ? new Date(d).toLocaleString('en-GB') : '');
 
 /** The document that is printed for each screen. `bill` is a weighment with its items. */
@@ -45,9 +46,9 @@ function Document({ kind, bill, pages }) {
       <div className="wms-print">
         {head(bill.transactionType === 'Sales' ? 'Detail Invoice Slip' : 'Invoice Slip')}
         <table className="wms-print__items">
-          <thead><tr><th>#</th><th>Material</th><th>Net (kg)</th><th>Rate</th><th>Rate Adjust</th><th>Final Rate</th><th>Amount</th></tr></thead>
-          <tbody>{bill.items.map((it, i) => <tr key={it.id}><td>{i + 1}</td><td>{it.materialName}</td><td>{fmt(it.materialWeight)}</td><td>{fmt(it.rate)}</td><td>{fmt(it.rateAdjust)}</td><td>{fmt(it.finalRate)}</td><td>{fmt(amount(it))}</td></tr>)}</tbody>
-          <tfoot><tr><th colSpan={2}>Total</th><th>{fmt(bill.materialWeight)}</th><th colSpan={3} /><th>{fmt(total)}</th></tr></tfoot>
+          <thead><tr><th>#</th><th>Material</th><th>Net (kg)</th><th>Rate</th><th>Rate Adjust</th><th>Final Rate</th><th>Moisture %</th><th>Amount</th></tr></thead>
+          <tbody>{bill.items.map((it, i) => <tr key={it.id}><td>{i + 1}</td><td>{it.materialName}</td><td>{fmt(it.materialWeight)}</td><td>{fmt(it.rate)}</td><td>{fmt(it.rateAdjust)}</td><td>{fmt(it.finalRate)}</td><td>{fmt(it.moisture)}</td><td>{fmt(amount(it))}</td></tr>)}</tbody>
+          <tfoot><tr><th colSpan={2}>Total</th><th>{fmt(bill.materialWeight)}</th><th colSpan={4} /><th>{fmt(total)}</th></tr></tfoot>
         </table>
         {bill.remarks && <p>Remarks: {bill.remarks}</p>}
       </div>

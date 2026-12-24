@@ -2,19 +2,20 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { PageHeader } from '../../../components/ui-kit';
 import { wmsService } from '../../wms/wmsService';
 import SheetTable from './SheetTable';
+import { monthStart, today } from './format';
 import '../../wms/wms.css';
 
-const today = () => new Date().toISOString().slice(0, 10);
-const monthStart = () => `${today().slice(0, 8)}01`;
 const fmtDate = (d) => (d ? d.split('-').reverse().join('/') : '');
 const fmt = (n) => Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 
 const BLANK = {
-  invNo: '', loadDate: today(), lorryNo: '', transportName: '', millName: '', materialName: '', totalTonage: '', deduction: '0', perTon: '',
+  invNo: '', loadDate: '', lorryNo: '', transportName: '', millName: '', materialName: '', totalTonage: '', deduction: '0', perTon: '',
   loadCharge: '0', secondWeighment: '0', lorryBal: '0', balPayDate: '', lorryBalPaid: false,
   accountName: '', accountNumber: '', ifscCode: '', vehNo: '', vendorCode: '',
 };
+
+const blank = () => ({ ...BLANK, loadDate: today() }); // dated when the form is opened or cleared
 
 /** Same arithmetic as the server and the old system, shown live while typing. */
 function calc(f) {
@@ -46,7 +47,7 @@ export default function LoadSheetEntry() {
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
   const c = useMemo(() => (form ? calc(form) : null), [form]);
 
-  const openNew = () => { setEditId(null); setForm({ ...BLANK }); setMsg(null); };
+  const openNew = () => { setEditId(null); setForm(blank()); setMsg(null); };
   const openEdit = (r) => {
     setEditId(r.id);
     setForm({ ...BLANK, ...Object.fromEntries(Object.keys(BLANK).map((k) => [k, r[k] ?? BLANK[k]])), lorryBalPaid: Boolean(r.lorryBalPaid), balPayDate: r.balPayDate || '' });

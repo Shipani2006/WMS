@@ -1,4 +1,5 @@
-export const today = () => new Date().toISOString().slice(0, 10);
+// India date, the same as the server stamps and filters on (the UTC date is a day behind until 05:30)
+export const today = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
 export const monthStart = () => `${today().slice(0, 8)}01`;
 export const fmtDate = (d) => (d ? String(d).slice(0, 10).split('-').reverse().join('/') : '');
 export const fmt = (n) => num(n).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });

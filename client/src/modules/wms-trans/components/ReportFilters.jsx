@@ -2,9 +2,8 @@
 import { useEffect, useState } from 'react';
 import { Button, Input, Select } from '../../../components/ui-kit';
 import { mastersToolsService } from '../services/mastersToolsService';
+import { daysAgo, today } from './dates';
 
-const today = () => new Date().toISOString().slice(0, 10);
-const daysAgo = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
 
 export default function ReportFilters({ onSearch, loading, vehicleFirst = false, downloadOnly = false }) {
   const [locations, setLocations] = useState([]);

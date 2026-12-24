@@ -7,7 +7,7 @@ export const wmsService = {
   partners: (kind, q) => api.get('/wms/partners', { params: { kind, q } }).then(unwrap),
   reading: (bridge, below = 0) => api.get('/wms/weighbridge/reading', { params: { bridge, below } }).then(unwrap),
   list: (q = '', kind = '') => api.get('/wms/weighments', { params: { q, kind } }).then(unwrap),
-  saleOrders: (all = false) => api.get('/wms/sale-orders', { params: all ? { all: '1' } : {} }).then(unwrap),
+  saleOrders: () => api.get('/wms/sale-orders').then(unwrap),
   addSaleOrder: (payload) => api.post('/wms/sale-orders', payload).then(unwrap),
   deleteSaleOrder: (id) => api.delete(`/wms/sale-orders/${id}`).then(unwrap),
   confirm: (id) => api.patch(`/wms/weighments/${id}/confirm`).then(unwrap),
