@@ -3,6 +3,7 @@ import { Pencil, Trash2 } from 'lucide-react';
 import DispatchButton from './DispatchButton';
 import WeighmentSlip from './WeighmentSlip';
 import { wmsService } from './wmsService';
+import { api } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useHistory } from './useHistory';
 import './wms.css';
@@ -54,10 +55,81 @@ export function PartnerPicker({ id, kind, text, disabled, onText, onPick }) {
   );
 }
 
+/**
+ * A photo from the API. The route is behind the login and an <img> tag cannot
+ * send the token, so the bytes are fetched by the API client and handed over
+ * as a blob. The object URL is released when the box goes away.
+ */
+function AuthImg({ src, alt }) {
+  const [url, setUrl] = useState('');
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let dropped = false;
+    let made = '';
+    setUrl(''); setFailed(false);
+    api.get(src, { responseType: 'blob' })
+      .then((r) => { if (dropped) return; made = URL.createObjectURL(r.data); setUrl(made); })
+      .catch(() => { if (!dropped) setFailed(true); });
+    return () => { dropped = true; if (made) URL.revokeObjectURL(made); };
+  }, [src]);
+  if (failed) return <span className="wbc__cam-empty">no photo</span>;
+  return url ? <img src={url} alt={alt} /> : <span className="wbc__cam-empty">…</span>;
+}
+
+/**
+ * What a camera sees right now. The frame is replaced every second or so while
+ * the box is empty, which is how the operator lines the lorry up; once the
+ * weight is taken the captured still takes over and this stops.
+ */
+function LiveCam({ bridge, camera, every = 1200 }) {
+  const [url, setUrl] = useState('');
+  const [down, setDown] = useState(false);
+  useEffect(() => {
+    if (!bridge) return undefined;
+    let stopped = false;
+    let current = '';
+    let timer;
+    const pull = async () => {
+      try {
+        const r = await api.get(`/wms/weighbridge/live/${camera}`, { params: { bridge }, responseType: 'blob' });
+        if (stopped) return;
+        const next = URL.createObjectURL(r.data);
+        if (current) URL.revokeObjectURL(current);
+        current = next;
+        setUrl(next);
+        setDown(false);
+      } catch {
+        if (!stopped) setDown(true);
+      } finally {
+        if (!stopped) timer = setTimeout(pull, every);
+      }
+    };
+    pull();
+    return () => { stopped = true; clearTimeout(timer); if (current) URL.revokeObjectURL(current); };
+  }, [bridge, camera, every]);
+
+  if (down || !url) return null;
+  return (
+    <>
+      <img src={url} alt={`Camera ${camera}, live`} />
+      <span className="wbc__cam-live">LIVE</span>
+    </>
+  );
+}
+
 export default function WeighmentEntry() {
   const [opts, setOpts] = useState({ parties: [], materials: [], supervisors: [], bridges: [], locationTypes: [] });
   const [form, setForm] = useState(EMPTY);
   const [gross, setGross] = useState(0);
+  const [faked, setFaked] = useState({});
+  // Groups this entry's photos before the bill exists. Finish hands it to the
+  // server, which attaches the shots to the saved bill.
+  const [photoToken, setPhotoToken] = useState(() => crypto.randomUUID().replace(/-/g, ''));
+  const [shots, setShots] = useState([]);
+  const [camNote, setCamNote] = useState('');
+  const [uploading, setUploading] = useState('');
+  // 0 when the bridge has no cameras, so the boxes stay plain pickers
+  const [camCount, setCamCount] = useState(0);
   const [tare, setTare] = useState(0);
   const [items, setItems] = useState([]);
   const [saved, setSaved] = useState(null);
@@ -79,20 +151,65 @@ export default function WeighmentEntry() {
   const direction = form.transactionType === 'Purchase' ? 'IN' : form.transactionType === 'Sales' ? 'OUT' : 'OUT';
   const partyKind = form.transactionType === 'Purchase' ? 'vendor' : 'customer';
   const materialWeight = gross > 0 && tare > 0 && gross > tare ? gross - tare : 0;
-  const locked = Boolean(saved);
+  // ask the chosen bridge what it has; a bridge with no agent answers 0
+  useEffect(() => {
+    let dropped = false;
+    if (!form.weighbridge) { setCamCount(0); return undefined; }
+    wmsService.cameras(form.weighbridge)
+      .then((r) => { if (!dropped) setCamCount(Number(r?.count) || 0); })
+      .catch(() => { if (!dropped) setCamCount(0); });
+    return () => { dropped = true; };
+  }, [form.weighbridge]);
 
-  const clear = () => { setWeighedAt({}); setForm(EMPTY); setGross(0); setTare(0); setItems([]); setSaved(null); setMsg(null); };
+  const locked = Boolean(saved);
+  const anyFaked = faked.Load || faked.Empty;
+
+  /**
+   * Put a chosen picture into one of the four boxes. Used when a bridge has no
+   * camera yet, or when one failed and the operator has a phone photo instead.
+   */
+  const addPhoto = async (leg, camera, file) => {
+    setMsg(null);
+    if (saved) return fail('This bill is already saved; its photos cannot be changed here.');
+    if (!/^image\/(jpeg|png)$/.test(file.type)) return fail('Choose a JPEG or PNG picture.');
+    if (file.size > 10 * 1024 * 1024) return fail('That picture is larger than 10 MB. Please use a smaller one.');
+    setUploading(`${leg}${camera}`);
+    try {
+      const p = await wmsService.uploadPhoto(photoToken, leg, camera, file, form.weighbridge);
+      // cache-bust, or the browser shows the picture this slot held before
+      const url = `${p.url}?v=${Date.now()}`;
+      setShots((prev) => [...prev.filter((x) => !(x.leg === leg && x.camera === camera)), { ...p, leg, url }]);
+      setCamNote('');
+    } catch (e) {
+      fail(e.response?.data?.message || 'Could not add that photo.');
+    } finally {
+      setUploading('');
+    }
+  };
+
+  const clear = () => { setWeighedAt({}); setForm(EMPTY); setGross(0); setTare(0); setItems([]); setSaved(null); setMsg(null); setFaked({}); setShots([]); setCamNote(''); setUploading(''); setPhotoToken(crypto.randomUUID().replace(/-/g, '')); };
 
   const getWeight = async () => {
     setMsg(null);
     if (!form.weighbridge) return fail('Select a weighbridge.');
     if (!form.weighType) return fail('Select Load or Empty in the second Type box first.');
     try {
-      const r = await wmsService.reading(form.weighbridge, form.weighType === 'Empty' ? gross : 0, form.weighType === 'Load' ? tare : 0);
+      const r = await wmsService.reading(form.weighbridge, form.weighType === 'Empty' ? gross : 0, form.weighType === 'Load' ? tare : 0, form.weighType, photoToken);
       setWeighedAt((t) => ({ ...t, [form.weighType]: new Date().toISOString() }));
       setForm((f) => ({ ...f, weight: r.weight }));
       if (form.weighType === 'Load') setGross(r.weight); else setTare(r.weight);
-      if (r.simulated) fail('No weighbridge is connected: this is a TEST weight, not a real reading.');
+      // A simulated weight must stay visible until the bill is saved. A message
+      // here would not: the next action clears it, so it is gone by Finish.
+      setFaked((t) => ({ ...t, [form.weighType]: Boolean(r.simulated) }));
+
+      // Shots of this leg replace any earlier retake of the same leg.
+      const got = r.photos?.taken || [];
+      setShots((prev) => [...prev.filter((p) => p.leg !== form.weighType), ...got.map((p) => ({ ...p, leg: form.weighType }))]);
+      const failed = r.photos?.failed || [];
+      setCamNote(
+        got.length ? (failed.length ? `${got.length} photo(s) taken; camera ${failed.map((f) => f.camera).join(', ')} failed.` : '')
+          : `No photo was taken: ${r.photos?.reason || failed.map((f) => `camera ${f.camera} (${f.error})`).join('; ')}.`
+      );
     } catch (e) {
       fail(e.response?.data?.message || 'Could not read the weighbridge.');
     }
@@ -135,6 +252,7 @@ export default function WeighmentEntry() {
         vehicleNumber: form.vehicleNumber, transactionType: form.transactionType, locationType: form.locationType,
         partnerId: Number(form.partnerId), supervisorName: form.supervisorName, weighbridge: form.weighbridge,
         grossWeight: gross, tareWeight: tare, remarks: form.remarks, ewayBillNo: form.ewayBillNo, weighedAt: Object.values(weighedAt),
+        photoToken,
         items: items.map((it) => ({ ...it, ...(items.length === 1 ? { materialWeight } : {}), rate: Number(it.rate) || 0, rateAdjust: Number(it.rateAdjust) || 0, moisture: Number(it.moisture) || 0 })),
       });
       setSaved(w);
@@ -288,9 +406,40 @@ export default function WeighmentEntry() {
               <div className="wbc__row"><label>Tare Weight</label><output className="wbc__big">{fmt(tare)}</output></div>
             </div>
             <div className="wbc__cams" aria-label="Vehicle cameras">
-              {[1, 2, 3, 4].map((n) => <div key={n} className="wbc__cam" />)}
+              {['Load', 'Empty'].flatMap((leg) => [1, 2].map((n) => {
+                const shot = shots.find((p) => p.leg === leg && p.camera === n);
+                const busyHere = uploading === `${leg}${n}`;
+                return (
+                  <label key={`${leg}${n}`} className="wbc__cam" title={`${leg} ${n} — click to choose a photo`}>
+                    {shot
+                      ? <AuthImg src={shot.url} alt={`${leg} camera ${n}`} />
+                      : <>
+                          {camCount >= n && <LiveCam bridge={form.weighbridge} camera={n} />}
+                          <span className="wbc__cam-empty">
+                            {busyHere ? 'adding…' : camCount >= n ? <>{leg} {n}</> : <>{leg} {n}<br />add photo</>}
+                          </span>
+                        </>}
+                    {shot && <span className="wbc__cam-swap">change</span>}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png"
+                      className="wbc__cam-file"
+                      disabled={Boolean(saved) || busyHere}
+                      onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) addPhoto(leg, n, f); }}
+                    />
+                  </label>
+                );
+              }))}
             </div>
           </div>
+          {camNote && !saved && <p className="wbc__camnote">{camNote}</p>}
+          {anyFaked && !saved && (
+            <p className="wbc__faked" role="alert">
+              <b>TEST WEIGHT — no weighbridge connected.</b>{' '}
+              {faked.Load && faked.Empty ? 'Both the Load and Empty readings were' : faked.Load ? 'The Load reading was' : 'The Empty reading was'}
+              {' '}invented by the app. Do not raise a real bill from this.
+            </p>
+          )}
           <div className="wbc__btns">
             <button type="button" className="wbc__btn wbc__btn--blue" data-key="F7" onClick={printIf('weighment')}>Weighment Print</button>
             <button type="button" className="wbc__btn wbc__btn--blue" data-key="F8" onClick={printIf('invoice')}>Invoice Print</button>

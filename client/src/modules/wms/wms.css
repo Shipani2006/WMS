@@ -223,6 +223,22 @@
 .wsx__pager button:hover:not(:disabled) { background: var(--color-hover); }
 .wsx__pager button:disabled { color: var(--color-text-muted); cursor: not-allowed; }
 
+/* filter bar of the sheet screens (Stock, Load Sheet, Van): the row of choices
+   that opens every report, so it reads as a toolbar rather than a loose form */
+.wsx__filters { position: relative; align-items: end; gap: var(--space-3) var(--space-4); padding: var(--space-4) var(--space-5); background: linear-gradient(var(--color-neutral-soft), var(--color-surface) 70%); }
+.wsx__filters::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 3px; border-radius: var(--radius-lg) 0 0 var(--radius-lg); background: var(--color-primary); opacity: .5; }
+.wsx__filters .wsx__field { min-width: 168px; gap: var(--space-1); }
+.wsx__filters .wsx__field label { font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); letter-spacing: .03em; text-transform: uppercase; color: var(--color-text-muted); }
+/* the buttons close the row, away from the choices they act on */
+.wsx__filters .wbc__btns { margin: 0 0 0 auto; gap: var(--space-2); }
+@media (max-width: 767px) { .wsx__filters .wbc__btns { margin-left: 0; width: 100%; } }
+
+/* A second button next to the main one: present, but not competing with it.
+   The outline is an inset shadow, not a border, so this button keeps exactly
+   the height of the solid ones beside it. */
+.wbc__btn--ghost { background: var(--color-surface); border: 0; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-text) 26%, transparent); color: var(--color-text); }
+.wbc__btn--ghost:hover:not(:disabled) { background: var(--color-hover); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-text) 45%, transparent); }
+
 /* =====================================================================
    WMS tab: weighbridge desktop look (white, flat, small controls).
    Everything is scoped to .deskapp, so WMS Trans screens keep the shared theme above.
@@ -475,3 +491,123 @@ h1.wbc__crumb { margin: 0 0 6px; }
   .wms-slip__remarks { padding: 4px 16px; }
   .wms-slip__foot { display: flex; justify-content: space-between; padding: 8px 16px; }
 }
+
+/* A weight the app invented, because no indicator is connected. It stays on
+   screen until the entry is cleared: the old message was wiped by the next
+   click, so it was gone by the time Finish was pressed. */
+.wbc__faked {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-danger);
+  border-left-width: 4px;
+  border-radius: var(--radius-sm);
+  background: var(--color-danger-soft);
+  color: var(--color-danger-strong);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-base);
+}
+
+/* The four camera boxes: Load 1-2 then Empty 1-2, the order the printed
+   sorting bill expects. A box keeps its size whether or not a shot arrived,
+   so the row never jumps as photos come in. */
+.wbc__cam { position: relative; overflow: hidden; display: grid; place-items: center; }
+.wbc__cam img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.wbc__cam-empty {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  opacity: .55;
+}
+.wbc__camnote {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--color-warning, #d97706);
+  border-radius: var(--radius-sm);
+  background: var(--color-neutral-soft);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+/* A camera box doubles as a photo picker: click it to choose a file. This is
+   how a bridge with no camera yet, or one whose camera failed, still gets a
+   picture onto the bill. */
+.wbc__cam { cursor: pointer; }
+.wbc__cam:hover .wbc__cam-empty { opacity: 1; color: var(--color-primary); }
+.wbc__cam-file { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.wbc__cam-file:disabled { cursor: default; }
+.wbc__cam-empty { text-align: center; line-height: 1.35; }
+/* "change" rides over an existing photo, and only on hover, so it never hides
+   the vehicle in the picture. */
+.wbc__cam-swap {
+  position: absolute; inset: auto 0 0 0;
+  padding: 2px 0;
+  background: rgb(0 0 0 / .62);
+  color: #fff;
+  font-size: var(--font-size-xs);
+  text-align: center;
+  opacity: 0;
+  transition: opacity .12s ease;
+}
+.wbc__cam:hover .wbc__cam-swap { opacity: 1; }
+
+/* The live view sits under the label, so the box reads as a camera that is
+   watching rather than an empty slot. The label stays legible over it. */
+.wbc__cam img + .wbc__cam-empty,
+.wbc__cam-live ~ .wbc__cam-empty { position: absolute; inset: auto 0 0 0; padding: 2px 0; background: rgb(0 0 0 / .55); color: #fff; opacity: 1; }
+.wbc__cam-live {
+  position: absolute; top: 3px; left: 3px;
+  display: inline-flex; align-items: center; gap: 3px;
+  padding: 1px 5px;
+  border-radius: 2px;
+  background: rgb(200 30 30 / .9);
+  color: #fff;
+  font-size: 9px;
+  font-weight: var(--font-weight-bold);
+  letter-spacing: .06em;
+}
+.wbc__cam-live::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: #fff; animation: wbcPulse 1.4s ease-in-out infinite; }
+@keyframes wbcPulse { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .wbc__cam-live::before { animation: none; } }
+
+/* a Weight box the operator can type into, when no weighbridge is connected */
+.wbc__big--edit { width: 100%; background: #fff; color: #1f7a2e; }
+.wbc__big--edit:focus { outline: 2px solid var(--color-primary); outline-offset: -1px; }
+.deskapp.deskapp .wbc__big--edit { background: #fff; }
+
+/* ---- Rate Adjust popup, laid out like the old desktop dialog ---- */
+.rateadj { display: grid; gap: var(--space-5); justify-items: center; padding: var(--space-2) 0; }
+.rateadj__field { display: grid; gap: var(--space-2); justify-items: center; }
+.rateadj__cap {
+  display: inline-block; padding: 4px 14px; border: 1px solid #b9b2a6; background: #fff;
+  font-size: 15px; font-weight: 700; color: #1f2a52;
+}
+.rateadj__row { display: flex; align-items: stretch; gap: var(--space-3); }
+.rateadj__btn {
+  width: 52px; border: 1px solid transparent; border-radius: 3px; color: #fff;
+  font-size: 22px; font-weight: 700; line-height: 1; cursor: pointer;
+}
+.rateadj__btn--minus { background: #9d1c1c; }
+.rateadj__btn--minus:hover { background: #7f1616; }
+.rateadj__btn--plus { background: #5f7a2a; }
+.rateadj__btn--plus:hover { background: #4d6422; }
+.rateadj__val {
+  width: 120px; padding: 6px 10px; border: 1px solid #8a8a8a; border-radius: 2px; background: #fff;
+  font-size: 18px; text-align: center; font-variant-numeric: tabular-nums; color: #1f2a52;
+}
+.rateadj__final { margin: 0; color: var(--color-text-muted); font-size: var(--font-size-md); }
+.wbc__num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* ---- Add Moisture/Rust popup ---- */
+.moist { display: grid; gap: var(--space-4); }
+.moist__form { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: var(--space-2) var(--space-3); align-items: center; }
+.moist__form label { font-size: var(--font-size-sm); color: var(--color-text-muted); white-space: nowrap; }
+.moist__form select, .moist__form input {
+  width: 100%; padding: 5px 8px; border: 1px solid #8a8a8a; border-radius: 2px; background: #fff; font-size: var(--font-size-md);
+}
+.moist__actions { display: flex; gap: var(--space-3); justify-content: center; }
+.moist__err { margin: 0; color: #9d1c1c; font-size: var(--font-size-sm); text-align: center; }
+.moist__table { width: 100%; }
+.moist__table tbody td, .moist__table thead th { padding: 5px 8px; }
+.wbc__icon--add { color: #1565c0; }

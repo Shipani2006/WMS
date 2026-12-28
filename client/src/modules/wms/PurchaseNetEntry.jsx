@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pencil, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { Modal } from '../../components/ui-kit';
 import DispatchButton from './DispatchButton';
 import WeighmentSlip from './WeighmentSlip';
 import { wmsService } from './wmsService';
@@ -7,6 +8,111 @@ import { PartnerPicker } from './WeighmentEntry';
 import { useHistory } from './useHistory';
 import { useAuth } from '../../context/AuthContext';
 import './wms.css';
+
+const r2 = (n) => Math.round(n * 100) / 100;
+
+/** One minus / value / plus line of the Rate Adjust popup. */
+function RateSpinner({ label, value, set, min = 0 }) {
+  const bump = (by) => set((v) => r2(Math.max(min, (Number(v) || 0) + by)));
+  return (
+    <div className="rateadj__field">
+      <span className="rateadj__cap">{label}</span>
+      <div className="rateadj__row">
+        <button type="button" className="rateadj__btn rateadj__btn--minus" aria-label={`Decrease ${label}`}
+          onClick={() => bump(-1)}>&minus;</button>
+        <input className="rateadj__val" type="number" step="0.01" aria-label={label}
+          value={value} onChange={(e) => set(e.target.value === '' ? 0 : Number(e.target.value))} />
+        <button type="button" className="rateadj__btn rateadj__btn--plus" aria-label={`Increase ${label}`}
+          onClick={() => bump(1)}>+</button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Add Moisture/Rust popup, as the old desktop software has it: the figure is never
+ * typed into the Details table — the row's + button opens this, and each deduction
+ * is entered as a Type and a Weight, listed below, and kept with Save.
+ */
+function MoistureDialog({ row, onCancel, onSave }) {
+  const [lines, setLines] = useState(Array.isArray(row.moistureLines) ? row.moistureLines : []);
+  const [type, setType] = useState('');
+  const [weight, setWeight] = useState('');
+  const [editing, setEditing] = useState(-1); // which line the fields are editing, -1 = adding
+  const [err, setErr] = useState('');
+  const total = lines.reduce((t, l) => t + (Number(l.weight) || 0), 0);
+
+  const clear = () => { setType(''); setWeight(''); setEditing(-1); setErr(''); };
+  const add = () => {
+    if (!type) return setErr('Choose a type.');
+    if (!(Number(weight) > 0)) return setErr('Enter a weight.');
+    const line = { type, weight: Number(weight) };
+    setLines((l) => (editing >= 0 ? l.map((x, i) => (i === editing ? line : x)) : [...l, line]));
+    clear();
+  };
+
+  return (
+    <Modal title="Add Moisture/Rust" size="sm" onClose={onCancel}
+      footer={<button type="button" className="wbc__btn wbc__btn--blue" onClick={() => onSave(lines, r2(total))}>Save</button>}>
+      <div className="moist">
+        <div className="moist__form">
+          <label htmlFor="moist-type">Type</label>
+          <select id="moist-type" value={type} onChange={(e) => { setType(e.target.value); setErr(''); }}>
+            <option value="">--Type--</option>
+            <option value="Moisture">Moisture</option>
+            <option value="Rust">Rust</option>
+          </select>
+          <label htmlFor="moist-wt">Weight</label>
+          <input id="moist-wt" type="number" min="0" step="0.01" value={weight}
+            onChange={(e) => { setWeight(e.target.value); setErr(''); }} />
+        </div>
+        <div className="moist__actions">
+          <button type="button" className="wbc__btn wbc__btn--blue" onClick={add}>{editing >= 0 ? 'Update' : 'Add'}</button>
+          <button type="button" className="wbc__btn" onClick={clear}>Clear</button>
+        </div>
+        {err && <p className="moist__err" role="alert">{err}</p>}
+        <table className="wbc__table moist__table">
+          <thead><tr><th>Type</th><th>Weight</th><th>Edit</th><th>Delete</th></tr></thead>
+          <tbody>
+            {lines.map((l, i) => (
+              <tr key={i}>
+                <td>{l.type}</td>
+                <td className="wbc__num">{l.weight}</td>
+                <td><button type="button" className="wbc__icon" aria-label={`Edit ${l.type}`}
+                  onClick={() => { setType(l.type); setWeight(String(l.weight)); setEditing(i); setErr(''); }}><Pencil size={12} aria-hidden="true" /></button></td>
+                <td><button type="button" className="wbc__icon" aria-label={`Delete ${l.type}`}
+                  onClick={() => { setLines((x) => x.filter((_, idx) => idx !== i)); clear(); }}><Trash2 size={13} aria-hidden="true" /></button></td>
+              </tr>
+            ))}
+            {lines.length === 0 && <tr><td colSpan={4} className="wbc__empty">Nothing added.</td></tr>}
+          </tbody>
+          {lines.length > 0 && <tfoot><tr><th>Total</th><th className="wbc__num">{r2(total)}</th><th /><th /></tr></tfoot>}
+        </table>
+      </div>
+    </Modal>
+  );
+}
+
+/**
+ * Rate Adjust popup, as the old desktop software has it: the rate is never typed
+ * straight into the table. It opens on the rate already set for the material, the
+ * operator steps it with minus and plus, and Ok puts the figure it closes on into
+ * Rate Adjust — which is then the final rate the bill is priced at.
+ */
+function RateAdjustDialog({ row, onCancel, onSave }) {
+  const opening = Number(row.rateAdjust) || Number(row.rate) || 0;
+  const [rate, setRate] = useState(opening);
+
+  return (
+    <Modal title="Rate Adjust" size="sm" onClose={onCancel}
+      footer={<button type="button" className="wbc__btn wbc__btn--blue" onClick={() => onSave(r2(Number(rate) || 0))}>Ok</button>}>
+      <div className="rateadj">
+        <RateSpinner label="Rate (₹)" value={rate} set={setRate} />
+        <p className="rateadj__final">Set for this material: <strong>₹ {r2(Number(row.rate) || 0)}</strong></p>
+      </div>
+    </Modal>
+  );
+}
 
 const BRIDGE = 'Weighment Two';
 const EMPTY = { vehicleNumber: '', locationType: 'Godown', partyId: '', partnerId: '', partyName: '', materialId: '', weight: 0, ewayBillNo: '', remarks: '' };
@@ -24,6 +130,8 @@ export default function PurchaseNetEntry() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
   const [printing, setPrinting] = useState(''); // '' | 'weighment' | 'invoice'
+  const [rateRow, setRateRow] = useState(-1); // which row's Rate Adjust popup is open
+  const [moistRow, setMoistRow] = useState(-1); // which row's Add Moisture/Rust popup is open
 
   const canCorrect = ['admin', 'head', 'supervisor'].includes(useAuth().user?.role);
 
@@ -39,6 +147,10 @@ export default function PurchaseNetEntry() {
   const godown = form.locationType === 'Godown';
   const parties = useMemo(() => opts.parties.filter((p) => p.kind === 'godown'), [opts.parties]);
   const total = items.reduce((s, it) => s + Number(it.materialWeight || 0), 0);
+  // Material Weight mirrors the Weight box while a weight is sitting in it,
+  // so both read the same figure; once the weight is added and the box is
+  // cleared it falls back to the total of the materials on the bill.
+  const shownWeight = Number(form.weight) > 0 ? Number(form.weight) : total;
   const locked = Boolean(saved);
   const confirmed = saved?.status === 'confirmed';
 
@@ -56,14 +168,21 @@ export default function PurchaseNetEntry() {
     }
   };
 
-  const addItem = () => {
+  const addItem = async () => {
     setMsg(null);
     const m = opts.netMaterials.find((x) => String(x.id) === String(form.materialId));
     if (!m) return fail('Select a material.');
     if (!form.weight) return fail('Get the weight before adding a material.');
+    // The rate is the one already set for this material in WMS Trans > Masters >
+    // Material Rate Update; it is shown, not typed, and adjusted on the Edit popup.
+    let rate = 0;
+    try {
+      const r = await wmsService.materialRate(m.id, 'Purchase', form.partnerId || 0);
+      rate = Number(r?.rate) || 0;
+    } catch { /* no rate set for this material yet: it starts at 0 and can be adjusted */ }
     setItems((list) => [...list, {
       materialId: m.id, materialType: m.materialType, materialName: m.name, weighbridge: BRIDGE,
-      materialWeight: form.weight, rate: 0, rateAdjust: 0, moisture: 0,
+      materialWeight: form.weight, rate, rateAdjust: 0, moisture: 0,
     }]);
     setForm((f) => ({ ...f, materialId: '', weight: 0 }));
   };
@@ -75,7 +194,6 @@ export default function PurchaseNetEntry() {
     if (!form.vehicleNumber.trim()) return fail('Enter the vehicle number.');
     if (godown ? !form.partyId : !form.partnerId) return fail('Select the vendor.');
     if (items.length === 0) return fail('Add at least one material.');
-    if (items.some((it) => /BALE$/.test(it.materialName) && !(Number(it.bales) > 0))) return fail('Enter the number of bales.');
     setBusy(true);
     try {
       const w = await wmsService.create({
@@ -106,7 +224,9 @@ export default function PurchaseNetEntry() {
     }
   };
 
-  const amount = (it) => Math.round(it.finalRate * it.materialWeight * (1 - Number(it.moisture || 0) / 100) * 100) / 100;
+  // Moisture / Rust is a weight deducted from the material, not a percentage:
+  // it is entered as Type + Weight on the Add Moisture/Rust popup.
+  const amount = (it) => Math.round(it.finalRate * Math.max(0, Number(it.materialWeight || 0) - Number(it.moisture || 0)) * 100) / 100;
   const print = (mode) => () => {
     if (!saved) return fail('Finish the weighment first.');
     setPrinting(mode);
@@ -197,7 +317,12 @@ export default function PurchaseNetEntry() {
               {opts.netMaterials.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
             </select>
           </div>
-          <div className="wbc__row"><label>Weight</label><output className="wbc__big">{fmt(form.weight)}</output></div>
+          {/* the weighbridge fills this, but it can also be typed when there is no bridge to read */}
+          <div className="wbc__row"><label htmlFor="ne-wt">Weight</label>
+            <input id="ne-wt" className="wbc__big wbc__big--edit" type="number" min="0" step="1" inputMode="numeric"
+              value={form.weight || ''} disabled={locked} placeholder="0"
+              onChange={(e) => setForm((f) => ({ ...f, weight: e.target.value === '' ? 0 : Number(e.target.value) }))} />
+          </div>
           </fieldset>
           <div className="wbc__btns">
             <button type="button" className="wbc__btn wbc__btn--blue" onClick={clear}>Clear</button>
@@ -218,7 +343,7 @@ export default function PurchaseNetEntry() {
                 <input id="ne-eway" value={form.ewayBillNo} onChange={set('ewayBillNo')} maxLength={30} disabled={saved?.status === 'confirmed'} />
               </div>
               <DispatchButton bill={saved} ewayBillNo={form.ewayBillNo} onError={fail} onSaved={(w) => { setSaved(w); setMsg({ type: 'ok', text: `Eway bill and dispatch saved for ${w.billNo}.` }); }} />
-              <div className="wbc__row"><label>Material Weight</label><output className="wbc__big">{fmt(saved ? saved.materialWeight : total)}</output></div>
+              <div className="wbc__row"><label>Material Weight</label><output className="wbc__big">{fmt(saved ? saved.materialWeight : shownWeight)}</output></div>
             </div>
             <div className="wbc__cams" aria-label="Vehicle cameras">
               {[1, 2, 3, 4].map((n) => <div key={n} className="wbc__cam" />)}
@@ -266,26 +391,47 @@ export default function PurchaseNetEntry() {
         <div className="wbc__tablewrap">
           <table className="wbc__table">
             <thead>
-              <tr><th>Sno</th><th>Material Type</th><th>Material Name</th><th>Weighment Name</th><th>Material Weight</th><th>Bales</th><th>Rate (₹)</th><th>Rate Adjust (₹)</th><th>Edit</th><th>Final Rate (₹)</th><th>Moisture / Rust</th><th>Add</th><th>Sub Items</th><th>Print</th><th>Delete</th></tr>
+              <tr><th>Sno</th><th>Material Type</th><th>Material Name</th><th>Weighment Name</th><th>Material Weight</th><th>Rate (₹)</th><th>Rate Adjust (₹)</th><th>Edit</th><th>Final Rate (₹)</th><th>Moisture / Rust</th><th>Add</th><th>Sub Items</th><th>Print</th><th>Delete</th></tr>
             </thead>
             <tbody>
               {items.map((it, i) => (
                 <tr key={it.id || i}>
-                  <td>{i + 1}</td><td>{it.materialType}</td><td>{it.materialName}</td><td>{it.weighbridge}</td><td>{fmt(it.materialWeight)}</td><td>{/BALE$/.test(it.materialName) && (locked ? fmt(it.bales) : <input type="number" min="1" step="1" value={it.bales ?? ''} aria-label="Bales" onChange={(e) => setItems((l) => l.map((x, idx) => (idx === i ? { ...x, bales: e.target.value } : x)))} />)}</td>
-                  <td>{locked ? fmt(it.rate) : <input type="number" min="0" value={it.rate} aria-label="Rate" onChange={(e) => editItem(i, 'rate', e.target.value)} />}</td>
-                  <td>{locked ? fmt(it.rateAdjust) : <input type="number" value={it.rateAdjust} aria-label="Rate adjust" onChange={(e) => editItem(i, 'rateAdjust', e.target.value)} />}</td>
-                  <td>{!locked && <button type="button" className="wbc__icon" aria-label="Edit rate" onClick={(e) => e.currentTarget.closest('tr').querySelector('input[aria-label="Rate"]')?.focus()}><Pencil size={12} aria-hidden="true" /></button>}</td>
-                  <td>{fmt(locked ? it.finalRate : (Number(it.rate) || 0) + (Number(it.rateAdjust) || 0))}</td>
-                  <td>{locked ? fmt(it.moisture) : <input type="number" min="0" max="100" value={it.moisture} aria-label="Moisture" onChange={(e) => editItem(i, 'moisture', e.target.value)} />}</td>
-                  <td /><td /><td><button type="button" className="wbc__link wbc__link--blue" disabled={!saved} onClick={print('weighment')}>Print</button></td>
+                  <td>{i + 1}</td><td>{it.materialType}</td><td>{it.materialName}</td><td>{it.weighbridge}</td><td>{fmt(it.materialWeight)}</td>
+                  <td className="wbc__num">{fmt(it.rate)}</td>
+                  <td className="wbc__num">{fmt(it.rateAdjust)}</td>
+                  <td>{!locked && <button type="button" className="wbc__icon" aria-label="Edit rate" title="Edit rate" onClick={() => setRateRow(i)}><Pencil size={12} aria-hidden="true" /></button>}</td>
+                  <td className="wbc__num">{fmt(locked ? it.finalRate : (Number(it.rateAdjust) || 0) || (Number(it.rate) || 0))}</td>
+                  <td className="wbc__num">{fmt(it.moisture)}</td>
+                  <td>{!locked && <button type="button" className="wbc__icon wbc__icon--add" aria-label="Add moisture or rust" title="Add Moisture/Rust" onClick={() => setMoistRow(i)}><Plus size={14} aria-hidden="true" /></button>}</td>
+                  <td /><td><button type="button" className="wbc__link wbc__link--blue" disabled={!saved} onClick={print('weighment')}>Print</button></td>
                   <td>{!locked && <button type="button" className="wbc__icon" aria-label="Delete row" onClick={() => setItems((l) => l.filter((_, idx) => idx !== i))}><Trash2 size={13} aria-hidden="true" /></button>}</td>
                 </tr>
               ))}
-              {items.length === 0 && <tr><td colSpan={15} className="wbc__empty">No materials added.</td></tr>}
+              {items.length === 0 && <tr><td colSpan={14} className="wbc__empty">No materials added.</td></tr>}
             </tbody>
           </table>
         </div>
       </div>
+
+      {rateRow >= 0 && items[rateRow] && (
+        <RateAdjustDialog
+          row={items[rateRow]}
+          onCancel={() => setRateRow(-1)}
+          onSave={(rateAdjust) => {
+            setItems((l) => l.map((x, idx) => (idx === rateRow ? { ...x, rateAdjust } : x)));
+            setRateRow(-1);
+          }} />
+      )}
+
+      {moistRow >= 0 && items[moistRow] && (
+        <MoistureDialog
+          row={items[moistRow]}
+          onCancel={() => setMoistRow(-1)}
+          onSave={(moistureLines, moisture) => {
+            setItems((l) => l.map((x, idx) => (idx === moistRow ? { ...x, moistureLines, moisture } : x)));
+            setMoistRow(-1);
+          }} />
+      )}
 
       {printing === 'weighment' && saved && <WeighmentSlip bill={saved} />}
 
