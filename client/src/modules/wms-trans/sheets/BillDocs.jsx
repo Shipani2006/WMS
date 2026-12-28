@@ -13,7 +13,7 @@ const kg = (n) => String(Math.round(num(n) * 100) / 100);
 const grouped = (n) => num(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
 const money = (n) => num(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 // moisture is not paid for (the same sum as the invoice of the Weighment Entry screen)
-const amount = (it) => Math.round(num(it.materialWeight) * num(it.finalRate) * (1 - num(it.moisture) / 100) * 100) / 100;
+const amount = (it) => Math.round(Math.max(0, num(it.materialWeight) - num(it.moisture)) * num(it.finalRate) * 100) / 100;
 
 const clock = (d, secs) => `${pad(d.getHours() % 12 || 12)}:${pad(d.getMinutes())}${secs ? `:${pad(d.getSeconds())}` : ''} ${d.getHours() < 12 ? 'AM' : 'PM'}`;
 const time = (v) => (v ? clock(new Date(v), true) : '');

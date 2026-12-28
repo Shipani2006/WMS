@@ -117,6 +117,9 @@ function LiveCam({ bridge, camera, every = 1200 }) {
   );
 }
 
+// Moisture / Rust is a weight in kg that is not paid for.
+const amount = (it) => Math.round(it.finalRate * Math.max(0, Number(it.materialWeight || 0) - Number(it.moisture || 0)) * 100) / 100;
+
 export default function WeighmentEntry() {
   const [opts, setOpts] = useState({ parties: [], materials: [], supervisors: [], bridges: [], locationTypes: [] });
   const [form, setForm] = useState(EMPTY);
@@ -552,10 +555,10 @@ export default function WeighmentEntry() {
                   <td className="wbc__num">{fmt(Math.round((Number(it.grossWeight) || gross) * 100 - items.slice(0, i + 1).reduce((t, x) => t + (Number(x.materialWeight) || 0), 0) * 100) / 100)}</td>
                   <td>{/BALE$/.test(it.materialName) && (locked ? fmt(it.bales) : <input type="number" min="1" step="1" value={it.bales ?? ''} aria-label="Bales" onChange={(e) => setItems((l) => l.map((x, idx) => (idx === i ? { ...x, bales: e.target.value } : x)))} />)}</td>
                   <td>{locked ? fmt(it.rate) : <input type="number" min="0" value={it.rate} aria-label="Rate" onChange={(e) => editItem(i, 'rate', e.target.value)} />}</td>
-                  <td>{locked ? fmt(it.rateAdjust) : <input type="number" value={it.rateAdjust} aria-label="Rate adjust" onChange={(e) => editItem(i, 'rateAdjust', e.target.value)} />}</td>
+                  <td>{locked ? fmt(it.rateAdjust) : <input type="number" min="0" value={it.rateAdjust} aria-label="Rate adjust" onChange={(e) => editItem(i, 'rateAdjust', e.target.value)} />}</td>
                   <td>{!locked && <button type="button" className="wbc__icon" aria-label="Edit rate" onClick={(e) => e.currentTarget.closest('tr').querySelector('input[aria-label="Rate"]')?.focus()}><Pencil size={12} aria-hidden="true" /></button>}</td>
-                  <td>{fmt(locked ? it.finalRate : (Number(it.rate) || 0) + (Number(it.rateAdjust) || 0))}</td>
-                  <td>{locked ? fmt(it.moisture) : <input type="number" min="0" max="100" value={it.moisture} aria-label="Moisture" onChange={(e) => editItem(i, 'moisture', e.target.value)} />}</td>
+                  <td>{fmt(locked ? it.finalRate : (Number(it.rateAdjust) || 0) || (Number(it.rate) || 0))}</td>
+                  <td>{locked ? fmt(it.moisture) : <input type="number" min="0" step="0.01" value={it.moisture} aria-label="Moisture" onChange={(e) => editItem(i, 'moisture', e.target.value)} />}</td>
                   <td /><td /><td><button type="button" className="wbc__link wbc__link--blue" disabled={!saved} onClick={printIf('weighment')}>Print</button></td>
                   <td>{!locked && <button type="button" className="wbc__icon" aria-label="Delete row" onClick={() => setItems((l) => { const rest = l.filter((_, idx) => idx !== i); return rest.length === 1 && !rest[0].weighed ? [{ ...rest[0], materialWeight }] : rest; })}><Trash2 size={13} aria-hidden="true" /></button>}</td>
                 </tr>
@@ -586,12 +589,12 @@ export default function WeighmentEntry() {
                 <tr key={it.id}>
                   <td>{i + 1}</td><td>{it.materialName}</td><td>{fmt(it.grossWeight)}</td><td>{fmt(it.materialWeight)}</td>{saved.items.some((x) => x.bales) && <td>{it.bales ?? ''}</td>}
                   {printMode === 'invoice' && <><td>{fmt(it.finalRate)}</td><td>{fmt(it.moisture)}</td>
-                    <td>{fmt(it.finalRate * it.materialWeight * (1 - Number(it.moisture || 0) / 100))}</td></>}
+                    <td>{fmt(amount(it))}</td></>}
                 </tr>
               ))}
             </tbody>
           </table>
-          {printMode === 'invoice' && <p>Total amount: <strong>₹ {fmt(saved.items.reduce((s, it) => s + Math.round(it.finalRate * it.materialWeight * (1 - Number(it.moisture || 0) / 100) * 100) / 100, 0))}</strong></p>}
+          {printMode === 'invoice' && <p>Total amount: <strong>₹ {fmt(saved.items.reduce((s, it) => s + amount(it), 0))}</strong></p>}
           <p>Gross {fmt(saved.grossWeight)} kg &minus; Tare {fmt(saved.tareWeight)} kg = <strong>Net {fmt(saved.materialWeight)} kg</strong></p>
           {saved.remarks && <p>Remarks: {saved.remarks}</p>}
         </div>

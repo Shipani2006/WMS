@@ -264,8 +264,9 @@ export async function createWeighment(rawInput, req) {
     // percentage; the column is DECIMAL(6,2), so that is the ceiling.
     it.moisture = v.number(it.moisture ?? 0, 'Moisture', { min: 0, max: 9999.99 });
     it.rate = v.number(it.rate ?? 0, 'Rate', { min: 0, max: 10_000_000 });
-    it.rateAdjust = v.number(it.rateAdjust ?? 0, 'Rate adjust', { min: -10_000_000, max: 10_000_000 });
-    if (it.rate + it.rateAdjust < 0) throw new AppError('Rate plus rate adjust cannot be less than 0.', 400);
+    // Rate Adjust, when entered, is the rate the bill is priced at (as in the old software), so never negative.
+    it.rateAdjust = v.number(it.rateAdjust ?? 0, 'Rate adjust', { min: 0, max: 10_000_000 });
+    if (it.moisture > Number(it.materialWeight || 0)) throw new AppError('Moisture / Rust cannot be more than the material weight.', 400);
     if (it.bales !== undefined && it.bales !== null && it.bales !== '') it.bales = v.number(it.bales, 'Bales', { min: 0, max: 1_000_000, integer: true });
   }
   // every material must be one of the masters (by name)
