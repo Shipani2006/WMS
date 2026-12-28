@@ -257,10 +257,12 @@ export default function SalesOrderEntry() {
           <div className="wbc__legend">Sale order Item List</div>
           <div className="wbc__tablewrap wbc__tablewrap--tall">
             <table className="wbc__table">
-              <thead><tr><th>ItemName</th><th>Qty</th></tr></thead>
+              <thead><tr><th>ItemName</th><th>Qty</th><th>Rate</th></tr></thead>
               <tbody>
-                {order?.items.map((it, i) => <tr key={i}><td>{it.itemName}</td><td>{fmt(it.qty)}</td></tr>)}
-                {!order && <tr><td colSpan={2} className="wbc__empty">Select a sale order.</td></tr>}
+                {order?.items.map((it, i) => (
+                  <tr key={i}><td>{it.itemName}</td><td className="wbc__num">{fmt(it.qty)}</td><td className="wbc__num">{fmt(it.rate)}</td></tr>
+                ))}
+                {!order && <tr><td colSpan={3} className="wbc__empty">Select a sale order.</td></tr>}
               </tbody>
             </table>
           </div>
@@ -293,38 +295,6 @@ export default function SalesOrderEntry() {
           </div>
         </div>
       </div>
-
-      {/* ---------- Sale Order Items: what Zoho Books says is on the order ---------- */}
-      {order && (
-        <div className="wbc__details">
-          <div className="wbc__legend">Sale Order Items &mdash; {order.orderNo}</div>
-          <div className="wbc__tablewrap">
-            <table className="wbc__table">
-              <thead><tr><th>Sno</th><th>Item</th><th>Quantity</th><th>Rate (₹)</th><th>Value (₹)</th></tr></thead>
-              <tbody>
-                {order.items.map((it, i) => (
-                  <tr key={it.materialId ?? i}>
-                    <td>{i + 1}</td>
-                    <td>{it.itemName}</td>
-                    <td className="wbc__num">{fmt(it.qty)}</td>
-                    <td className="wbc__num">{fmt(it.rate)}</td>
-                    <td className="wbc__num">{fmt(Number(it.qty || 0) * Number(it.rate || 0))}</td>
-                  </tr>
-                ))}
-                {order.items.length === 0 && <tr><td colSpan={5} className="wbc__empty">This order has no items.</td></tr>}
-              </tbody>
-              {order.items.length > 0 && (
-                <tfoot><tr>
-                  <th colSpan={2}>Total</th>
-                  <th className="wbc__num">{fmt(order.items.reduce((t, x) => t + Number(x.qty || 0), 0))}</th>
-                  <th />
-                  <th className="wbc__num">{fmt(order.items.reduce((t, x) => t + Number(x.qty || 0) * Number(x.rate || 0), 0))}</th>
-                </tr></tfoot>
-              )}
-            </table>
-          </div>
-        </div>
-      )}
 
       {/* ---------- Details ---------- */}
       <div className="wbc__details">

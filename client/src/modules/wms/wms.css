@@ -49,7 +49,7 @@
 
 .wbc__searchhead { display: flex; justify-content: space-between; align-items: center; }
 .wbc__tablewrap { overflow: auto; max-height: 260px; border: 1px solid #cfc6b8; background: #fff; }
-.wbc__details .wbc__tablewrap { max-height: 240px; }
+.wbc__details .wbc__tablewrap { max-height: 240px; min-height: 200px; }
 .wbc__table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .wbc__table th { position: sticky; top: 0; background: #ece6db; text-align: left; padding: 5px 8px; white-space: nowrap; border-bottom: 1px solid #cfc6b8; }
 .wbc__table td { padding: 4px 8px; border-top: 1px solid #eee7da; white-space: nowrap; }
@@ -88,7 +88,16 @@
 .wms-menu__list button:hover, .wms-menu__list button.is-on { background: #2b7bd6; color: #fff; }
 
 /* ---- Sales Order To Sales screen ---- */
-.wbc__grid--so { grid-template-columns: minmax(300px, 1fr) minmax(280px, 0.9fr) minmax(200px, 0.6fr) minmax(280px, 1fr); }
+.wbc__grid--so { grid-template-columns: minmax(300px, 1fr) minmax(280px, 0.9fr) minmax(200px, 0.6fr) minmax(280px, 1fr);
+  /* the four panels read as one band, as in the old software: same top, same
+     bottom, whatever each one holds. The shared grid starts them at the top
+     instead, which left them ragged. */
+  align-items: stretch; }
+.wbc__grid--so > * { height: 100%; }
+/* the table inside a panel takes the slack, so the panels end level and
+   Remarks still sits at the foot of the Search panel */
+.wbc__grid--so .wbc__tablewrap { flex: 1 1 auto; min-height: 90px; }
+.wbc__grid--so .wbc__tablewrap--tall { min-height: 90px; }
 @media (max-width: 1350px) { .wbc__grid--so { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 @media (max-width: 800px) { .wbc__grid--so { grid-template-columns: minmax(0, 1fr); } }
 .wbc__btn--lime { background: #8dc63f; }
@@ -335,6 +344,10 @@
 @media (max-width: 900px) { .deskapp .wbc__convgrid { grid-template-columns: minmax(0, 1fr); } .deskapp.deskapp .wbc__grid { grid-template-columns: minmax(0, 1fr); } .deskapp.deskapp .wbc__grid > * { min-width: 0; } }
 .deskapp { min-width: 0; overflow-x: auto; }
 .deskapp.deskapp .wbc__grid { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr) minmax(0, 1.3fr); }
+/* Sales has a fourth panel. Without this the three-column rule above wins on
+   specificity and Search drops to a row of its own, which is what made the
+   screen look ragged. */
+.deskapp.deskapp .wbc__grid--so { grid-template-columns: minmax(0, 1fr) minmax(0, 0.95fr) minmax(0, 0.8fr) minmax(0, 1fr); }
 .deskapp.deskapp .wbc__panel { min-width: 0; }
 .deskapp.deskapp .wbc__row { grid-template-columns: 92px minmax(0, 1fr); }
 .deskapp.deskapp .wbc__billgrid { grid-template-columns: minmax(0, 1fr) 128px; }
