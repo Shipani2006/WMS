@@ -304,7 +304,10 @@ export async function createWeighment(rawInput, req) {
     party = p;
   }
 
-  if (input.transactionType === 'Sales' && !party) throw new AppError('Select the customer for a sales bill.', 400);
+  // Every bill is with somebody: a sale has a customer, a purchase has a vendor.
+  // The screens already require one; without this the API would save a bill whose
+  // party is blank, and the printed slip would carry no name.
+  if (!party) throw new AppError(input.transactionType === 'Sales' ? 'Select the customer for a sales bill.' : 'Select the vendor for a purchase bill.', 400);
 
   const conn = await pool.getConnection();
   const locks = [];
@@ -376,6 +379,11 @@ export async function createWeighment(rawInput, req) {
     for (const it of items) {
       const rate = it.rate;
       const adjust = it.rateAdjust;
+      // A material weighed on its own carries the bridge it was weighed on and
+      // the weight still on the lorry before it came off. Without this every
+      // row on the printed slip would repeat the bill's own bridge and gross.
+      const itemBridge = BRIDGES.includes(it.weighbridge) ? it.weighbridge : input.weighbridge;
+      const itemGross = Number(it.grossWeight) > 0 ? r2(Number(it.grossWeight)) : gross;
       await conn.query(
         `INSERT INTO wms_weighment_items
            (weighment_id, material_id, material_type, material_name, weighbridge, gross_weight,
@@ -383,7 +391,7 @@ export async function createWeighment(rawInput, req) {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           id, it.materialId || null, it.materialType || null, String(it.materialName || '').slice(0, 150) || 'Material',
-          input.weighbridge, gross, it.materialWeight, rate, adjust, adjust || rate, it.moisture, BALE_MATERIALS.includes(String(it.materialName).trim()) && Number(it.bales) > 0 ? Number(it.bales) : null,
+          itemBridge, itemGross, it.materialWeight, rate, adjust, adjust || rate, it.moisture, BALE_MATERIALS.includes(String(it.materialName).trim()) && Number(it.bales) > 0 ? Number(it.bales) : null,
         ]
       );
     }

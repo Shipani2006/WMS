@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { Layers, Pencil, Plus, Printer, Trash2 } from 'lucide-react';
 import { MoistureDialog, RateAdjustDialog, finalRateOf } from './RateMoistureDialogs';
 import DispatchButton from './DispatchButton';
 import WeighmentSlip from './WeighmentSlip';
@@ -192,6 +192,7 @@ export default function WeighmentEntry() {
   const wt = (it) => ((it.weighed || locked || items.length !== 1) ? Number(it.materialWeight) || 0 : materialWeight);
   const grossBefore = (i) => Math.round((gross - items.slice(0, i).reduce((t, x) => t + wt(x), 0)) * 100) / 100;
   const legTop = gross > 0 ? 1 : 0;
+
   // A material weighed on a bridge with no agent is invented too, so it has to
   // raise the same warning as an invented Load or Empty. Without this a test
   // material weight could reach a real bill unflagged.
@@ -304,7 +305,8 @@ export default function WeighmentEntry() {
     } catch { /* no rate set for this material yet: it starts at 0 and can be adjusted */ }
     setItems((list) => [...list, {
       materialId: m.id, materialType: m.materialType, materialName: m.name, weighbridge: form.weighbridge,
-      grossWeight: gross, materialWeight: own, weighed: true, rate, rateAdjust: 0, moisture: 0,
+      // what was still on the lorry before this material came off
+      grossWeight: balance, materialWeight: own, weighed: true, rate, rateAdjust: 0, moisture: 0,
     }]);
     setForm((f) => ({ ...f, materialId: '', weight: 0 }));
     return undefined;
@@ -370,6 +372,17 @@ export default function WeighmentEntry() {
   };
 
   const printIf = (mode) => () => (saved ? printDoc(setPrintMode, mode) : fail('Open or finish a weighment first.'));
+  // The Sub Items and Print cells carry the old software's symbols rather than
+  // sitting empty. Sub Items has no screen behind it yet, so it says so instead
+  // of pretending to work.
+  const subItemsBtn = (
+    <button type="button" className="wbc__icon" aria-label="Sub items" disabled
+      title="Sub items are not kept on a weighment yet."><Layers size={13} aria-hidden="true" /></button>
+  );
+  const printBtn = (
+    <button type="button" className="wbc__icon" aria-label="Print the weighment slip" title="Print"
+      disabled={!saved} onClick={printIf('weighment')}><Printer size={13} aria-hidden="true" /></button>
+  );
 
   const openRow = async (row) => {
     try {
@@ -598,7 +611,9 @@ export default function WeighmentEntry() {
                 <tr className="wbc__leg">
                   <td>1</td><td>Load</td><td /><td>Weighment One</td>
                   <td>{fmt(gross)}</td><td>0</td>
-                  <td /><td /><td /><td /><td /><td /><td /><td /><td /><td />
+                  <td /><td className="wbc__num">0.00</td><td /><td /><td className="wbc__num">0.00</td><td className="wbc__num">0</td>
+                  <td /><td>{subItemsBtn}</td><td>{printBtn}</td>
+                  <td>{!locked && <button type="button" className="wbc__icon" aria-label="Delete the Load weighing" title="Delete" onClick={() => { setGross(0); setItems([]); }}><Trash2 size={13} aria-hidden="true" /></button>}</td>
                 </tr>
               )}
               {items.map((it, i) => (
@@ -614,7 +629,7 @@ export default function WeighmentEntry() {
                   <td className="wbc__num">{fmt(locked ? it.finalRate : finalRateOf(it))}</td>
                   <td className="wbc__num">{fmt(it.moisture)}</td>
                   <td>{!locked && <button type="button" className="wbc__icon wbc__icon--add" aria-label="Add moisture or rust" title="Add Moisture/Rust" onClick={() => setMoistRow(i)}><Plus size={14} aria-hidden="true" /></button>}</td>
-                  <td /><td><button type="button" className="wbc__link wbc__link--blue" disabled={!saved} onClick={printIf('weighment')}>Print</button></td>
+                  <td>{subItemsBtn}</td><td>{printBtn}</td>
                   <td>{!locked && <button type="button" className="wbc__icon" aria-label="Delete row" onClick={() => setItems((l) => { const rest = l.filter((_, idx) => idx !== i); return rest.length === 1 && !rest[0].weighed ? [{ ...rest[0], materialWeight }] : rest; })}><Trash2 size={13} aria-hidden="true" /></button>}</td>
                 </tr>
               ))}
@@ -622,7 +637,9 @@ export default function WeighmentEntry() {
                 <tr className="wbc__leg">
                   <td>{items.length + legTop + 1}</td><td>Empty</td><td /><td>Weighment One</td>
                   <td>{fmt(tare)}</td><td>0</td>
-                  <td /><td /><td /><td /><td /><td /><td /><td /><td /><td />
+                  <td /><td className="wbc__num">0.00</td><td /><td /><td className="wbc__num">0.00</td><td className="wbc__num">0</td>
+                  <td /><td>{subItemsBtn}</td><td>{printBtn}</td>
+                  <td>{!locked && <button type="button" className="wbc__icon" aria-label="Delete the Empty weighing" title="Delete" onClick={() => setTare(0)}><Trash2 size={13} aria-hidden="true" /></button>}</td>
                 </tr>
               )}
               {items.length === 0 && gross === 0 && tare === 0 && <tr><td colSpan={16} className="wbc__empty">Nothing weighed in yet.</td></tr>}

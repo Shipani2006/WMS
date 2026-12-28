@@ -628,3 +628,12 @@ h1.wbc__crumb { margin: 0 0 6px; }
 /* Details: the Load and Empty rows are the lorry itself, not a material, so
    they read as the band the material rows sit between, as in the old software */
 .wbc__table tr.wbc__leg > td { font-weight: 600; background: rgba(37, 99, 235, 0.06); }
+
+/* Details carries sixteen columns. At the table's normal size that is a long
+   sideways scroll, so this screen's grid is set tighter: smaller type, less
+   padding, and headings that wrap to two lines instead of widening a column. */
+.wbc__details .wbc__table { font-size: 12px; }
+.wbc__details .wbc__table th { padding: 2px 4px; white-space: normal; line-height: 1.15; }
+.wbc__details .wbc__table td { padding: 2px 4px; white-space: nowrap; }
+.wbc__details .wbc__table input { width: 100%; min-width: 54px; max-width: 72px; font-size: 12px; padding: 1px 3px; }
+.wbc__details .wbc__table .wbc__icon { padding: 1px; }
