@@ -243,8 +243,9 @@ export default function WeighmentEntry() {
     try {
       const r = await wmsService.reading(form.weighbridge, form.weighType === 'Empty' ? gross : 0, form.weighType === 'Load' ? tare : 0, form.weighType, photoToken);
       setWeighedAt((t) => ({ ...t, [form.weighType]: new Date().toISOString() }));
+      // only the box: Add is what puts the weighing into Details, so a figure
+      // typed by hand and one read off the bridge travel the same road
       setForm((f) => ({ ...f, weight: r.weight }));
-      if (form.weighType === 'Load') setGross(r.weight); else setTare(r.weight);
       // A simulated weight must stay visible until the bill is saved. A message
       // here would not: the next action clears it, so it is gone by Finish.
       setFaked((t) => ({ ...t, [form.weighType]: Boolean(r.simulated) }));
@@ -264,14 +265,35 @@ export default function WeighmentEntry() {
 
   const addItem = async () => {
     setMsg(null);
-    if (!picksMaterial) return fail('A material is weighed on its own: choose Transaction in the Type box first.');
+    if (!form.weighType) return fail('Choose Load, Transaction or Empty in the second Type box first.');
+    const own = Math.round((Number(form.weight) || 0) * 100) / 100;
+    if (own <= 0) return fail('Enter the weight, or press Get Weight, before adding it.');
+
+    // Load is the lorry and its load together. It opens the entry, and every
+    // material afterwards comes off it.
+    if (form.weighType === 'Load') {
+      if (gross) return fail('The Load weighing is already in Details. Clear the entry to weigh it again.');
+      setGross(own);
+      setForm((f) => ({ ...f, weight: 0 }));
+      return undefined;
+    }
+
+    // Empty is the bare lorry, and it closes the entry.
+    if (form.weighType === 'Empty') {
+      if (!gross) return fail('Add the Load weighing first.');
+      if (tare) return fail('The Empty weighing is already in Details. Clear the entry to weigh it again.');
+      if (own >= gross) return fail(`The empty lorry cannot weigh ${fmt(own)} kg when the loaded one weighed ${fmt(gross)} kg.`);
+      setTare(own);
+      setForm((f) => ({ ...f, weight: 0 }));
+      return undefined;
+    }
+
+    // A Transaction is one material on its own, so it brings its own figure
+    // and the balance drops by it.
     const m = opts.materials.find((x) => String(x.id) === String(form.materialId));
     if (!m) return fail('Select a material.');
-    // This material was weighed on its own, so it brings its own figure and
-    // the balance drops by it. The Empty weighing is still to come.
-    const own = Math.round((Number(form.weight) || 0) * 100) / 100;
-    if (!gross) return fail('Get the Load weight first.');
-    if (own <= 0) return fail('Get this material\u2019s weight on Weighment Two before adding it.');
+    if (!gross) return fail('Add the Load weighing first.');
+    if (tare) return fail('The Empty weighing is already in Details, so the entry is closed.');
     if (own > balance + 0.01) return fail(`Only ${fmt(balance)} kg is left on the lorry, but this material reads ${fmt(own)} kg.`);
     // The rate is the one already set for this material in WMS Trans > Masters >
     // Material Rate Update; it is shown, not typed, and adjusted on the Edit popup.
@@ -448,8 +470,8 @@ export default function WeighmentEntry() {
           <div className="wbc__btns">
             <button type="button" className="wbc__btn wbc__btn--blue" onClick={clear}>Clear</button>
             <button type="button" className="wbc__btn wbc__btn--green" data-key="F1" disabled={locked} onClick={getWeight}>Get Weight</button>
-            <button type="button" className="wbc__btn wbc__btn--blue" data-key="F2" disabled={locked || !picksMaterial} onClick={addItem}
-              title={picksMaterial ? '' : 'Only a Transaction weighing adds a material.'}>Add</button>
+            <button type="button" className="wbc__btn wbc__btn--blue" data-key="F2" disabled={locked || !form.weighType} onClick={addItem}
+              title={form.weighType ? '' : 'Choose a Type first.'}>Add</button>
           </div>
         </fieldset>
 
@@ -603,7 +625,7 @@ export default function WeighmentEntry() {
                   <td /><td /><td /><td /><td /><td /><td /><td /><td /><td />
                 </tr>
               )}
-              {items.length === 0 && gross === 0 && tare === 0 && <tr><td colSpan={16} className="wbc__empty">No materials added.</td></tr>}
+              {items.length === 0 && gross === 0 && tare === 0 && <tr><td colSpan={16} className="wbc__empty">Nothing weighed in yet.</td></tr>}
             </tbody>
           </table>
         </div>
