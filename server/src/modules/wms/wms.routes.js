@@ -1,9 +1,10 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import { authenticate, authorize } from '../../middleware/auth.js';
 import { ROLES } from '../../config/roles.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 import { sendSuccess } from '../../utils/response.js';
 import * as service from './wms.service.js';
+import * as photos from './weighment-photos.service.js';
 import * as loadSheets from './loadsheet.service.js';
 import * as van from './van.service.js';
 import * as vanMaster from './van-master.service.js';
@@ -25,8 +26,70 @@ router.get('/partners', asyncHandler(async (req, res) =>
 router.get('/options', asyncHandler(async (_req, res) =>
   sendSuccess(res, { message: 'WMS options.', data: await service.getOptions() })));
 
-router.get('/weighbridge/reading', asyncHandler(async (req, res) =>
-  sendSuccess(res, { message: 'Weighbridge reading.', data: service.readWeighbridge(String(req.query.bridge || ''), Number(req.query.below) || 0, Number(req.query.above) || 0) })));
+// The rate already set for a material in WMS Trans > Masters > Material Rate Update.
+router.get('/material-rate', asyncHandler(async (req, res) =>
+  sendSuccess(res, { message: 'Material rate.', data: await service.materialRate(req.query, req) })));
+
+router.get('/weighbridge/reading', asyncHandler(async (req, res) => {
+  const bridge = String(req.query.bridge || '');
+  const reading = await service.readWeighbridge(bridge, Number(req.query.below) || 0, Number(req.query.above) || 0);
+
+  // The lorry is on the bridge at exactly this moment, so this is when the
+  // photos must be taken. A camera that is down never blocks the weighing:
+  // captureLeg reports the failure instead of throwing.
+  const leg = ['Load', 'Empty'].includes(String(req.query.leg)) ? String(req.query.leg) : '';
+  const token = String(req.query.token || '').slice(0, 32);
+  reading.photos = leg && token
+    ? await photos.captureLeg({ bridge, leg, token })
+    : { taken: [], failed: [], reason: 'no capture was requested' };
+
+  return sendSuccess(res, { message: 'Weighbridge reading.', data: reading });
+}));
+
+router.get('/weighbridge/photo/:token/:leg/:camera', asyncHandler(async (req, res) => {
+  const buf = await photos.readPhoto(req.params.token, req.params.leg, req.params.camera);
+  res.set('content-type', buf.contentType || 'image/jpeg');
+  res.set('cache-control', 'private, max-age=86400');
+  return res.send(buf);
+}));
+
+/** What the cameras see right now, so the lorry can be lined up before weighing. */
+router.get('/weighbridge/live/:camera', asyncHandler(async (req, res) => {
+  const buf = await photos.liveFrame(String(req.query.bridge || ''), req.params.camera);
+  res.set('content-type', buf.contentType);
+  res.set('cache-control', 'no-store');
+  return res.send(buf);
+}));
+
+router.get('/weighbridge/cameras', asyncHandler(async (req, res) =>
+  sendSuccess(res, { message: 'Cameras.', data: { count: await photos.cameraCount(String(req.query.bridge || '')) } })));
+
+/**
+ * A photo chosen by hand, for a bridge with no camera yet or one that failed.
+ * The picture is the whole body: one file, so there is nothing to un-wrap and
+ * no multipart parser to add. The limit is above a phone photo; the service
+ * checks the real bytes before anything is written.
+ */
+router.post('/weighbridge/photo/:token/:leg/:camera',
+  express.raw({ type: ['image/jpeg', 'image/png'], limit: '10mb' }),
+  asyncHandler(async (req, res) => sendSuccess(res, {
+    status: 201,
+    message: 'Photo added.',
+    data: await photos.savePhotoUpload({
+      token: req.params.token,
+      leg: req.params.leg,
+      camera: req.params.camera,
+      buffer: Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0),
+      bridge: String(req.query.bridge || ''),
+    }),
+  })));
+
+router.get('/weighments/:id/photos', asyncHandler(async (req, res) =>
+  sendSuccess(res, {
+    message: 'Weighment photos.',
+    // ?inline=1 embeds the bytes, which is what the printed bill needs
+    data: await photos.photosOfWeighment(Number(req.params.id), { inline: req.query.inline === '1' }),
+  })));
 
 router.get('/weighments', asyncHandler(async (req, res) =>
   sendSuccess(res, { message: 'Weighments.', data: await service.listWeighments({ locationId: req.user.scopeLocation, q: String(req.query.q || ''), kind: ['sale', 'net', 'gross'].includes(req.query.kind) ? req.query.kind : '' }) })));

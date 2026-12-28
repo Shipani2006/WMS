@@ -12,7 +12,22 @@ const removeChecked = (url) => api.delete(url).then(unwrap).catch((e) => {
 export const wmsService = {
   options: () => api.get('/wms/options').then(unwrap),
   partners: (kind, q) => api.get('/wms/partners', { params: { kind, q } }).then(unwrap),
-  reading: (bridge, below = 0, above = 0) => api.get('/wms/weighbridge/reading', { params: { bridge, below, above } }).then(unwrap),
+  // inline=1 embeds the bytes, so the print has them without a second fetch
+  billPhotos: (id, inline = false) =>
+    api.get(`/wms/weighments/${id}/photos`, { params: inline ? { inline: 1 } : {} }).then(unwrap),
+  cameras: (bridge) => api.get('/wms/weighbridge/cameras', { params: { bridge } }).then(unwrap),
+  // A picture chosen by hand. Sent as the raw body: one file, so there is
+  // nothing to wrap in a form.
+  uploadPhoto: (token, leg, camera, file, bridge = '') =>
+    api.post(`/wms/weighbridge/photo/${token}/${leg}/${camera}`, file, {
+      params: { bridge },
+      headers: { 'content-type': file.type },
+    }).then(unwrap),
+  // leg and token let the server photograph the vehicle at this same moment
+  reading: (bridge, below = 0, above = 0, leg = '', token = '') => api.get('/wms/weighbridge/reading', { params: { bridge, below, above, leg, token } }).then(unwrap),
+  // the rate already set for this material in WMS Trans > Masters > Material Rate Update
+  materialRate: (itemId, transactionType = 'Purchase', partnerId = 0) =>
+    api.get('/wms/material-rate', { params: { itemId, transactionType, partnerId } }).then(unwrap),
   list: (q = '', kind = '') => api.get('/wms/weighments', { params: { q, kind } }).then(unwrap),
   saleOrders: () => api.get('/wms/sale-orders').then(unwrap),
   addSaleOrder: (payload) => api.post('/wms/sale-orders', payload).then(unwrap),

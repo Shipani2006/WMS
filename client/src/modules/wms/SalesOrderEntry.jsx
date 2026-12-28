@@ -15,7 +15,6 @@ const fmtDateTime = (d) => (d ? new Date(d).toLocaleString('en-GB') : '');
 
 export default function SalesOrderEntry() {
   const [orders, setOrders] = useState([]);
-  const [bridges, setBridges] = useState([]);
   const [materials, setMaterials] = useState([]);
   const [form, setForm] = useState(EMPTY);
   const [gross, setGross] = useState(0);
@@ -35,17 +34,28 @@ export default function SalesOrderEntry() {
   const loadOrders = useCallback(() => wmsService.saleOrders().then(setOrders).catch(() => fail('Could not load the sale orders.')), []);
 
   useEffect(() => {
-    wmsService.options().then((o) => { setBridges(o.bridges); setMaterials(o.materials); }).catch(() => fail('Could not load the lists.'));
+    wmsService.options().then((o) => { setMaterials(o.materials); }).catch(() => fail('Could not load the lists.'));
     loadOrders();
   }, [loadOrders]);
 
   const order = useMemo(() => orders.find((o) => String(o.id) === String(form.saleOrderId)), [orders, form.saleOrderId]);
   const orderMaterials = useMemo(() => (order ? order.items.filter((i) => i.materialId) : []), [order]);
   const materialWeight = gross > 0 && tare > 0 && gross > tare ? gross - tare : 0;
+  // Load or Empty is not the operator's choice: a bill needs both weighings, so
+  // the screen shows whichever has not been read yet. The order's own Type, when
+  // Zoho Books carries one, decides which leg is taken first.
+  // A sale starts with the empty lorry on the bridge, so the first reading is the
+  // Tare; the Gross is taken once it is loaded. Books decides only if it says so.
+  const nextLeg = gross > 0 && tare === 0 ? 'Empty'
+    : tare > 0 && gross === 0 ? 'Load'
+    : (order?.weighType || 'Empty');
   const locked = Boolean(saved);
   const confirmed = saved?.status === 'confirmed';
 
   const clear = () => { setWeighedAt({}); setForm(EMPTY); setGross(0); setTare(0); setItems([]); setSaved(null); setMsg(null); };
+
+  // The read-only leg is what the rest of the screen works from.
+  useEffect(() => { setForm((f) => (f.weighType === nextLeg ? f : { ...f, weighType: nextLeg })); }, [nextLeg]);
 
   const getWeight = async () => {
     setMsg(null);
@@ -176,7 +186,20 @@ export default function SalesOrderEntry() {
           <fieldset className="wbc__inner" disabled={locked}>
           <div className="wbc__row">
             <label htmlFor="so-no">Sale Order No</label>
-            <select id="so-no" value={form.saleOrderId} onChange={(e) => setForm((f) => ({ ...f, saleOrderId: e.target.value, materialId: '' }))}>
+            <select id="so-no" value={form.saleOrderId} onChange={(e) => {
+              // Picking the order fills the screen from what Zoho Books carries on it;
+              // anything Books leaves blank keeps what the operator already chose.
+              const picked = orders.find((o) => String(o.id) === String(e.target.value));
+              setForm((f) => ({
+                ...f,
+                saleOrderId: e.target.value,
+                materialId: '',
+                vehicleNumber: picked?.vehicleNo || f.vehicleNumber,
+                weighType: picked?.weighType || f.weighType,
+                weighbridge: picked?.weighbridge || f.weighbridge,
+                remarks: picked?.remarks || f.remarks,
+              }));
+            }}>
               <option value="">--Select--</option>
               {saved?.saleOrderId && !orders.some((o) => o.id === saved.saleOrderId) && <option value={saved.saleOrderId}>{saved.saleOrderNo}</option>}
               {orders.map((o) => <option key={o.id} value={o.id}>{o.orderNo}{'   '}{fmtDate(o.orderDate)}</option>)}
@@ -188,21 +211,10 @@ export default function SalesOrderEntry() {
           </div>
           <div className="wbc__row"><label>Type</label><input aria-label="Type" value="Sales" readOnly /></div>
           <div className="wbc__row"><label>Customer Name</label><input aria-label="Customer Name" value={saved?.partyName || order?.customerName || ''} readOnly /></div>
-          <div className="wbc__row">
-            <label htmlFor="so-wt">Type</label>
-            <select id="so-wt" value={form.weighType} onChange={set('weighType')} disabled={!form.saleOrderId}>
-              <option value="" />
-              <option>Load</option>
-              <option>Empty</option>
-            </select>
-          </div>
-          <div className="wbc__row">
-            <label htmlFor="so-br">Weighment</label>
-            <select id="so-br" value={form.weighbridge} onChange={set('weighbridge')} disabled={!form.saleOrderId}>
-              <option value="">--Select Weighment Bridge --</option>
-              {bridges.map((b) => <option key={b}>{b}</option>)}
-            </select>
-          </div>
+          {/* the weighing still to be taken, not a choice */}
+          <div className="wbc__row"><label>Type</label><input id="so-wt" aria-label="Load or Empty" value={form.saleOrderId ? nextLeg : ''} readOnly /></div>
+          {/* the bridge comes with the order */}
+          <div className="wbc__row"><label>Weighment</label><input id="so-br" aria-label="Weighment" value={form.saleOrderId ? form.weighbridge : ''} readOnly /></div>
           <div className="wbc__row">
             <label htmlFor="so-mat">Material</label>
             <select id="so-mat" value={form.materialId} onChange={set('materialId')} disabled={!order}>
@@ -281,6 +293,38 @@ export default function SalesOrderEntry() {
           </div>
         </div>
       </div>
+
+      {/* ---------- Sale Order Items: what Zoho Books says is on the order ---------- */}
+      {order && (
+        <div className="wbc__details">
+          <div className="wbc__legend">Sale Order Items &mdash; {order.orderNo}</div>
+          <div className="wbc__tablewrap">
+            <table className="wbc__table">
+              <thead><tr><th>Sno</th><th>Item</th><th>Quantity</th><th>Rate (₹)</th><th>Value (₹)</th></tr></thead>
+              <tbody>
+                {order.items.map((it, i) => (
+                  <tr key={it.materialId ?? i}>
+                    <td>{i + 1}</td>
+                    <td>{it.itemName}</td>
+                    <td className="wbc__num">{fmt(it.qty)}</td>
+                    <td className="wbc__num">{fmt(it.rate)}</td>
+                    <td className="wbc__num">{fmt(Number(it.qty || 0) * Number(it.rate || 0))}</td>
+                  </tr>
+                ))}
+                {order.items.length === 0 && <tr><td colSpan={5} className="wbc__empty">This order has no items.</td></tr>}
+              </tbody>
+              {order.items.length > 0 && (
+                <tfoot><tr>
+                  <th colSpan={2}>Total</th>
+                  <th className="wbc__num">{fmt(order.items.reduce((t, x) => t + Number(x.qty || 0), 0))}</th>
+                  <th />
+                  <th className="wbc__num">{fmt(order.items.reduce((t, x) => t + Number(x.qty || 0) * Number(x.rate || 0), 0))}</th>
+                </tr></tfoot>
+              )}
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* ---------- Details ---------- */}
       <div className="wbc__details">

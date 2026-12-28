@@ -4,6 +4,7 @@
 import app from './app.js';
 import { env } from './config/env.js';
 import { pool, testConnection } from './config/db.js';
+import { startZohoSchedule, stopZohoSchedule } from './modules/zoho/zoho.scheduler.js';
 
 async function start() {
   try {
@@ -21,10 +22,13 @@ async function start() {
 
   const server = app.listen(env.port, () => {
     console.log(`[api] Claritas Transport API listening on http://localhost:${env.port}`);
+    // Sale orders are raised in Zoho Books, not here, and pulled in on a timer.
+    startZohoSchedule();
   });
 
   // Close cleanly on Ctrl+C / container stop.
   const shutdown = () => {
+    stopZohoSchedule();
     server.close(async () => {
       await pool.end().catch(() => {});
       process.exit(0);

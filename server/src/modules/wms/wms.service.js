@@ -2,6 +2,8 @@
  * WMS module - weighbridge (weighment) entry. Owned by the WMS developer.
  */
 import { pool } from '../../config/db.js';
+import { env } from '../../config/env.js';
+import { attachToWeighment } from './weighment-photos.service.js';
 import { AppError } from '../../utils/AppError.js';
 import * as v from '../../utils/validate.js';
 import { stockReport } from '../wms-trans/bale-report.service.js';
@@ -39,6 +41,29 @@ function financialYear(date = v.istNow()) {
   return `${String(start).slice(2)}${String(start + 1).slice(2)}`;
 }
 
+/**
+ * The rate already set for a material under WMS Trans > Masters > Material Rate Update.
+ * The rate agreed with this partner wins; failing that, the location's Individual Items
+ * rate is used; failing that, 0, so the operator can still set one on the Rate Adjust popup.
+ */
+export async function materialRate({ itemId, transactionType = 'Purchase', partnerId = 0, locationId } = {}, req) {
+  const item = Number(itemId);
+  if (!item) throw new AppError('Choose a material.', 400);
+  const txn = transactionType === 'Sales' ? 'Sales' : 'Purchase';
+  const partnerType = txn === 'Sales' ? 'Customer' : 'Vendor';
+  const party = Number(partnerId) || 0;
+  const loc = await resolveLocation({ locationId }, req);
+  const [rows] = await pool.query(
+    `SELECT rate FROM wms_material_rates
+      WHERE location_id = ? AND transaction_type = ? AND item_id = ?
+        AND ((partner_type = ? AND party_id = ?) OR (partner_type = 'Individual Items' AND party_id = 0))
+      ORDER BY (partner_type = 'Individual Items') ASC
+      LIMIT 1`,
+    [loc, txn, item, partnerType, party]
+  );
+  return { rate: rows.length ? Number(rows[0].rate) : 0 };
+}
+
 export async function getOptions() {
   const [parties] = await pool.query(
     'SELECT id, code, name, kind FROM wms_parties WHERE is_active = 1 ORDER BY name'
@@ -66,13 +91,48 @@ export async function getOptions() {
 }
 
 /**
- * There is no scale hardware connected yet, so this returns a simulated reading.
- * Replace the body with the real indicator read (serial port / TCP) when the device is available.
+ * One reading from a weighbridge indicator.
+ *
+ * The indicator is cabled to the PC at the bridge, so this server cannot read it
+ * directly. A small agent on that PC (tools/weighbridge-agent) holds the live
+ * value and serves it; env.weighbridge.agents maps each bridge to its agent.
+ *
+ * With no agent configured the reading is simulated, and `simulated: true` says
+ * so all the way to the screen. Set WEIGHBRIDGE_ALLOW_SIMULATED=false in
+ * production, so a bridge whose agent is down refuses to invent a weight.
  */
-export function readWeighbridge(bridge, below = 0, above = 0) {
+export async function readWeighbridge(bridge, below = 0, above = 0) {
   if (!BRIDGES.includes(bridge)) throw new AppError('Select a weighbridge first.', 400);
+  const base = env.weighbridge.agents[bridge];
+
+  if (base) {
+    try {
+      const reading = await fetchAgentReading(base, env.weighbridge.timeoutMs);
+      return { bridge, weight: reading.weight, stable: reading.stable !== false, simulated: false, at: reading.at || new Date().toISOString() };
+    } catch (e) {
+      if (!env.weighbridge.allowSimulated) {
+        throw new AppError(`The ${bridge} indicator did not answer (${e.message}). Check the weighbridge PC and try again.`, 503);
+      }
+      console.error(`[weighbridge] ${bridge} agent unreachable: ${e.message}; falling back to a simulated reading.`);
+    }
+  } else if (!env.weighbridge.allowSimulated) {
+    throw new AppError(`No indicator is configured for ${bridge}.`, 503);
+  }
+
   const weight = below > 0 ? Math.round(below * (0.25 + Math.random() * 0.35)) : Math.round(Math.max(above, 0) + 3000 + Math.random() * 12000);
-  return { bridge, weight, simulated: true };
+  return { bridge, weight, stable: true, simulated: true, at: new Date().toISOString() };
+}
+
+/** Ask the agent for its latest stable reading. Kept small: one GET, one timeout. */
+async function fetchAgentReading(base, timeoutMs) {
+  const stop = AbortSignal.timeout(timeoutMs);
+  const res = await fetch(`${base}/reading`, { signal: stop, headers: { accept: 'application/json' } });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const body = await res.json();
+  const weight = Number(body?.weight);
+  if (!Number.isFinite(weight) || weight < 0) throw new Error('the agent sent no usable weight');
+  if (body?.stable === false) throw new Error('the scale has not settled yet');
+  return { weight: Math.round(weight * 100) / 100, stable: true, at: body?.at };
 }
 
 export async function listWeighments({ q = '', kind = '', locationId = 0 } = {}) {
@@ -200,7 +260,9 @@ export async function createWeighment(rawInput, req) {
     }
   }
   for (const it of items) {
-    it.moisture = v.number(it.moisture ?? 0, 'Moisture', { min: 0, max: 100 });
+    // Moisture / Rust is a weight entered on the Add Moisture/Rust popup, not a
+    // percentage; the column is DECIMAL(6,2), so that is the ceiling.
+    it.moisture = v.number(it.moisture ?? 0, 'Moisture', { min: 0, max: 9999.99 });
     it.rate = v.number(it.rate ?? 0, 'Rate', { min: 0, max: 10_000_000 });
     it.rateAdjust = v.number(it.rateAdjust ?? 0, 'Rate adjust', { min: -10_000_000, max: 10_000_000 });
     if (it.rate + it.rateAdjust < 0) throw new AppError('Rate plus rate adjust cannot be less than 0.', 400);
@@ -307,6 +369,10 @@ export async function createWeighment(rawInput, req) {
     );
     const id = result.insertId;
 
+    // The photos were taken when each weight was read, so they already exist
+    // against this entry's token; saving the bill is what claims them.
+    if (input.photoToken) await attachToWeighment(String(input.photoToken), id, conn);
+
     for (const it of items) {
       const rate = it.rate;
       const adjust = it.rateAdjust;
@@ -317,7 +383,7 @@ export async function createWeighment(rawInput, req) {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           id, it.materialId || null, it.materialType || null, String(it.materialName || '').slice(0, 150) || 'Material',
-          input.weighbridge, gross, it.materialWeight, rate, adjust, rate + adjust, it.moisture, BALE_MATERIALS.includes(String(it.materialName).trim()) && Number(it.bales) > 0 ? Number(it.bales) : null,
+          input.weighbridge, gross, it.materialWeight, rate, adjust, adjust || rate, it.moisture, BALE_MATERIALS.includes(String(it.materialName).trim()) && Number(it.bales) > 0 ? Number(it.bales) : null,
         ]
       );
     }
@@ -380,13 +446,14 @@ export async function updateDispatch(id, { ewayBillNo, dispatchedAt }, req) {
 /** Open sale orders with their item lists, for the "Sales Order To Sales" screen. */
 export async function listSaleOrders({ includeClosed = false } = {}) {
   const [orders] = await pool.query(
-    `SELECT so.id, so.order_no AS orderNo, so.order_date AS orderDate, so.party_id AS partyId, so.status, p.name AS customerName
+    `SELECT so.id, so.order_no AS orderNo, so.order_date AS orderDate, so.party_id AS partyId, so.status, p.name AS customerName,
+            so.vehicle_no AS vehicleNo, so.weigh_type AS weighType, so.weighbridge, so.remarks
        FROM wms_sale_orders so JOIN wms_parties p ON p.id = so.party_id
       ${includeClosed ? '' : "WHERE so.status = 'open'"} ORDER BY so.order_date DESC, so.id DESC`
   );
   if (orders.length === 0) return [];
   const [items] = await pool.query(
-    `SELECT sale_order_id AS saleOrderId, material_id AS materialId, item_name AS itemName, qty
+    `SELECT sale_order_id AS saleOrderId, material_id AS materialId, item_name AS itemName, qty, rate
        FROM wms_sale_order_items WHERE sale_order_id IN (?) ORDER BY id`,
     [orders.map((o) => o.id)]
   );

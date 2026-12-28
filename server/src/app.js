@@ -15,6 +15,7 @@ import auditLogRoutes from './modules/audit-logs/audit-logs.routes.js';
 import authRoutes from './modules/auth/auth.routes.js';
 import healthRoutes from './modules/health/health.routes.js';
 import wmsRoutes from './modules/wms/wms.routes.js';
+import zohoRoutes from './modules/zoho/zoho.routes.js';
 import wmsTransRoutes from './modules/wms-trans/wms-trans.routes.js';
 
 const app = express();
@@ -36,6 +37,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/wms-trans', wmsTransRoutes); // WMS Trans
 app.use('/api/audit-logs', auditLogRoutes);
 app.use('/api/wms', wmsRoutes);
+app.use('/api/zoho', zohoRoutes); // Zoho Books: sale orders pulled in on a schedule
 
 // ---- The built app (production): `npm run build`, then this server also serves the pages --------
 const dist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../client/dist');
