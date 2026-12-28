@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pencil, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { MoistureDialog, RateAdjustDialog, finalRateOf } from './RateMoistureDialogs';
 import DispatchButton from './DispatchButton';
 import WeighmentSlip from './WeighmentSlip';
 import { wmsService } from './wmsService';
@@ -140,6 +141,8 @@ export default function WeighmentEntry() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
   const [printMode, setPrintMode] = useState(null);
+  const [rateRow, setRateRow] = useState(-1); // which row's Rate Adjust popup is open
+  const [moistRow, setMoistRow] = useState(-1); // which row's Add Moisture/Rust popup is open
   const { user } = useAuth();
   const canCorrect = ['admin', 'head', 'supervisor'].includes(user?.role);
 
@@ -262,37 +265,32 @@ export default function WeighmentEntry() {
     }
   };
 
-  const addItem = () => {
+  const addItem = async () => {
     setMsg(null);
     if (!picksMaterial) return fail('A material is weighed on its own: choose Transaction in the Type box first.');
     const m = opts.materials.find((x) => String(x.id) === String(form.materialId));
     if (!m) return fail('Select a material.');
-    if (form.weighType === 'Transaction') {
-      // This material was weighed on its own, so it brings its own figure and
-      // the balance drops by it. The Empty weighing is still to come.
-      const own = Math.round((Number(form.weight) || 0) * 100) / 100;
-      if (!gross) return fail('Get the Load weight first.');
-      if (own <= 0) return fail('Get this material\u2019s weight on Weighment Two before adding it.');
-      if (own > balance + 0.01) return fail(`Only ${fmt(balance)} kg is left on the lorry, but this material reads ${fmt(own)} kg.`);
-      setItems((list) => [...list, {
-        materialId: m.id, materialType: m.materialType, materialName: m.name, weighbridge: form.weighbridge,
-        grossWeight: gross, materialWeight: own, weighed: true, rate: 0, rateAdjust: 0, moisture: 0,
-      }]);
-      setForm((f) => ({ ...f, materialId: '', weight: 0 }));
-      return;
-    }
-    if (!materialWeight) return fail('Get both the Load and the Empty weight before adding a material.');
-    const used = items.reduce((s, it) => s + Number(it.materialWeight || 0), 0);
-    const remaining = Math.round((materialWeight - used) * 100) / 100;
-    if (items.length > 0 && remaining <= 0.01) return fail('The whole net weight is already given to the materials above. Reduce the Material Weight of a row, then add the next material.');
+    // This material was weighed on its own, so it brings its own figure and
+    // the balance drops by it. The Empty weighing is still to come.
+    const own = Math.round((Number(form.weight) || 0) * 100) / 100;
+    if (!gross) return fail('Get the Load weight first.');
+    if (own <= 0) return fail('Get this material\u2019s weight on Weighment Two before adding it.');
+    if (own > balance + 0.01) return fail(`Only ${fmt(balance)} kg is left on the lorry, but this material reads ${fmt(own)} kg.`);
+    // The rate is the one already set for this material in WMS Trans > Masters >
+    // Material Rate Update; it is shown, not typed, and adjusted on the Edit popup.
+    let rate = 0;
+    try {
+      const r = await wmsService.materialRate(m.id, form.transactionType || 'Purchase', form.partnerId || 0);
+      rate = Number(r?.rate) || 0;
+    } catch { /* no rate set for this material yet: it starts at 0 and can be adjusted */ }
     setItems((list) => [...list, {
       materialId: m.id, materialType: m.materialType, materialName: m.name, weighbridge: form.weighbridge,
-      grossWeight: gross, materialWeight: items.length === 0 ? materialWeight : remaining, rate: 0, rateAdjust: 0, moisture: 0,
+      grossWeight: gross, materialWeight: own, weighed: true, rate, rateAdjust: 0, moisture: 0,
     }]);
-    setForm((f) => ({ ...f, materialId: '' }));
+    setForm((f) => ({ ...f, materialId: '', weight: 0 }));
+    return undefined;
   };
 
-  const editItem = (i, key, value) => setItems((list) => list.map((it, idx) => (idx === i ? { ...it, [key]: value } : it)));
 
   const finish = async () => {
     setMsg(null);
@@ -442,8 +440,12 @@ export default function WeighmentEntry() {
             </select>
           </div>
           <div className="wbc__row">
-            <label>Weight</label>
-            <output className="wbc__big">{fmt(form.weight)}</output>
+            <label htmlFor="wb-weight">Weight</label>
+            {/* Get Weight fills this from the bridge, and it can also be typed:
+                a bridge that will not read should not stop the entry */}
+            <input id="wb-weight" className="wbc__big wbc__big--edit" type="number" min="0" step="0.01"
+              value={form.weight} disabled={locked}
+              onChange={(e) => setForm((f) => ({ ...f, weight: e.target.value === '' ? 0 : Number(e.target.value) }))} />
           </div>
           </fieldset>
           <div className="wbc__btns">
@@ -587,12 +589,13 @@ export default function WeighmentEntry() {
                   <td>{i + 1 + legTop}</td><td>{it.weighed ? 'Transaction' : it.materialType}</td><td>{it.materialName}</td><td>{it.weighbridge}</td>
                   <td>{fmt(grossBefore(i))}</td><td>{locked || it.weighed || items.length === 1 ? fmt(locked || it.weighed ? it.materialWeight : materialWeight) : <input type="number" min="0" step="0.01" value={it.materialWeight} aria-label="Material weight" onChange={(e) => setItems((l) => l.map((x, idx) => (idx === i ? { ...x, materialWeight: e.target.value } : x)))} />}</td>
                   <td>{/BALE$/.test(it.materialName) && (locked ? fmt(it.bales) : <input type="number" min="1" step="1" value={it.bales ?? ''} aria-label="Bales" onChange={(e) => setItems((l) => l.map((x, idx) => (idx === i ? { ...x, bales: e.target.value } : x)))} />)}</td>
-                  <td>{locked ? fmt(it.rate) : <input type="number" min="0" value={it.rate} aria-label="Rate" onChange={(e) => editItem(i, 'rate', e.target.value)} />}</td>
-                  <td>{locked ? fmt(it.rateAdjust) : <input type="number" min="0" value={it.rateAdjust} aria-label="Rate adjust" onChange={(e) => editItem(i, 'rateAdjust', e.target.value)} />}</td>
-                  <td>{!locked && <button type="button" className="wbc__icon" aria-label="Edit rate" onClick={(e) => e.currentTarget.closest('tr').querySelector('input[aria-label="Rate"]')?.focus()}><Pencil size={12} aria-hidden="true" /></button>}</td>
-                  <td>{fmt(locked ? it.finalRate : (Number(it.rateAdjust) || 0) || (Number(it.rate) || 0))}</td>
-                  <td>{locked ? fmt(it.moisture) : <input type="number" min="0" step="0.01" value={it.moisture} aria-label="Moisture" onChange={(e) => editItem(i, 'moisture', e.target.value)} />}</td>
-                  <td /><td /><td><button type="button" className="wbc__link wbc__link--blue" disabled={!saved} onClick={printIf('weighment')}>Print</button></td>
+                  <td className="wbc__num">{fmt(it.rate)}</td>
+                  <td className="wbc__num">{fmt(it.rateAdjust)}</td>
+                  <td>{!locked && <button type="button" className="wbc__icon" aria-label="Edit rate" title="Edit rate" onClick={() => setRateRow(i)}><Pencil size={12} aria-hidden="true" /></button>}</td>
+                  <td className="wbc__num">{fmt(locked ? it.finalRate : finalRateOf(it))}</td>
+                  <td className="wbc__num">{fmt(it.moisture)}</td>
+                  <td>{!locked && <button type="button" className="wbc__icon wbc__icon--add" aria-label="Add moisture or rust" title="Add Moisture/Rust" onClick={() => setMoistRow(i)}><Plus size={14} aria-hidden="true" /></button>}</td>
+                  <td /><td><button type="button" className="wbc__link wbc__link--blue" disabled={!saved} onClick={printIf('weighment')}>Print</button></td>
                   <td>{!locked && <button type="button" className="wbc__icon" aria-label="Delete row" onClick={() => setItems((l) => { const rest = l.filter((_, idx) => idx !== i); return rest.length === 1 && !rest[0].weighed ? [{ ...rest[0], materialWeight }] : rest; })}><Trash2 size={13} aria-hidden="true" /></button>}</td>
                 </tr>
               ))}
@@ -608,6 +611,26 @@ export default function WeighmentEntry() {
           </table>
         </div>
       </div>
+
+      {rateRow >= 0 && items[rateRow] && (
+        <RateAdjustDialog
+          row={items[rateRow]}
+          onCancel={() => setRateRow(-1)}
+          onSave={(rateAdjust) => {
+            setItems((l) => l.map((x, idx) => (idx === rateRow ? { ...x, rateAdjust } : x)));
+            setRateRow(-1);
+          }} />
+      )}
+
+      {moistRow >= 0 && items[moistRow] && (
+        <MoistureDialog
+          row={items[moistRow]}
+          onCancel={() => setMoistRow(-1)}
+          onSave={(moistureLines, moisture) => {
+            setItems((l) => l.map((x, idx) => (idx === moistRow ? { ...x, moistureLines, moisture } : x)));
+            setMoistRow(-1);
+          }} />
+      )}
 
       {printMode === 'weighment' && saved && <WeighmentSlip bill={saved} />}
 
