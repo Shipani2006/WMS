@@ -326,7 +326,6 @@ export default function WeighmentEntry() {
       const net = Math.round(materialWeight * 100) / 100;
       if (items.length > 1 && Math.abs(sum - net) > 0.01) return fail(`The material weights add up to ${sum} kg but the net weight is ${net} kg. Make them equal.`);
     }
-    if (items.some((it) => /BALE$/.test(it.materialName) && !(Number(it.bales) > 0))) return fail('Enter the number of bales.');
     setBusy(true);
     try {
       const w = await wmsService.create({
@@ -603,7 +602,7 @@ export default function WeighmentEntry() {
             <thead>
               <tr>
                 <th>Sno</th><th>Material Type</th><th>Material Name</th><th>Weighment Name</th><th>Gross Weight</th>
-                <th>Material Weight</th><th>Bales</th><th>Rate (₹)</th><th>Rate Adjust (₹)</th><th>Edit</th><th>Final Rate (₹)</th><th>Moisture / Rust</th><th>Add</th><th>Sub Items</th><th>Print</th><th>Delete</th>
+                <th>Material Weight</th><th>Rate (₹)</th><th>Rate Adjust (₹)</th><th>Edit</th><th>Final Rate (₹)</th><th>Moisture / Rust</th><th>Add</th><th>Sub Items</th><th>Print</th><th>Delete</th>
               </tr>
             </thead>
             <tbody>
@@ -611,7 +610,7 @@ export default function WeighmentEntry() {
                 <tr className="wbc__leg">
                   <td>1</td><td>Load</td><td /><td>Weighment One</td>
                   <td>{fmt(gross)}</td><td>0</td>
-                  <td /><td className="wbc__num">0.00</td><td /><td /><td className="wbc__num">0.00</td><td className="wbc__num">0</td>
+                  <td className="wbc__num">0.00</td><td /><td /><td className="wbc__num">0.00</td><td className="wbc__num">0</td>
                   <td /><td>{subItemsBtn}</td><td>{printBtn}</td>
                   <td>{!locked && <button type="button" className="wbc__icon" aria-label="Delete the Load weighing" title="Delete" onClick={() => { setGross(0); setItems([]); }}><Trash2 size={13} aria-hidden="true" /></button>}</td>
                 </tr>
@@ -622,7 +621,6 @@ export default function WeighmentEntry() {
                       a material row is the Transaction between Load and Empty */}
                   <td>{i + 1 + legTop}</td><td>{it.weighed ? 'Transaction' : it.materialType}</td><td>{it.materialName}</td><td>{it.weighbridge}</td>
                   <td>{fmt(grossBefore(i))}</td><td>{locked || it.weighed || items.length === 1 ? fmt(locked || it.weighed ? it.materialWeight : materialWeight) : <input type="number" min="0" step="0.01" value={it.materialWeight} aria-label="Material weight" onChange={(e) => setItems((l) => l.map((x, idx) => (idx === i ? { ...x, materialWeight: e.target.value } : x)))} />}</td>
-                  <td>{/BALE$/.test(it.materialName) && (locked ? fmt(it.bales) : <input type="number" min="1" step="1" value={it.bales ?? ''} aria-label="Bales" onChange={(e) => setItems((l) => l.map((x, idx) => (idx === i ? { ...x, bales: e.target.value } : x)))} />)}</td>
                   <td className="wbc__num">{fmt(it.rate)}</td>
                   <td className="wbc__num">{fmt(it.rateAdjust)}</td>
                   <td>{!locked && <button type="button" className="wbc__icon" aria-label="Edit rate" title="Edit rate" onClick={() => setRateRow(i)}><Pencil size={12} aria-hidden="true" /></button>}</td>
@@ -637,12 +635,12 @@ export default function WeighmentEntry() {
                 <tr className="wbc__leg">
                   <td>{items.length + legTop + 1}</td><td>Empty</td><td /><td>Weighment One</td>
                   <td>{fmt(tare)}</td><td>0</td>
-                  <td /><td className="wbc__num">0.00</td><td /><td /><td className="wbc__num">0.00</td><td className="wbc__num">0</td>
+                  <td className="wbc__num">0.00</td><td /><td /><td className="wbc__num">0.00</td><td className="wbc__num">0</td>
                   <td /><td>{subItemsBtn}</td><td>{printBtn}</td>
                   <td>{!locked && <button type="button" className="wbc__icon" aria-label="Delete the Empty weighing" title="Delete" onClick={() => setTare(0)}><Trash2 size={13} aria-hidden="true" /></button>}</td>
                 </tr>
               )}
-              {items.length === 0 && gross === 0 && tare === 0 && <tr><td colSpan={16} className="wbc__empty">Nothing weighed in yet.</td></tr>}
+              {items.length === 0 && gross === 0 && tare === 0 && <tr><td colSpan={15} className="wbc__empty">Nothing weighed in yet.</td></tr>}
             </tbody>
           </table>
         </div>
