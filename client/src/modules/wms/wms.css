@@ -624,3 +624,7 @@ h1.wbc__crumb { margin: 0 0 6px; }
 .moist__table { width: 100%; }
 .moist__table tbody td, .moist__table thead th { padding: 5px 8px; }
 .wbc__icon--add { color: #1565c0; }
+
+/* Details: the Load and Empty rows are the lorry itself, not a material, so
+   they read as the band the material rows sit between, as in the old software */
+.wbc__table tr.wbc__leg > td { font-weight: 600; background: rgba(37, 99, 235, 0.06); }
