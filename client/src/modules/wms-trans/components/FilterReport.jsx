@@ -4,10 +4,12 @@
  * Filter values that are empty are not sent.
  */
 import { useEffect, useState } from 'react';
-import { Button, Card, Input, PageHeader, Select } from '../../../components/ui-kit';
+import { Search as SearchIcon } from 'lucide-react';
+import { Button, Card, EmptyState, Input, PageHeader, Select } from '../../../components/ui-kit';
 import DataTable from '../../../components/data-table/DataTable';
 import { mastersToolsService } from '../services/mastersToolsService';
 import { daysAgo } from './dates';
+import './ReportFilters.css';
 
 
 export default function FilterReport({ title, subtitle, endpoint, columns, filters, autoSearch = false }) {
@@ -23,8 +25,8 @@ export default function FilterReport({ title, subtitle, endpoint, columns, filte
     <div style={{ display: 'grid', gap: 'var(--space-4)', gridTemplateColumns: 'minmax(0, 1fr)' }}>
       <PageHeader title={title} subtitle={subtitle} />
       <Card>
-        <form onSubmit={submit} style={{ display: 'grid', gap: 'var(--space-4)', marginBottom: 'var(--space-4)' }}>
-          <div style={{ display: 'grid', gap: 'var(--space-4)', gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))' }}>
+        <form className="rfilter" onSubmit={submit}>
+          <div className="rfilter__fields">
             {filters.map((f) => {
               if (f.type === 'date') return <Input key={f.key} label={f.label} type="date" value={form[f.key]} onChange={set(f.key)} />;
               if (f.type === 'location') return <Select key={f.key} label={f.label} value={form[f.key]} onChange={set(f.key)} placeholder="All" clearable options={locations.map((l) => ({ value: String(l.id), label: l.name }))} />;
@@ -32,9 +34,16 @@ export default function FilterReport({ title, subtitle, endpoint, columns, filte
               return <Input key={f.key} label={f.label} value={form[f.key]} onChange={set(f.key)} placeholder={f.label} autoComplete="off" />;
             })}
           </div>
-          <div><Button type="submit">Search</Button></div>
+          <div className="rfilter__actions"><Button type="submit">Search</Button></div>
         </form>
-        {params && <DataTable key={run} endpoint={endpoint} dataKey="items" columns={columns} params={params} defaultPageSize={25} emptyMessage="No records found." />}
+        {params
+          ? <DataTable key={run} endpoint={endpoint} dataKey="items" columns={columns} params={params} defaultPageSize={25} emptyMessage="No records found for these filters." />
+          : (
+            <EmptyState
+              icon={SearchIcon}
+              title="No report yet"
+              description="Choose your dates and any other filters above, then run the report." />
+          )}
       </Card>
     </div>
   );

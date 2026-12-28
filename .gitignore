@@ -32,3 +32,8 @@ Thumbs.db
 # Local-only data files (real credentials etc.). Never commit.
 server/database/data/*.local.json
 server/database/data/*.local.csv
+
+# Vehicle photos from the weighbridge cameras. Operational data, often large
+# and sometimes sensitive; it belongs on the server's disk or a backup, never
+# in the repository.
+server/storage/

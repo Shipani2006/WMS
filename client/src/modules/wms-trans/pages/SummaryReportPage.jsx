@@ -1,6 +1,7 @@
 /** WMS Trans > Reports > Summary: bills grouped by date and bill type, with totals (like the old Weighment Summary). */
 import { Fragment, useState } from 'react';
-import { Alert, Button, Card, Loader, PageHeader } from '../../../components/ui-kit';
+import { Search as SearchIcon } from 'lucide-react';
+import { Alert, Button, Card, EmptyState, Loader, PageHeader } from '../../../components/ui-kit';
 import ReportFilters from '../components/ReportFilters';
 import { groupBy, kg, sum, useBillReport } from '../components/useBillReport';
 import { blobErrorMessage, downloadFile } from '../services/mastersToolsService';
@@ -35,7 +36,13 @@ export default function SummaryReportPage() {
         {error && <Alert tone="danger">{error}</Alert>}
         {truncated && <Alert tone="warning">Too many bills to show. Narrow the dates or location.</Alert>}
         {loading && !items && <Loader />}
-        {items && items.length === 0 && <p style={{ color: 'var(--color-text-muted)' }}>No bills found.</p>}
+        {!items && !loading && !error && (
+          <EmptyState icon={SearchIcon} title="No report yet"
+            description="Choose your dates and any other filters above, then run the report." />
+        )}
+        {items && items.length === 0 && (
+          <EmptyState title="No bills found" description="No bills match these filters. Try a wider date range or another location." />
+        )}
         {items && items.length > 0 && (
           <div style={{ overflowX: 'auto' }}>
             <table className="grid-table" style={{ width: '100%', borderCollapse: 'collapse' }}>

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Button, Input, Select } from '../../../components/ui-kit';
 import { mastersToolsService } from '../services/mastersToolsService';
 import { daysAgo, today } from './dates';
+import './ReportFilters.css';
 
 
 export default function ReportFilters({ onSearch, loading, vehicleFirst = false, downloadOnly = false }) {
@@ -14,14 +15,14 @@ export default function ReportFilters({ onSearch, loading, vehicleFirst = false,
   const bill = <Input key="b" label="Bill No" value={form.billNo} onChange={set('billNo')} placeholder="Bill No" autoComplete="off" />;
   const veh = <Input key="v" label="Vehicle no" value={form.vehicleNo} onChange={set('vehicleNo')} placeholder="Vehicle No" autoComplete="off" />;
   return (
-    <form onSubmit={submit} style={{ display: 'grid', gap: 'var(--space-4)', marginBottom: 'var(--space-4)' }}>
-      <div style={{ display: 'grid', gap: 'var(--space-4)', gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))' }}>
+    <form className="rfilter" onSubmit={submit}>
+      <div className="rfilter__fields">
         <Input label="From date" type="date" value={form.from} onChange={set('from')} />
         <Input label="To Date" type="date" value={form.to} onChange={set('to')} />
         <Select label="Location" value={form.locationId} onChange={set('locationId')} placeholder="All" clearable options={locations.map((l) => ({ value: String(l.id), label: l.name }))} />
         {vehicleFirst ? [veh, bill] : [bill, veh]}
       </div>
-      <div><Button type="submit" loading={loading}>{downloadOnly ? 'Download' : 'Search'}</Button></div>
+      <div className="rfilter__actions"><Button type="submit" loading={loading}>{downloadOnly ? 'Download' : 'Search'}</Button></div>
     </form>
   );
 }

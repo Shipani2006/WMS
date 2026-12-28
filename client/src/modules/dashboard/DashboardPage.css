@@ -2,9 +2,25 @@
 .dash__empty { color: var(--color-text-muted); text-align: center; margin: var(--space-4) 0; }
 
 /* ---- header ---- */
-.dash__head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; }
-.dash__head h1 { margin: 0; font-size: var(--font-size-2xl); line-height: 1.2; letter-spacing: -0.01em; }
-.dash__head p { margin: 4px 0 0; color: var(--color-text-muted); font-size: var(--font-size-md); }
+/* the greeting sits in a card, like every other panel on the page */
+.dash__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap;
+  padding: var(--space-6, 28px) var(--space-5); border: 0; border-radius: var(--radius-lg);
+  /* the brand blue carried through to violet, deep enough to take white text */
+  background: linear-gradient(135deg, #17458a 0%, #2360c6 48%, #5a39c6 100%);
+  box-shadow: 0 10px 24px -12px rgba(23, 69, 138, 0.6); position: relative; overflow: hidden; }
+/* a soft highlight so the colour does not read as a flat slab */
+.dash__head::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(120% 140% at 88% -30%, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0) 60%); }
+.dash__head > * { position: relative; z-index: 1; }
+.dash__head h1 { margin: 0; font-size: var(--font-size-2xl); line-height: 1.2; letter-spacing: -0.01em; color: #fff; }
+.dash__head p { margin: 4px 0 0; color: rgba(255, 255, 255, 0.93); font-size: var(--font-size-md); }
+
+/* on a dark card the strongest button is the white one, so the roles swap over:
+   Reports stays the primary action, Weighment becomes the quieter glass button */
+.dash__head .btn-solid { background: #fff; color: #17458a; border-color: #fff; }
+.dash__head .btn-solid:hover { background: #eef4ff; border-color: #eef4ff; box-shadow: 0 6px 16px -8px rgba(0, 0, 0, 0.5); }
+.dash__head .btn-soft { background: rgba(0, 0, 0, 0.16); color: #fff; border: 1px solid rgba(255, 255, 255, 0.6); }
+.dash__head .btn-soft:hover { background: rgba(0, 0, 0, 0.28); }
 .dash__actions { display: flex; gap: var(--space-2); }
 .btn-soft, .btn-solid { display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 var(--space-4); border-radius: var(--radius-md); font-size: var(--font-size-md); font-weight: 600; text-decoration: none; transition: background 0.15s, box-shadow 0.15s; }
 .btn-soft { background: var(--color-surface); color: var(--color-text); border: 1px solid var(--color-border); }
@@ -36,7 +52,10 @@
 .dash__strip b { margin-left: auto; color: var(--color-text); font-size: var(--font-size-lg); font-variant-numeric: tabular-nums; }
 
 /* ---- panels ---- */
-.dash__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
+/* align-items: start keeps each panel at its own height. Stretched to the row,
+   a one-row "Top locations" stood as tall as the five-row table beside it and
+   left a pane of empty white under it. */
+.dash__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); align-items: start; }
 .panel { padding: var(--space-5); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); min-width: 0; }
 .panel--wide { grid-column: span 2; }
 .panel__head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-4); }

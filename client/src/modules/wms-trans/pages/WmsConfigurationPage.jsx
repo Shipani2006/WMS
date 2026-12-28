@@ -15,7 +15,7 @@ export default function WmsConfigurationPage() {
 
   const columns = [
     { key: 'date', header: 'Date', text: (r) => formatDate(r.date), sortValue: (r) => r.date },
-    { key: 'machineId', header: 'MachineId' },
+    { key: 'machineId', header: 'Machine ID' },
     { key: 'pcName', header: 'PC Name' },
     { key: 'weighmentSystem', header: 'Weightment System' },
     { key: 'location', header: 'Location' },

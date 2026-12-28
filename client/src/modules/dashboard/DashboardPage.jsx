@@ -184,7 +184,9 @@ export default function DashboardPage() {
         <Kpi icon={FileText} tone="violet" label="Today" value={fmt(d.today.bills)} unit="bills">
           <span className="kpi__note">{tons(d.today.kg)} t net weight</span>
         </Kpi>
-        {d.van.profit !== null && (
+        {/* A van card reading Rs 0 over "0 sheets" tells nobody anything; it earns
+            its place on the row only once vans have actually run. */}
+        {d.van.profit !== null && (d.van.submittedSheets > 0 || d.van.openOrders > 0) && (
           <Kpi icon={IndianRupee} tone={d.van.profit < 0 ? 'red' : 'amber'} label="Van profit · this month" value={`₹${fmt(d.van.profit)}`}>
             <span className="kpi__note">{fmt(d.van.submittedSheets)} sheets · {fmt(d.van.kgs / 1000, 1)} t</span>
           </Kpi>

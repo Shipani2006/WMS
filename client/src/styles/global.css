@@ -129,6 +129,9 @@ body.no-scroll {
   border-bottom: 2px solid var(--color-primary) !important;
 }
 .data-table__table tbody td, .wbc__table tbody td, .grid-table tbody td { padding: 11px var(--space-4); color: var(--color-text); }
+/* figures line up column-wise: every digit takes the same width */
+.data-table__table td, .wbc__table td, .grid-table td,
+.data-table__table tfoot th, .wbc__table tfoot th, .grid-table tfoot th { font-variant-numeric: tabular-nums; }
 .data-table__table tbody tr:nth-child(even) td, .wbc__table tbody tr:nth-child(even) td, .grid-table tbody tr:nth-child(even) td { background: #f6f8fd; }
 .data-table__table tbody tr:hover td, .wbc__table tbody tr:hover td, .grid-table tbody tr:hover td { background: var(--color-primary-soft); }
 .wbc__table tfoot th, .grid-table tfoot th { background: #e9eefb; color: #1f2a52; font-weight: var(--font-weight-bold); }

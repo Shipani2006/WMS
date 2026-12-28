@@ -1,0 +1,17 @@
+{
+  "name": "claritas-weighbridge-agent",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Reads one weighbridge indicator and serves its live weight to the Claritas API.",
+  "main": "agent.js",
+  "scripts": {
+    "start": "node agent.js",
+    "check": "node check.js",
+    "demo": "node agent.js --demo --port 9000"
+  },
+  "engines": { "node": ">=18" },
+  "optionalDependencies": {
+    "serialport": "^12.0.0"
+  }
+}

@@ -1,7 +1,8 @@
 /** WMS Trans > Reports > PartyWise Purchase Report: purchases per vendor and material. View shows a table, Download gives an Excel file. */
 import { daysAgo, today } from '../components/dates';
 import { useEffect, useState } from 'react';
-import { Alert, Button, Card, Input, PageHeader, Select } from '../../../components/ui-kit';
+import { Search as SearchIcon } from 'lucide-react';
+import { Alert, Button, Card, EmptyState, Input, PageHeader, Select } from '../../../components/ui-kit';
 import DataTable from '../../../components/data-table/DataTable';
 import { api } from '../../../services/api';
 import { blobErrorMessage, downloadFile, mastersToolsService } from '../services/mastersToolsService';
@@ -61,6 +62,10 @@ export default function PartyWisePurchaseReportPage() {
           </div>
         </form>
         {params && <DataTable key={run} endpoint="/wms-trans/reports/partywise" dataKey="items" columns={columns} params={params} defaultPageSize={25} emptyMessage="No Records Found." />}
+        {!params && (
+          <EmptyState icon={SearchIcon} title="No report yet"
+            description="Choose your dates and any other filters above, then run the report." />
+        )}
       </Card>
     </div>
   );

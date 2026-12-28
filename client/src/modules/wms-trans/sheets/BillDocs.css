@@ -44,8 +44,10 @@
   /* sorting bills */
   .bd--framed { height: 296mm; padding: 9mm 7mm; }
   .bd-frame { display: flex; flex-direction: column; height: 100%; border: 1.5px solid #000; }
-  .bd-shead { padding: 2mm 0 1mm; border-bottom: 1.5px solid #000; }
-  .bd-shead h1, .bd-shead h2 { font-size: 18pt; text-align: center; padding-right: 8mm; }
+  .bd-shead { position: relative; padding: 2mm 0 1mm; border-bottom: 1.5px solid #000; }
+  .bd-shead h1 { font-size: 16pt; text-align: center; padding: 0 34mm 0 4mm; }
+  .bd-shead h2 { font-size: 12pt; text-align: center; padding: 0 34mm 0 4mm; font-weight: bold; }
+  .bd-slogo { position: absolute; top: 2mm; right: 3mm; width: 30mm; }
   .bd-shead--blank h2 { text-decoration: underline; }
   .bd-shead--blank { padding-bottom: 0; }
   .bd-sfacts { display: grid; grid-template-columns: 1fr 74mm; padding: 2mm 4mm 1mm; border-bottom: 1.5px solid #000; }
@@ -54,11 +56,38 @@
   .bd-grid { display: grid; grid-template-columns: 1.06fr 1.2fr 1fr 1.06fr 1.13fr 1.06fr; border-bottom: 1.5px solid #000; }
   .bd-grid span + span { border-left: 1.5px solid #000; }
   .bd-weights span { height: 9.5mm; padding: 2mm; }
-  .bd-cells span { height: 30mm; }
-  .bd-sitems { flex: 1; padding: 6mm 2mm 0; }
+  /* the photo cells sit two to a band, not on the six-column grid above */
+  .bd-cells { grid-template-columns: 1fr 1fr; border-bottom: 0; }
+  .bd-cells span { position: relative; height: 30mm; border: 1.5px solid #000; overflow: hidden; }
+  /* contain, not cover: a lorry cropped to fill the cell can lose the number
+     plate, which is the one thing the photo is on the bill for. */
+  .bd-cells img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
+  /* the time rides over the foot of the picture; a photo with no time proves
+     little on a bill that may be looked at months later */
+  .bd-cells em {
+    position: absolute; inset: auto 0 0 0;
+    padding: 0.4mm 1mm;
+    background: #fff;
+    border-top: 0.4mm solid #000;
+    font-size: 6.6pt; font-style: normal; text-align: center;
+    /* browsers drop background colours when printing unless told otherwise,
+       and without the white strip the time sits unreadable over the photo */
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .bd-cells span + span { border-left: 1.5px solid #000; }
+  /* a band broken across two sheets would put a lorry's head on one page and
+     its tail on the next, so keep each whole */
+  .bd-pbands { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1.5px solid #000; break-inside: avoid; }
+  .bd-pbands > div + div { border-left: 1.5px solid #000; }
+  .bd-pbands p { text-align: center; font-weight: bold; padding: 1mm; border-bottom: 1.5px solid #000; }
+  .bd-pbands .bd-cells { padding: 1.5mm; column-gap: 1.5mm; }
+  .bd-sband { text-align: center; font-weight: bold; padding: 1.5mm; border-bottom: 1.5px solid #000; }
+  .bd-sitems { flex: 1; padding: 4mm 2mm 0; }
   .bd-sitem { break-inside: avoid; }
   .bd-sitem p { display: grid; grid-template-columns: 17mm minmax(49mm, max-content) 1fr; column-gap: 4mm; }
-  .bd-sitem > div { height: 40mm; }
+  .bd-sitem .bd-cells { padding: 2mm 6mm; column-gap: 6mm; }
+  .bd-sitem .bd-cells span { height: 34mm; }
   .bd-ruled td, .bd-ruled th { height: 10.9mm; border: 1.5px solid #000; border-top: 0; text-align: center; vertical-align: middle; font-weight: normal; }
   .bd-ruled th { height: 9.5mm; }
   .bd .bd-ruled th, .bd .bd-ruled td { text-align: center; }

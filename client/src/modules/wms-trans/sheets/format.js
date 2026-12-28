@@ -6,12 +6,33 @@ export const fmt = (n) => num(n).toLocaleString('en-IN', { minimumFractionDigits
 export const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 
 /** Opens the browser print dialog for the `.wms-print` block that the screen renders while `setSlip` holds data. */
+/**
+ * Make sure every picture in the sheet is decoded before printing. The print
+ * dialog opens a moment after the page is built, which is not long enough for
+ * an image to load, and a photo that is not ready prints as a blank box.
+ */
+export async function readyImages(root = document, ms = 4000) {
+  const imgs = [...root.querySelectorAll('.wms-print img, .bd img')];
+  if (!imgs.length) return;
+  await Promise.race([
+    Promise.all(imgs.map((i) => (i.complete && i.naturalWidth ? i.decode?.() ?? null : new Promise((done) => {
+      i.addEventListener('load', done, { once: true });
+      i.addEventListener('error', done, { once: true });
+    }))).map((p) => Promise.resolve(p).catch(() => {}))),
+    new Promise((done) => setTimeout(done, ms)),
+  ]);
+}
+
 export function printSlip(setSlip, data) {
   setSlip(data);
-  setTimeout(() => {
-    document.body.classList.add('wms-printing');
-    window.print();
-    document.body.classList.remove('wms-printing');
-    setSlip(null);
-  }, 80);
+  return new Promise((done) => {
+    setTimeout(async () => {
+      await readyImages();
+      document.body.classList.add('wms-printing');
+      window.print();
+      document.body.classList.remove('wms-printing');
+      setSlip(null);
+      done();
+    }, 80);
+  });
 }

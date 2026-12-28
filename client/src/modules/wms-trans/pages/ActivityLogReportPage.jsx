@@ -14,6 +14,6 @@ const columns = [
 ];
 
 export default function ActivityLogReportPage() {
-  return <FilterReport title="WMS Activity Log Report" subtitle="Trans" endpoint="/wms-trans/reports/activity-log" columns={columns}
+  return <FilterReport title="WMS Activity Log Report" subtitle="Which user weighed which material on each bill, and when" endpoint="/wms-trans/reports/activity-log" columns={columns}
     filters={[{ key: 'from', label: 'From date', type: 'date' }, { key: 'to', label: 'To Date', type: 'date' }, { key: 'locationId', label: 'Location', type: 'location' }, { key: 'billNo', label: 'Bill No', type: 'text' }]} />;
 }

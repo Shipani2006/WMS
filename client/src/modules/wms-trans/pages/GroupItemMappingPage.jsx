@@ -48,8 +48,8 @@ export default function GroupItemMappingPage() {
   }
 
   const columns = [
-    { key: 'groupName', header: 'GroupName' },
-    { key: 'materialName', header: 'MaterialName' },
+    { key: 'groupName', header: 'Group Name' },
+    { key: 'materialName', header: 'Material Name' },
     ...(canChange ? [
       { key: 'edit', header: 'Edit', sortable: false, render: (row, { reload }) => <EditMapping row={row} groups={groups} items={items} onDone={reload} /> },
       { key: 'delete', header: 'Delete', sortable: false, render: (row, { reload }) => <DeleteMapping row={row} onDone={reload} /> },

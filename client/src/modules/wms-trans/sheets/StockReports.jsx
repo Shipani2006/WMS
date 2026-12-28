@@ -17,7 +17,7 @@ function Filters({ asOf, setAsOf, children, onView, onClear, busy }) {
       {children}
       <div className="wbc__btns">
         <button type="submit" className="wbc__btn wbc__btn--blue" disabled={busy}>View</button>
-        <button type="button" className="wbc__btn wbc__btn--navy" onClick={onClear}>Clear</button>
+        <button type="button" className="wbc__btn wbc__btn--ghost" onClick={onClear}>Clear</button>
       </div>
     </form>
   );

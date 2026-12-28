@@ -48,10 +48,10 @@ export default function DeleteBalePage() {
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   const columns = [
-    { key: 'baleNo', header: 'BaleNo', sortValue: (r) => Number(r.baleNo) || 0 },
+    { key: 'baleNo', header: 'Bale No', sortValue: (r) => Number(r.baleNo) || 0 },
     { key: 'baleDate', header: 'Bale Date', sortValue: (r) => String(r.baleDate || '').replace(/^(\d\d)-(\d\d)-(\d{4})/, '$3$2$1') },
     { key: 'weight', header: 'Weight', align: 'right', render: (r) => w(r.weight), sortValue: (r) => r.weight },
-    { key: 'materialName', header: 'MaterialName' },
+    { key: 'materialName', header: 'Material Name' },
     { key: 'location', header: 'Location' },
     { key: 'delete', header: '', sortable: false, render: (r, { reload }) => <DeleteButton row={r} onDone={reload} /> },
   ];

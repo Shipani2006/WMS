@@ -31,6 +31,32 @@ const place = (bill) => { const code = String(bill.billNo).split('/')[0]; return
 const loadTime = (bill) => (bill.transactionType === 'Sales' ? bill.outTime : inTime(bill));
 const emptyTime = (bill) => (bill.transactionType === 'Sales' ? inTime(bill) : bill.outTime);
 
+/**
+ * A band of vehicle photos. Two cells, as the old printed bill has, filled by
+ * camera number so a missing camera leaves its own cell empty rather than
+ * shifting the other one across. The time is printed under each picture: on a
+ * bill used as evidence, a photo with no time says little.
+ */
+function PhotoBand({ title, leg, photos }) {
+  const of = (n) => photos.find((p) => p.leg === leg && p.camera === n);
+  return (
+    <div>
+      <p>{title}</p>
+      <div className="bd-grid bd-cells">
+        {[1, 2].map((n) => {
+          const p = of(n);
+          return (
+            <span key={n}>
+              {p?.dataUrl && <img src={p.dataUrl} alt="" />}
+              {p?.takenAt && <em>{slipStamp(p.takenAt)}</em>}
+            </span>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 /* ---- Sales > Weighment Slip (landscape) ---- */
 function SalesWeighment({ bill }) {
   const row = (label, value, when) => <tr><th>{label}</th><td>{value}</td><td>{when}</td></tr>;
@@ -91,26 +117,33 @@ function SalesInvoice({ bill }) {
 }
 
 /* ---- Purchase sorting bills (framed sheet) ---- */
-function SortingHead({ bill, blank }) {
+function SortingHead({ bill, blank, photos = [] }) {
   const fact = (label, value) => <p><span>{label}</span><span>{value}</span></p>;
   const colon = blank ? ':' : '';
   return (
     <>
-      <header className={blank ? 'bd-shead bd-shead--blank' : 'bd-shead'}><h1>{COMPANY}</h1><h2>SORTING BILL</h2></header>
+      <header className={blank ? 'bd-shead bd-shead--blank' : 'bd-shead'}>
+        <img className="bd-slogo" src="/brand/claritas-logo-print.svg" alt="" />
+        <h1>{COMPANY}</h1>
+        {/* the two sheets carry different titles, as the old software prints them */}
+        <h2>{blank ? 'SORTING BILL' : 'System Generated Material Sorting Bill'}</h2>
+      </header>
       <div className="bd-sfacts">
         <div>
           {fact(`Date${colon}`, dotDate(new Date(bill.createdAt)))}
           {fact('Vendor Name/Code:', bill.partyName)}
           {fact('Vehicle No:', bill.vehicleNumber)}
-          {fact('In Time:', time(inTime(bill)))}
+          {blank ? fact('In Time:', time(inTime(bill))) : fact('Purchase Mode:', bill.locationType)}
           {fact('Godown:', place(bill))}
           {fact(`Bill No${colon}`, bill.billNo)}
         </div>
         <div>
-          {fact('Supervisor Name:', bill.supervisorName)}
+          {!blank && fact('Login', bill.createdBy)}
+          {fact(blank ? 'Supervisor Name:' : 'Grd . Supervisor Name:', bill.supervisorName)}
+          {/* the weighment has no driver of its own: only a van order records one */}
           {fact('Driver Name:', '')}
-          {fact('Out Time:', blank ? '' : time(bill.outTime))}
-          {fact('Purchase Mode:', bill.locationType)}
+          {blank ? fact('Out Time:', '') : fact('In Time:', time(inTime(bill)))}
+          {blank ? fact('Purchase Mode:', bill.locationType) : fact('Out Time:', time(bill.outTime))}
         </div>
       </div>
       <div className="bd-grid bd-weights">
@@ -118,8 +151,13 @@ function SortingHead({ bill, blank }) {
         <span>Net Weight</span><span>{blank ? '' : kg(bill.materialWeight)}</span>
         <span>Empty Weight</span><span>{blank ? '' : kg(bill.tareWeight)}</span>
       </div>
-      {/* photo cells: no camera is connected yet */}
-      <div className="bd-grid bd-cells"><span /><span /><span /><span /><span /><span /></div>
+      {/* photo bands, on the image sheet only; a cell with no photo prints empty */}
+      {!blank && (
+        <div className="bd-pbands">
+          <PhotoBand title="LOAD PHOTOS" leg="Load" photos={photos} />
+          <PhotoBand title="EMPTY PHOTOS" leg="Empty" photos={photos} />
+        </div>
+      )}
     </>
   );
 }
@@ -130,16 +168,20 @@ function ImageSorting({ bill }) {
   return (
     <div className="bd bd--framed">
       <div className="bd-frame">
-        <SortingHead bill={bill} />
+        <SortingHead bill={bill} photos={bill.photos || []} />
+        <p className="bd-sband">TRANSACTION DETAILS</p>
         <div className="bd-sitems">
           {bill.items.map((it, i) => (
             <div key={it.id} className="bd-sitem">
               <p><span>{i ? `1.${i}` : '1'}</span><span>{it.materialName}</span><span>{kg(it.materialWeight)}</span></p>
-              <div />
+              <div className="bd-grid bd-cells"><span /><span /></div>
             </div>
           ))}
         </div>
-        <Signatures second="Head Supervisor Signature" />
+        <footer className="bd-sign">
+          <span>WMS Username ({bill.weighbridge || ''}):</span>
+          <span>Submitted By:&nbsp; {String(bill.createdBy || '').toUpperCase()}</span>
+        </footer>
       </div>
     </div>
   );

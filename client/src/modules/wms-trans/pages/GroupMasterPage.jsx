@@ -38,7 +38,7 @@ export default function GroupMasterPage() {
   }
 
   const columns = [
-    { key: 'name', header: 'GroupName' },
+    { key: 'name', header: 'Group Name' },
     ...(canChange ? [
       { key: 'edit', header: 'Edit', sortable: false, render: (row, { reload }) => <EditGroup row={row} onDone={reload} /> },
       { key: 'delete', header: 'Delete', sortable: false, render: (row, { reload }) => <DeleteGroup row={row} onDone={reload} /> },

@@ -42,12 +42,12 @@ export default function BusinessPartnerPage() {
   }
 
   const columns = [
-    { key: 'partyName', header: 'PartyName' },
-    { key: 'partyType', header: 'PartyType' },
+    { key: 'partyName', header: 'Party Name' },
+    { key: 'partyType', header: 'Party Type' },
     { key: 'locationName', header: 'Location' },
-    { key: 'contactNo', header: 'ContactNo' },
-    { key: 'customerName', header: 'CustomerName' },
-    { key: 'accountNo', header: 'AccountNo' },
+    { key: 'contactNo', header: 'Contact No' },
+    { key: 'customerName', header: 'Customer Name' },
+    { key: 'accountNo', header: 'Account No' },
     { key: 'status', header: 'Status' },
     { key: 'edit', header: 'Edit', sortable: false, render: (row, { reload }) => <EditParty row={row} locations={locations} partyTypes={partyTypes} onDone={reload} /> },
     { key: 'delete', header: 'Delete', sortable: false, render: (row, { reload }) => <DeleteParty row={row} onDone={reload} /> },

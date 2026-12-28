@@ -86,8 +86,11 @@ export default function VanMaster() {
           />
         </div>
         <div className="wbc__btns wbc__btns--left">
-          <button type="button" className="wbc__btn wbc__btn--blue" onClick={clear}>Clear</button>
-          <button type="button" className="wbc__btn wbc__btn--red" disabled={busy} onClick={save}>
+          {/* Clear only empties the box, so it stays quiet; Add creates a van, and
+              wears the green this app gives every create. Red is kept for Remove
+              in the table below, which Add used to be indistinguishable from. */}
+          <button type="button" className="wbc__btn wbc__btn--ghost" onClick={clear}>Clear</button>
+          <button type="button" className="wbc__btn wbc__btn--green" disabled={busy} onClick={save}>
             {busy ? 'Saving…' : editing ? 'Update' : 'Add'}
           </button>
         </div>

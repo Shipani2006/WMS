@@ -1,6 +1,7 @@
 /** WMS Trans > Reports > Detail: one row per bill; "Legs" opens the weighing legs behind it (Sno, party, load type, gross, tare, net). */
 import { useEffect, useState } from 'react';
-import { Alert, Button, Card, Loader, Modal, PageHeader } from '../../../components/ui-kit';
+import { Search as SearchIcon } from 'lucide-react';
+import { Alert, Button, Card, EmptyState, Loader, Modal, PageHeader } from '../../../components/ui-kit';
 import ReportFilters from '../components/ReportFilters';
 import { kg } from '../components/useBillReport';
 import DataTable from '../../../components/data-table/DataTable';
@@ -79,6 +80,10 @@ export default function DetailReportPage() {
       <Card>
         <ReportFilters onSearch={(f) => { setRun((n) => n + 1); setParams(f); }} />
         {params && <DataTable key={run} endpoint="/wms-trans/reports/bills" dataKey="items" columns={columns} params={params} defaultPageSize={25} emptyMessage="No bills found." />}
+        {!params && (
+          <EmptyState icon={SearchIcon} title="No report yet"
+            description="Choose your dates and any other filters above, then run the report." />
+        )}
       </Card>
       {legsFor && <LegsDialog key={legsFor} billNo={legsFor} onClose={() => setLegsFor('')} />}
     </div>

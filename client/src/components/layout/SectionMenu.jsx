@@ -21,9 +21,11 @@ export default function SectionMenu({ onNavigate }) {
   const { user } = useAuth();
   const { pathname } = useLocation();
   const section = sectionOfPath(pathname);
-  // Groups the user opened by hand: every group starts folded and opens only when clicked.
-  const [opened, setOpened] = useState([]);
-  const toggle = (label) => setOpened((o) => (o.includes(label) ? o.filter((l) => l !== label) : [...o, label]));
+  // The one group the user opened by hand, or null. Every group starts folded,
+  // and opening one folds the one before it, so the menu never grows past the
+  // screen and the pages on offer are always those of a single group.
+  const [opened, setOpened] = useState(null);
+  const toggle = (label) => setOpened((o) => (o === label ? null : label));
 
   if (!section || getSectionPages(user?.role, section).length < 2) return null;
   const tree = getSectionTree(user?.role, section);
@@ -35,7 +37,7 @@ export default function SectionMenu({ onNavigate }) {
           if (node.type === 'item') {
             return <li key={node.item.key}><NavLink to={node.item.path} onClick={onNavigate} className={linkClass}><Lead icon={itemIcon(node.item)} label={node.item.label} /></NavLink></li>;
           }
-          const open = opened.includes(node.label);
+          const open = opened === node.label;
           // A folded group still shows that the page you are on lives inside it.
           const current = node.items.some((i) => pathname === i.path || pathname.startsWith(`${i.path}/`));
           const groupClass = ['section-menu__group', current && 'section-menu__group--current'].filter(Boolean).join(' ');
