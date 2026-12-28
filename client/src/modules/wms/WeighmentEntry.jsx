@@ -162,9 +162,17 @@ export default function WeighmentEntry() {
   // Load and Empty are the lorry, weighed on Weighment One. A Transaction is a
   // single material on its own, weighed on Weighment Two.
   const bridgeFor = (leg) => (leg === 'Transaction' ? 'Weighment Two' : 'Weighment One');
+  // Only a Transaction weighs a material, so only a Transaction picks one.
+  const picksMaterial = form.weighType === 'Transaction';
   const pickLeg = (e) => {
     const leg = e.target.value;
-    setForm((f) => ({ ...f, weighType: leg, weight: 0, weighbridge: leg ? bridgeFor(leg) : f.weighbridge }));
+    setForm((f) => ({
+      ...f, weighType: leg, weight: 0,
+      weighbridge: leg ? bridgeFor(leg) : f.weighbridge,
+      // leaving a Transaction drops whatever material was chosen, so a Load or
+      // Empty weighing can never carry one by accident
+      materialId: leg === 'Transaction' ? f.materialId : '',
+    }));
   };
   // ask the chosen bridge what it has; a bridge with no agent answers 0
   useEffect(() => {
@@ -177,6 +185,13 @@ export default function WeighmentEntry() {
   }, [form.weighbridge]);
 
   const locked = Boolean(saved);
+  // Details reads like the old software: a row for the Load weighing, a row per
+  // material weighed on Weighment Two, then a row for the Empty weighing. The
+  // Gross Weight on a material row is what was still on the lorry before that
+  // material came off, so the figure drops down the column.
+  const wt = (it) => ((it.weighed || locked || items.length !== 1) ? Number(it.materialWeight) || 0 : materialWeight);
+  const grossBefore = (i) => Math.round((gross - items.slice(0, i).reduce((t, x) => t + wt(x), 0)) * 100) / 100;
+  const legTop = gross > 0 ? 1 : 0;
   // A material weighed on a bridge with no agent is invented too, so it has to
   // raise the same warning as an invented Load or Empty. Without this a test
   // material weight could reach a real bill unflagged.
@@ -249,6 +264,7 @@ export default function WeighmentEntry() {
 
   const addItem = () => {
     setMsg(null);
+    if (!picksMaterial) return fail('A material is weighed on its own: choose Transaction in the Type box first.');
     const m = opts.materials.find((x) => String(x.id) === String(form.materialId));
     if (!m) return fail('Select a material.');
     if (form.weighType === 'Transaction') {
@@ -405,15 +421,23 @@ export default function WeighmentEntry() {
           </div>
           <div className="wbc__row">
             <label htmlFor="wb-br">Weighment</label>
-            <select id="wb-br" value={form.weighbridge} onChange={set('weighbridge')}>
+            {/* the Type decides the bridge: Load and Empty are the lorry on
+                Weighment One, a Transaction is one material on Weighment Two */}
+            <select id="wb-br" value={form.weighbridge} onChange={set('weighbridge')}
+              disabled={Boolean(form.weighType)}
+              title={form.weighType ? `${form.weighType} is weighed on ${bridgeFor(form.weighType)}.` : ''}>
               <option value="">--Select Weighment Bridge --</option>
               {opts.bridges.map((b) => <option key={b}>{b}</option>)}
             </select>
           </div>
           <div className="wbc__row">
             <label htmlFor="wb-mat">Material</label>
-            <select id="wb-mat" value={form.materialId} onChange={set('materialId')}>
-              <option value="" />
+            {/* Weighment One weighs the lorry, not a material, so the box is
+                shut until the Type is Transaction */}
+            <select id="wb-mat" value={form.materialId} onChange={set('materialId')}
+              disabled={!picksMaterial}
+              title={picksMaterial ? '' : 'Choose Transaction in the Type box to weigh a material on Weighment Two.'}>
+              <option value="">{picksMaterial ? '' : '-- Transaction only --'}</option>
               {opts.materials.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
             </select>
           </div>
@@ -425,7 +449,8 @@ export default function WeighmentEntry() {
           <div className="wbc__btns">
             <button type="button" className="wbc__btn wbc__btn--blue" onClick={clear}>Clear</button>
             <button type="button" className="wbc__btn wbc__btn--green" data-key="F1" disabled={locked} onClick={getWeight}>Get Weight</button>
-            <button type="button" className="wbc__btn wbc__btn--blue" data-key="F2" disabled={locked} onClick={addItem}>Add</button>
+            <button type="button" className="wbc__btn wbc__btn--blue" data-key="F2" disabled={locked || !picksMaterial} onClick={addItem}
+              title={picksMaterial ? '' : 'Only a Transaction weighing adds a material.'}>Add</button>
           </div>
         </fieldset>
 
@@ -544,15 +569,23 @@ export default function WeighmentEntry() {
             <thead>
               <tr>
                 <th>Sno</th><th>Material Type</th><th>Material Name</th><th>Weighment Name</th><th>Gross Weight</th>
-                <th>Material Weight</th><th>Balance</th><th>Bales</th><th>Rate (₹)</th><th>Rate Adjust (₹)</th><th>Edit</th><th>Final Rate (₹)</th><th>Moisture / Rust</th><th>Add</th><th>Sub Items</th><th>Print</th><th>Delete</th>
+                <th>Material Weight</th><th>Bales</th><th>Rate (₹)</th><th>Rate Adjust (₹)</th><th>Edit</th><th>Final Rate (₹)</th><th>Moisture / Rust</th><th>Add</th><th>Sub Items</th><th>Print</th><th>Delete</th>
               </tr>
             </thead>
             <tbody>
+              {gross > 0 && (
+                <tr className="wbc__leg">
+                  <td>1</td><td>Load</td><td /><td>Weighment One</td>
+                  <td>{fmt(gross)}</td><td>0</td>
+                  <td /><td /><td /><td /><td /><td /><td /><td /><td /><td />
+                </tr>
+              )}
               {items.map((it, i) => (
                 <tr key={it.id || i}>
-                  <td>{i + 1}</td><td>{it.materialType}</td><td>{it.materialName}</td><td>{it.weighbridge}</td>
-                  <td>{fmt(it.grossWeight)}</td><td>{locked || it.weighed || items.length === 1 ? fmt(locked || it.weighed ? it.materialWeight : materialWeight) : <input type="number" min="0" step="0.01" value={it.materialWeight} aria-label="Material weight" onChange={(e) => setItems((l) => l.map((x, idx) => (idx === i ? { ...x, materialWeight: e.target.value } : x)))} />}</td>
-                  <td className="wbc__num">{fmt(Math.round((Number(it.grossWeight) || gross) * 100 - items.slice(0, i + 1).reduce((t, x) => t + (Number(x.materialWeight) || 0), 0) * 100) / 100)}</td>
+                  {/* the column names the weighing, as the old software does:
+                      a material row is the Transaction between Load and Empty */}
+                  <td>{i + 1 + legTop}</td><td>{it.weighed ? 'Transaction' : it.materialType}</td><td>{it.materialName}</td><td>{it.weighbridge}</td>
+                  <td>{fmt(grossBefore(i))}</td><td>{locked || it.weighed || items.length === 1 ? fmt(locked || it.weighed ? it.materialWeight : materialWeight) : <input type="number" min="0" step="0.01" value={it.materialWeight} aria-label="Material weight" onChange={(e) => setItems((l) => l.map((x, idx) => (idx === i ? { ...x, materialWeight: e.target.value } : x)))} />}</td>
                   <td>{/BALE$/.test(it.materialName) && (locked ? fmt(it.bales) : <input type="number" min="1" step="1" value={it.bales ?? ''} aria-label="Bales" onChange={(e) => setItems((l) => l.map((x, idx) => (idx === i ? { ...x, bales: e.target.value } : x)))} />)}</td>
                   <td>{locked ? fmt(it.rate) : <input type="number" min="0" value={it.rate} aria-label="Rate" onChange={(e) => editItem(i, 'rate', e.target.value)} />}</td>
                   <td>{locked ? fmt(it.rateAdjust) : <input type="number" min="0" value={it.rateAdjust} aria-label="Rate adjust" onChange={(e) => editItem(i, 'rateAdjust', e.target.value)} />}</td>
@@ -563,7 +596,14 @@ export default function WeighmentEntry() {
                   <td>{!locked && <button type="button" className="wbc__icon" aria-label="Delete row" onClick={() => setItems((l) => { const rest = l.filter((_, idx) => idx !== i); return rest.length === 1 && !rest[0].weighed ? [{ ...rest[0], materialWeight }] : rest; })}><Trash2 size={13} aria-hidden="true" /></button>}</td>
                 </tr>
               ))}
-              {items.length === 0 && <tr><td colSpan={17} className="wbc__empty">No materials added.</td></tr>}
+              {tare > 0 && (
+                <tr className="wbc__leg">
+                  <td>{items.length + legTop + 1}</td><td>Empty</td><td /><td>Weighment One</td>
+                  <td>{fmt(tare)}</td><td>0</td>
+                  <td /><td /><td /><td /><td /><td /><td /><td /><td /><td />
+                </tr>
+              )}
+              {items.length === 0 && gross === 0 && tare === 0 && <tr><td colSpan={16} className="wbc__empty">No materials added.</td></tr>}
             </tbody>
           </table>
         </div>
