@@ -3,6 +3,7 @@
  * Kept in its own file so config/menu.js and the page files do not change.
  */
 import {
+  KeyRound,
   Activity, ArrowRightLeft, BadgeIndianRupee, BarChart3, Boxes, ClipboardCheck, ClipboardList, Database, FileCheck2, FileSpreadsheet,
   FileText, Hash, Handshake, History, Image, Layers, Link2, ListChecks, Network, Package, PackageOpen, PieChart, Printer, Receipt,
   ReceiptText, RefreshCw, Repeat, Scale, Settings, ShoppingCart, SlidersHorizontal, Tags, Trash2, Truck, UserCheck, UserCog, Users,
@@ -22,6 +23,7 @@ export const GROUP_ICONS = {
 export const ITEM_ICONS = {
   'wms-configuration': SlidersHorizontal,
   'user-master': UserCog,
+  'api-keys': KeyRound,
   'business-partner': Handshake,
   'material-rate-update': BadgeIndianRupee,
   refresh: RefreshCw,

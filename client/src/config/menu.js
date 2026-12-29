@@ -28,6 +28,7 @@ import NetEntryMappingPage from '../modules/wms-trans/pages/NetEntryMappingPage'
 import BaleUserMappingPage from '../modules/wms-trans/pages/BaleUserMappingPage';
 import GroupItemMappingPage from '../modules/wms-trans/pages/GroupItemMappingPage';
 import GroupMasterPage from '../modules/wms-trans/pages/GroupMasterPage';
+import ApiKeysPage from '../modules/wms-trans/pages/ApiKeysPage';
 import UserMasterPage from '../modules/wms-trans/pages/UserMasterPage';
 import WmsConfigurationPage from '../modules/wms-trans/pages/WmsConfigurationPage';
 import { emptyTab } from '../modules/wms-trans/pages/EmptyTab';
@@ -52,6 +53,7 @@ export const MENU = [
   // `group` puts an entry under a collapsible heading in the sidebar. Entries without a group are plain tabs.
   { key: 'wms-configuration', section: 'trans', group: 'Setting', label: 'WMS Configuration', path: '/wms-trans/setting/wms-configuration', roles: [ROLES.ADMIN, ROLES.HEAD, ROLES.SUPERVISOR], component: WmsConfigurationPage },
   { key: 'user-master', section: 'trans', group: 'Setting', label: 'User Master', path: '/wms-trans/setting/user-master', roles: [ROLES.ADMIN, ROLES.HEAD], component: UserMasterPage },
+  { key: 'api-keys', section: 'trans', group: 'Setting', label: 'API Keys', path: '/wms-trans/setting/api-keys', roles: [ROLES.ADMIN], component: ApiKeysPage },
   { key: 'business-partner', section: 'trans', group: 'Masters', label: 'Business Partner', path: '/wms-trans/masters/business-partner', roles: [ROLES.ADMIN, ROLES.HEAD], component: BusinessPartnerPage },
   { key: 'material-rate-update', section: 'trans', group: 'Masters', label: 'Material Rate Update', path: '/wms-trans/masters/material-rate-update', roles: [ROLES.ADMIN, ROLES.HEAD], component: MaterialRateUpdatePage },
   { key: 'refresh', section: 'trans', group: 'Masters', label: 'Refresh', path: '/wms-trans/masters/refresh', roles: [ROLES.ADMIN, ROLES.HEAD], component: RefreshPage },

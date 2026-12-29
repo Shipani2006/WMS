@@ -12,6 +12,8 @@ import morgan from 'morgan';
 import { env, isProduction } from './config/env.js';
 import { errorHandler, notFound } from './middleware/errorHandler.js';
 import auditLogRoutes from './modules/audit-logs/audit-logs.routes.js';
+import apiKeyRoutes from './modules/api-keys/api-keys.routes.js';
+import externalRoutes from './modules/api-keys/external.routes.js';
 import authRoutes from './modules/auth/auth.routes.js';
 import healthRoutes from './modules/health/health.routes.js';
 import wmsRoutes from './modules/wms/wms.routes.js';
@@ -37,6 +39,8 @@ app.use('/api/auth', authRoutes);
 app.use('/api/wms-trans', wmsTransRoutes); // WMS Trans
 app.use('/api/audit-logs', auditLogRoutes);
 app.use('/api/wms', wmsRoutes);
+app.use('/api/api-keys', apiKeyRoutes); // administrators: keys for other applications
+app.use('/api/external/v1', externalRoutes); // read-only, with an API key
 app.use('/api/zoho', zohoRoutes); // Zoho Books: sale orders pulled in on a schedule
 
 // ---- The built app (production): `npm run build`, then this server also serves the pages --------
