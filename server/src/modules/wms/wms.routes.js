@@ -85,12 +85,15 @@ router.post('/weighbridge/photo/:token/:leg/:camera',
     }),
   })));
 
-router.get('/weighments/:id/photos', asyncHandler(async (req, res) =>
-  sendSuccess(res, {
-    message: 'Weighment photos.',
-    // ?inline=1 embeds the bytes, which is what the printed bill needs
-    data: await photos.photosOfWeighment(Number(req.params.id), { inline: req.query.inline === '1' }),
-  })));
+router.get('/weighments/:id/photos', asyncHandler(async (req, res) => {
+  // a location user sees only the photos of bills of their own location
+  if (req.user.scopeLocation) {
+    const w = await service.getWeighment(Number(req.params.id));
+    if (!String(w.billNo).startsWith(`${service.LOCATION_CODES[req.user.scopeLocation]}/`)) return res.status(404).json({ success: false, message: 'Weighment not found.' });
+  }
+  // ?inline=1 embeds the bytes, which is what the printed bill needs
+  return sendSuccess(res, { message: 'Weighment photos.', data: await photos.photosOfWeighment(Number(req.params.id), { inline: req.query.inline === '1' }) });
+}));
 
 router.get('/weighments', asyncHandler(async (req, res) =>
   sendSuccess(res, { message: 'Weighments.', data: await service.listWeighments({ locationId: req.user.scopeLocation, q: String(req.query.q || ''), kind: ['sale', 'net', 'gross'].includes(req.query.kind) ? req.query.kind : '' }) })));
