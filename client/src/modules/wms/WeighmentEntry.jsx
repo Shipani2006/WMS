@@ -376,7 +376,6 @@ export default function WeighmentEntry() {
   };
 
   const confirmBill = async () => {
-    if (form.ewayBillNo.trim() && form.ewayBillNo.trim() !== (saved.ewayBillNo || '')) return fail('The Eway bill number is not saved yet. Press F3 to save it, or clear the box.');
     try {
       const w = await wmsService.confirm(saved.id);
       setSaved(w);
