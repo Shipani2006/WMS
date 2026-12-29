@@ -9,15 +9,26 @@
  * hash is. Lost key, new key. Give it to the other application's developer over
  * something private; never put it in a commit, a chat message or a screenshot.
  */
-import 'dotenv/config';
-import { pool } from '../src/config/db.js';
-import { mintKey } from '../src/middleware/apiKey.js';
-import { LOCATION_CODES } from '../src/modules/wms/wms.service.js';
+// --env <file> runs against another settings file, e.g. the local database while the
+// shared one is out of reach: node scripts/api-key.js --env .env.bak-local list
+import dotenv from 'dotenv';
+
+// The settings must be read BEFORE anything that opens the pool, and a static import
+// is hoisted above this file's own code - so everything below is imported by hand,
+// after the settings are in place. dotenv never overwrites what is already set, so
+// whichever file is read here is the one that counts.
+const envAt = process.argv.indexOf('--env');
+dotenv.config({ path: envAt > -1 ? process.argv[envAt + 1] : '.env' });
+if (envAt > -1) process.argv.splice(envAt, 2);
+
+const { pool } = await import('../src/config/db.js');
+const { mintKey } = await import('../src/middleware/apiKey.js');
+const { LOCATION_CODES } = await import('../src/modules/wms/wms.service.js');
 
 const [cmd, ...rest] = process.argv.slice(2);
 
 const usage = () => {
-  console.log('Usage:\n  node scripts/api-key.js list'
+  console.log('Usage:\n  node scripts/api-key.js [--env <file>] list'
     + '\n  node scripts/api-key.js new "<name>" <locationId> [scopes]'
     + '\n  node scripts/api-key.js revoke <id>'
     + `\n\nLocations: ${Object.entries(LOCATION_CODES).map(([id, c]) => `${id}=${c}`).join(' ')}`
