@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { MoistureDialog, RateAdjustDialog, finalRateOf } from './RateMoistureDialogs';
 import DispatchButton from './DispatchButton';
@@ -40,9 +40,6 @@ export default function PurchaseNetEntry() {
     wmsService.options().then(setOpts).catch(() => fail('Could not load the lists.'));
   }, []);
 
-  // Godown -> the godown list; Van / Outside -> the Business Partner master.
-  const godown = form.locationType === 'Godown';
-  const parties = useMemo(() => opts.parties.filter((p) => p.kind === 'godown'), [opts.parties]);
   const total = items.reduce((s, it) => s + Number(it.materialWeight || 0), 0);
   // Material Weight mirrors the Weight box while a weight is sitting in it,
   // so both read the same figure; once the weight is added and the box is
@@ -105,12 +102,13 @@ export default function PurchaseNetEntry() {
   const finish = async () => {
     setMsg(null);
     if (!form.vehicleNumber.trim()) return fail('Enter the vehicle number.');
-    if (godown ? !form.partyId : !form.partnerId) return fail('Select the vendor.');
+    if (!form.partnerId && !form.partyId) return fail('Select the vendor.');
     if (items.length === 0) return fail('Add at least one material.');
     setBusy(true);
     try {
       const w = await wmsService.create({
-        entryKind: 'net', vehicleNumber: form.vehicleNumber, locationType: form.locationType, ...(godown ? { partyId: Number(form.partyId) } : { partnerId: Number(form.partnerId) }),
+        entryKind: 'net', vehicleNumber: form.vehicleNumber, locationType: form.locationType,
+        ...(form.partyId ? { partyId: Number(form.partyId) } : { partnerId: Number(form.partnerId) }),
         weighbridge: BRIDGE, remarks: form.remarks, ewayBillNo: form.ewayBillNo, weighedAt: Object.values(weighedAt),
         items: items.map((it) => ({ ...it, rate: Number(it.rate) || 0, rateAdjust: Number(it.rateAdjust) || 0, moisture: Number(it.moisture) || 0 })),
       });
@@ -198,7 +196,7 @@ export default function PurchaseNetEntry() {
           <div className="wbc__row"><label>Transaction Type</label><input aria-label="Transaction Type" value="Purchase" readOnly /></div>
           <div className="wbc__row">
             <label htmlFor="ne-type">Type</label>
-            <select id="ne-type" value={form.locationType} onChange={(e) => setForm((f) => ({ ...f, locationType: e.target.value, partyId: '', partnerId: '', partyName: '' }))}>
+            <select id="ne-type" value={form.locationType} onChange={(e) => setForm((f) => ({ ...f, locationType: e.target.value }))}>
               <option>Godown</option>
               <option>Van</option>
               <option>Outside</option>
@@ -206,16 +204,17 @@ export default function PurchaseNetEntry() {
           </div>
           <div className="wbc__row">
             <label htmlFor="ne-party">Vendor Name</label>
-            {godown ? (
-              <select id="ne-party" value={form.partyId} onChange={set('partyId')}>
-                <option value="" />
-                {parties.map((p) => <option key={p.id} value={p.id}>{p.code ? `${p.code} ` : ''}{p.name}</option>)}
-              </select>
-            ) : (
-              <PartnerPicker id="ne-party" kind="vendor" disabled={locked} text={form.partyName}
-                onText={(t) => setForm((f) => ({ ...f, partyName: t, partnerId: '' }))}
-                onPick={(p) => setForm((f) => ({ ...f, partnerId: p.id, partyName: p.name }))} />
-            )}
+            {/* the vendor is a vendor whatever the type is: the same Business
+                Partner list Weighment Entry uses. A Godown entry used to pick a
+                godown here, which put the godown's own name on the bill as the
+                party it was bought from. */}
+            <PartnerPicker id="ne-party" kind="vendor" disabled={locked} text={form.partyName}
+              onText={(t) => setForm((f) => ({ ...f, partyName: t, partnerId: '', partyId: '' }))}
+              onPick={(p) => setForm((f) => ({
+                ...f, partyName: p.name,
+                partnerId: p.source === 'godown' ? '' : p.id,
+                partyId: p.source === 'godown' ? p.id : '',
+              }))} />
           </div>
           <div className="wbc__row">
             <label htmlFor="ne-tx">Type</label>

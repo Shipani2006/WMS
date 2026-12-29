@@ -578,14 +578,34 @@ export async function deleteWeighment(id, req, { force = false } = {}) {
 }
 
 /** Type-ahead for the weighment party box: all active partners from the Business Partner master. */
-export async function searchPartners({ kind = 'customer', q = '' } = {}) {
-  // every active partner in the master; the type that fits the transaction comes first
-  const type = kind === 'vendor' ? 'Vendor' : 'Customer';
+export async function searchPartners({ kind = 'customer', q = '' } = {}, req) {
   const like = `%${String(q).trim()}%`;
+  if (kind === 'vendor') {
+    // Vendors are numbered by the location they belong to: 10S01, 10S02 and so
+    // on at Bhosari-pune. A weighbridge only buys from its own location's
+    // vendors, so only that series is offered.
+    const locationId = await resolveLocation({}, req || {});
+    const [rows] = await pool.query(
+      `SELECT id, party_name AS name, party_type AS type, gstin, 'partner' AS source FROM wms_business_partners
+        WHERE status = 'Active' AND party_type = 'Vendor' AND party_name LIKE ? AND party_name LIKE ?
+        ORDER BY party_name LIMIT 10000`,
+      [`${locationId}S%`, like]
+    );
+    // Material also comes in from the company's own godowns, so they are offered
+    // here too, listed first. They live in a different master from the vendors,
+    // which is what `source` tells the screen that sends the pick back.
+    const [godowns] = await pool.query(
+      `SELECT id, name, 'Godown' AS type, NULL AS gstin, 'godown' AS source FROM wms_parties
+        WHERE is_active = 1 AND kind = 'godown' AND name LIKE ? ORDER BY name`,
+      [like]
+    );
+    return [...godowns, ...rows];
+  }
+  // every active partner in the master; the type that fits the transaction comes first
   const [rows] = await pool.query(
     `SELECT id, party_name AS name, party_type AS type, gstin FROM wms_business_partners
-      WHERE status = 'Active' AND party_name LIKE ? ORDER BY party_type = ? DESC, party_name LIMIT 10000`,
-    [like, type]
+      WHERE status = 'Active' AND party_name LIKE ? ORDER BY party_type = 'Customer' DESC, party_name LIMIT 10000`,
+    [like]
   );
   return rows;
 }

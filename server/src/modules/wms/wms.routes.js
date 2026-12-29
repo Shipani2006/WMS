@@ -22,7 +22,7 @@ const canSeeMoney = authorize(ROLES.ADMIN, ROLES.HEAD, ROLES.SUPERVISOR);
 router.param('id', (_req, res, next, id) => (/^\d+$/.test(id) ? next() : res.status(404).json({ success: false, message: 'Record not found.' })));
 
 router.get('/partners', asyncHandler(async (req, res) =>
-  sendSuccess(res, { message: 'Parties.', data: await service.searchPartners({ kind: req.query.kind, q: req.query.q }) })));
+  sendSuccess(res, { message: 'Parties.', data: await service.searchPartners({ kind: req.query.kind, q: req.query.q }, req) })));
 router.get('/options', asyncHandler(async (_req, res) =>
   sendSuccess(res, { message: 'WMS options.', data: await service.getOptions() })));
 
