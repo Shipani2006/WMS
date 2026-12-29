@@ -480,7 +480,7 @@ const other = (await call('POST', '/wms/weighments', purchase(), admin)).d; // a
 await expect('cannot open another location bill', 'GET', `/wms/weighments/${other.id}`, undefined, loc, 404);
 await expect('cannot dispatch another location bill', 'PATCH', `/wms/weighments/${other.id}/dispatch`, { ewayBillNo: '1' }, loc, 404);
 t('bill list is own location', (await call('GET', '/wms/weighments', undefined, loc)).d?.every((w) => w.billNo.startsWith('MV/')));
-t('bill report is own location', (await call('GET', `/wms-trans/reports/bills?from=${day(-400)}&to=${today}&locationId=${BH}`, undefined, loc)).d?.items?.every((w) => w.billNo.startsWith('MV/') || w.location === 'Madhavaram'));
+await expect('godown person cannot read the bill report', 'GET', `/wms-trans/reports/bills?from=${day(-400)}&to=${today}`, undefined, loc, 403);
 const lp = await call('POST', '/wms/weighments', purchase({ locationId: BH }), loc);
 t('their bill is saved at their own location', lp.d?.billNo?.startsWith('MV/'), say(lp));
 for (const [name, path] of [['loose stock', `/wms/stock/loose?locationIds=${BH}`], ['bale stock', `/wms/stock/bale?locationIds=${BH}`], ['loose stock (all)', '/wms/stock/loose']]) {
@@ -488,8 +488,8 @@ for (const [name, path] of [['loose stock', `/wms/stock/loose?locationIds=${BH}`
   const rows = r.d?.items || r.d?.rows || (Array.isArray(r.d) ? r.d : []);
   t(`${name} shows own location only`, rows.every((x) => x.location === 'Madhavaram'), [...new Set(rows.map((x) => x.location))].join(', '));
 }
-const sr = await call('GET', `/wms-trans/reports/stock?locationId=${BH}`, undefined, loc);
-t('stock report is own location', sr.d?.items?.every((x) => x.location === 'Madhavaram'), say(sr));
+await expect('godown person cannot read the stock report', 'GET', '/wms-trans/reports/stock', undefined, loc, 403);
+await expect('godown person cannot open the dashboard', 'GET', '/wms-trans/dashboard', undefined, loc, 403);
 
 /* ------------------------------------------------------------ result */
 let pass = 0; let fail = 0;

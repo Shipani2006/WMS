@@ -31,7 +31,9 @@ try {
   const godown = await login('fix_godown', PW); const sup = await login('fix_super', PW);
 
   // 1-3 access control
-  t('#1 godown dashboard has no van profit', (await call('GET', '/wms-trans/dashboard', null, godown)).d?.van?.profit === null);
+  t('#1 godown cannot open the dashboard (and so sees no van profit)', (await call('GET', '/wms-trans/dashboard', null, godown)).s === 403);
+  t('#1 godown cannot read a WMS Trans report', (await call('GET', '/wms-trans/reports/stock', null, godown)).s === 403);
+  t('#1 godown still opens the weighbridge', (await call('GET', '/wms/options', null, godown)).s === 200);
   t('#1 admin dashboard still has van profit', typeof (await call('GET', '/wms-trans/dashboard', null, admin)).d?.van?.profit === 'number');
   t('#2 godown cannot read van P&L', (await call('GET', '/wms/van/reports/detail?from=2026-01-01&to=2026-12-31', null, godown)).s === 403);
   t('#2 godown cannot read van monthly', (await call('GET', '/wms/van/reports/monthly', null, godown)).s === 403);
@@ -228,10 +230,8 @@ try {
       const wt2 = await login(wuName, PW + 'a');
       const lst = (await call('GET', '/wms/weighments', null, wt2)).d || [];
       t('R2-3 location user sees only own location bills', Array.isArray(lst) && lst.every((x) => String(x.billNo).startsWith('CH/')), lst.map((x) => x.billNo).slice(0, 3).join(','));
-      const dsh = await call('GET', '/wms-trans/dashboard', null, wt2);
-      const bu = (await call('GET', '/wms-trans/bale-users', null, wt2)).d?.items || [];
-      t('R12-1 location user sees only own location bale users', bu.length > 0 && bu.every((x) => /cheemasandra/i.test(x.locationName)), bu.length + ' ' + [...new Set(bu.map((x) => x.locationName))].join(','));
-      t('R2-3 location user dashboard is own location only', dsh.d?.byLocation?.every((l) => /cheemasandra/i.test(l.name)) !== false, JSON.stringify(dsh.d?.byLocation));
+      t('R12-1 location user cannot read bale users', (await call('GET', '/wms-trans/bale-users', null, wt2)).s === 403);
+      t('R2-3 location user cannot open the dashboard', (await call('GET', '/wms-trans/dashboard', null, wt2)).s === 403);
     }
     // round 3
     t('R3-1 load sheet list with date 0000-00-00 refused (not 500)', (await call('GET', '/wms/load-sheets?from=0000-00-00', null, admin)).s === 400);
