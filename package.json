@@ -11,7 +11,8 @@
     "db:setup": "npm run db:setup --prefix server",
     "build": "npm run build --prefix client",
     "start": "npm start --prefix server",
-    "db:backup": "npm run db:backup --prefix server"
+    "db:backup": "npm run db:backup --prefix server",
+    "api:key": "npm run api:key --prefix server --"
   },
   "devDependencies": {
     "concurrently": "^9.1.0"
