@@ -357,7 +357,12 @@ const pb = bp();
 const party = await expect('partner saved', 'POST', '/wms-trans/business-partners', pb, admin, 201);
 await expect('same partner again', 'POST', '/wms-trans/business-partners', pb, admin, 409);
 const pid = party.d?.item?.id;
-t('new partner appears in the weighment search', (await call('GET', `/wms/partners?kind=vendor&q=${encodeURIComponent(pb.partyName)}`, undefined, admin)).d?.some((x) => x.id === pid));
+// the weighment vendor box offers only the signed-in location's series (10S.. for the default, Bhosari)
+const offered = async (name) => (await call('GET', `/wms/partners?kind=vendor&q=${encodeURIComponent(name)}`, undefined, admin)).d?.map((x) => x.name) || [];
+const series = bp({ partyName: `10S99 FullTest Vendor ${seq++}` });
+await expect('series vendor saved', 'POST', '/wms-trans/business-partners', series, admin, 201);
+t('new vendor of this location appears in the weighment search', (await offered(series.partyName)).includes(series.partyName));
+t('a vendor without the location series is not offered', !(await offered(pb.partyName)).includes(pb.partyName));
 const used = (await call('POST', '/wms/weighments', purchase({ partnerId: pid }), admin)).d;
 await expect('type of a used partner cannot change', 'PUT', `/wms-trans/business-partners/${pid}`, { ...pb, partyType: 'Customer' }, admin, 409);
 await expect('rename partner', 'PUT', `/wms-trans/business-partners/${pid}`, { ...pb, partyName: `${pb.partyName} New` }, admin, 200);
