@@ -61,6 +61,7 @@ export default function SalesOrderEntry() {
     setMsg(null);
     if (!form.weighbridge) return fail('Select a weighbridge.');
     if (!form.weighType) return fail('Select Load or Empty first.');
+    if (gross && tare) return fail('Both weights are already taken. Press Clear to weigh again.');
     try {
       const r = await wmsService.reading(form.weighbridge, form.weighType === 'Empty' ? gross : 0, form.weighType === 'Load' ? tare : 0);
       setWeighedAt((t) => ({ ...t, [form.weighType]: new Date().toISOString() }));
@@ -85,7 +86,7 @@ export default function SalesOrderEntry() {
     if (items.length > 0 && remaining <= 0.01) return fail('The whole net weight is already given to the materials above. Reduce the Material Weight of a row, then add the next material.');
     setItems((list) => [...list, {
       materialId: m.id, materialType: m.materialType, materialName: m.name, weighbridge: form.weighbridge,
-      grossWeight: gross, materialWeight: items.length === 0 ? materialWeight : remaining, rate: 0, rateAdjust: 0, moisture: 0,
+      grossWeight: gross, materialWeight: items.length === 0 ? materialWeight : remaining, rate: Number(line.rate) || 0, rateAdjust: 0, moisture: 0,
     }]);
     setForm((f) => ({ ...f, materialId: '' }));
   };
@@ -125,6 +126,7 @@ export default function SalesOrderEntry() {
 
   const confirmBill = async () => {
     if (!saved) return fail('Finish the weighment first.');
+    if (form.ewayBillNo.trim() && form.ewayBillNo.trim() !== (saved.ewayBillNo || '')) return fail('The Eway bill number is not saved yet. Press F3 to save it, or clear the box.');
     try {
       const w = await wmsService.confirm(saved.id);
       setSaved(w);
@@ -147,6 +149,7 @@ export default function SalesOrderEntry() {
   };
 
   const openRow = async (row) => {
+    if (!saved && (gross || tare || items.length) && !window.confirm('The current entry is not saved. Discard it?')) return;
     try {
       const w = await wmsService.get(row.id);
       setSaved(w);
@@ -225,7 +228,7 @@ export default function SalesOrderEntry() {
           <div className="wbc__row"><label>Weight</label><output className="wbc__big">{form.weight ? fmt(form.weight) : ''}</output></div>
           </fieldset>
           <div className="wbc__btns">
-            <button type="button" className="wbc__btn wbc__btn--blue" onClick={clear}>Clear</button>
+            <button type="button" className="wbc__btn wbc__btn--blue" disabled={busy} onClick={clear}>Clear</button>
             <button type="button" className="wbc__btn wbc__btn--lime" data-key="F1" disabled={locked} onClick={getWeight}>Get Weight</button>
             <button type="button" className="wbc__btn wbc__btn--blue" data-key="F2" disabled={locked} onClick={addItem}>Add</button>
           </div>

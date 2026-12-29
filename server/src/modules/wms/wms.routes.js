@@ -38,8 +38,9 @@ router.get('/weighbridge/reading', asyncHandler(async (req, res) => {
   // photos must be taken. A camera that is down never blocks the weighing:
   // captureLeg reports the failure instead of throwing.
   const leg = ['Load', 'Empty'].includes(String(req.query.leg)) ? String(req.query.leg) : '';
-  const token = String(req.query.token || '').slice(0, 32);
-  reading.photos = leg && token
+  // the token becomes part of a file name, so only the 32 hex digits the screen makes are accepted
+  const token = /^[a-f0-9]{32}$/i.test(String(req.query.token || '')) ? String(req.query.token) : '';
+  reading.photos = leg && token && !(await photos.isAttached(token))
     ? await photos.captureLeg({ bridge, leg, token })
     : { taken: [], failed: [], reason: 'no capture was requested' };
 

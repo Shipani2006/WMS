@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Layers, Pencil, Plus, Printer, Trash2 } from 'lucide-react';
 import { MoistureDialog, RateAdjustDialog, finalRateOf } from './RateMoistureDialogs';
 import DispatchButton from './DispatchButton';
@@ -121,6 +121,9 @@ function LiveCam({ bridge, camera, every = 1200 }) {
 // Moisture / Rust is a weight in kg that is not paid for.
 const amount = (it) => Math.round(it.finalRate * Math.max(0, Number(it.materialWeight || 0) - Number(it.moisture || 0)) * 100) / 100;
 
+// crypto.randomUUID only exists on https and localhost; the office LAN opens this over plain http
+const newToken = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+
 export default function WeighmentEntry() {
   const [opts, setOpts] = useState({ parties: [], materials: [], supervisors: [], bridges: [], locationTypes: [] });
   const [form, setForm] = useState(EMPTY);
@@ -128,7 +131,7 @@ export default function WeighmentEntry() {
   const [faked, setFaked] = useState({});
   // Groups this entry's photos before the bill exists. Finish hands it to the
   // server, which attaches the shots to the saved bill.
-  const [photoToken, setPhotoToken] = useState(() => crypto.randomUUID().replace(/-/g, ''));
+  const [photoToken, setPhotoToken] = useState(newToken);
   const [shots, setShots] = useState([]);
   const [camNote, setCamNote] = useState('');
   const [uploading, setUploading] = useState('');
@@ -146,6 +149,8 @@ export default function WeighmentEntry() {
   const { user } = useAuth();
   const canCorrect = ['admin', 'head', 'supervisor'].includes(user?.role);
 
+  const entry = useRef(0); // changes whenever the entry or the leg changes, so a late answer is dropped
+  const adding = useRef(false);
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const fail = (text) => setMsg({ type: 'error', text });
   const { history, q, setQ, loadHistory } = useHistory();
@@ -169,6 +174,7 @@ export default function WeighmentEntry() {
   const picksMaterial = form.weighType === 'Transaction';
   const pickLeg = (e) => {
     const leg = e.target.value;
+    entry.current += 1;
     setForm((f) => ({
       ...f, weighType: leg, weight: 0,
       weighbridge: leg ? bridgeFor(leg) : f.weighbridge,
@@ -225,10 +231,11 @@ export default function WeighmentEntry() {
     }
   };
 
-  const clear = () => { setWeighedAt({}); setForm(EMPTY); setGross(0); setTare(0); setItems([]); setSaved(null); setMsg(null); setFaked({}); setShots([]); setCamNote(''); setUploading(''); setPhotoToken(crypto.randomUUID().replace(/-/g, '')); };
+  const clear = () => { entry.current += 1; setWeighedAt({}); setForm(EMPTY); setGross(0); setTare(0); setItems([]); setSaved(null); setMsg(null); setFaked({}); setShots([]); setCamNote(''); setUploading(''); setPhotoToken(newToken()); };
 
   const getWeight = async () => {
     setMsg(null);
+    const asked = entry.current;
     if (!form.weighbridge) return fail('Select a weighbridge.');
     if (!form.weighType) return fail('Select Load, Transaction or Empty in the second Type box first.');
     if (form.weighType === 'Transaction') {
@@ -237,6 +244,7 @@ export default function WeighmentEntry() {
       if (!gross) return fail('Get the Load weight first, so there is a gross to take the material off.');
       try {
         const r = await wmsService.reading(form.weighbridge, balance > 0 ? balance : 0, 0, '', photoToken);
+        if (asked !== entry.current) return;
         setForm((f) => ({ ...f, weight: r.weight }));
         setFaked((t) => ({ ...t, Transaction: Boolean(r.simulated) }));
       } catch (e) {
@@ -246,6 +254,7 @@ export default function WeighmentEntry() {
     }
     try {
       const r = await wmsService.reading(form.weighbridge, form.weighType === 'Empty' ? gross : 0, form.weighType === 'Load' ? tare : 0, form.weighType, photoToken);
+      if (asked !== entry.current) return undefined;
       setWeighedAt((t) => ({ ...t, [form.weighType]: new Date().toISOString() }));
       // only the box: Add is what puts the weighing into Details, so a figure
       // typed by hand and one read off the bridge travel the same road
@@ -301,11 +310,16 @@ export default function WeighmentEntry() {
     if (own > balance + 0.01) return fail(`Only ${fmt(balance)} kg is left on the lorry, but this material reads ${fmt(own)} kg.`);
     // The rate is the one already set for this material in WMS Trans > Masters >
     // Material Rate Update; it is shown, not typed, and adjusted on the Edit popup.
+    if (adding.current) return undefined;
+    adding.current = true;
+    const asked = entry.current;
     let rate = 0;
     try {
       const r = await wmsService.materialRate(m.id, form.transactionType || 'Purchase', form.partnerId || 0);
       rate = Number(r?.rate) || 0;
     } catch { /* no rate set for this material yet: it starts at 0 and can be adjusted */ }
+    adding.current = false;
+    if (asked !== entry.current) return undefined;
     setItems((list) => [...list, {
       materialId: m.id, materialType: m.materialType, materialName: m.name, weighbridge: form.weighbridge,
       // what was still on the lorry before this material came off
@@ -315,6 +329,19 @@ export default function WeighmentEntry() {
     return undefined;
   };
 
+
+  // the rate depends on who is buying or selling, so a change there re-prices the rows
+  useEffect(() => {
+    if (saved || items.length === 0) return undefined;
+    let dropped = false;
+    Promise.all(items.map((it) => wmsService.materialRate(it.materialId, form.transactionType || 'Purchase', form.partnerId || 0)
+      .then((r) => Number(r?.rate) || 0).catch(() => null)))
+      .then((rates) => {
+        if (dropped) return;
+        setItems((list) => list.map((it, i) => (rates[i] === null || rates[i] === undefined || rates[i] === Number(it.rate) ? it : { ...it, rate: rates[i], rateAdjust: 0 })));
+      });
+    return () => { dropped = true; };
+  }, [form.transactionType, form.partnerId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const finish = async () => {
     setMsg(null);
@@ -336,7 +363,7 @@ export default function WeighmentEntry() {
         partnerId: Number(form.partnerId), supervisorName: form.supervisorName, weighbridge: form.weighbridge,
         grossWeight: gross, tareWeight: tare, remarks: form.remarks, ewayBillNo: form.ewayBillNo, weighedAt: Object.values(weighedAt),
         photoToken,
-        items: items.map((it) => ({ ...it, ...(items.length === 1 && !it.weighed ? { materialWeight } : {}), rate: Number(it.rate) || 0, rateAdjust: Number(it.rateAdjust) || 0, moisture: Number(it.moisture) || 0 })),
+        items: items.map((it, i) => ({ ...it, grossWeight: grossBefore(i), ...(items.length === 1 && !it.weighed ? { materialWeight } : {}), rate: Number(it.rate) || 0, rateAdjust: Number(it.rateAdjust) || 0, moisture: Number(it.moisture) || 0 })),
       });
       setSaved(w);
       setItems(w.items);
@@ -350,6 +377,7 @@ export default function WeighmentEntry() {
   };
 
   const confirmBill = async () => {
+    if (form.ewayBillNo.trim() && form.ewayBillNo.trim() !== (saved.ewayBillNo || '')) return fail('The Eway bill number is not saved yet. Press F3 to save it, or clear the box.');
     try {
       const w = await wmsService.confirm(saved.id);
       setSaved(w);
@@ -387,8 +415,12 @@ export default function WeighmentEntry() {
   );
 
   const openRow = async (row) => {
+    if (!saved && (gross || tare || items.length) && !window.confirm('The current entry is not saved. Discard it?')) return;
     try {
       const w = await wmsService.get(row.id);
+      entry.current += 1;
+      // nothing of the entry that was on screen belongs to this bill
+      setShots([]); setCamNote(''); setFaked({}); setWeighedAt({}); setPhotoToken(newToken());
       setSaved(w);
       setItems(w.items);
       setGross(Number(w.grossWeight));
@@ -483,7 +515,7 @@ export default function WeighmentEntry() {
           </div>
           </fieldset>
           <div className="wbc__btns">
-            <button type="button" className="wbc__btn wbc__btn--blue" onClick={clear}>Clear</button>
+            <button type="button" className="wbc__btn wbc__btn--blue" disabled={busy} onClick={clear}>Clear</button>
             <button type="button" className="wbc__btn wbc__btn--green" data-key="F1" disabled={locked} onClick={getWeight}>Get Weight</button>
             <button type="button" className="wbc__btn wbc__btn--blue" data-key="F2" disabled={locked || !form.weighType} onClick={addItem}
               title={form.weighType ? '' : 'Choose a Type first.'}>Add</button>
@@ -683,7 +715,7 @@ export default function WeighmentEntry() {
           </tbody></table>
           <table className="wms-print__items">
             <thead><tr><th>#</th><th>Material</th><th>Gross (kg)</th><th>Net (kg)</th>{saved.items.some((x) => x.bales) && <th>Bales</th>}
-              {printMode === 'invoice' && <><th>Rate</th><th>Moisture %</th><th>Amount</th></>}</tr></thead>
+              {printMode === 'invoice' && <><th>Rate</th><th>Moisture / Rust (kg)</th><th>Amount</th></>}</tr></thead>
             <tbody>
               {saved.items.map((it, i) => (
                 <tr key={it.id}>

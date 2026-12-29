@@ -84,7 +84,20 @@ async function matchParty(conn, order) {
   const name = norm(order.customer_name);
   if (!name) return 0;
   const [[byName]] = await conn.query('SELECT id FROM wms_parties WHERE LOWER(TRIM(name)) = ? LIMIT 1', [name]);
-  if (!byName) return 0;
+  if (!byName) {
+    // the customer master is Business Partner; bring the match across the way raising a WMS sale order does
+    const [[bp]] = await conn.query(
+      "SELECT id, party_name AS name FROM wms_business_partners WHERE status = 'Active' AND LOWER(TRIM(party_name)) = ? LIMIT 1", [name]);
+    if (!bp) return 0;
+    const code = `BP${bp.id}`;
+    let [[party]] = await conn.query('SELECT id FROM wms_parties WHERE code = ?', [code]);
+    if (!party) {
+      const [made] = await conn.query("INSERT INTO wms_parties (code, name, kind) VALUES (?, ?, 'customer')", [code, bp.name.slice(0, 150)]);
+      party = { id: made.insertId };
+    }
+    if (zid) await conn.query('UPDATE wms_parties SET zoho_customer_id = ? WHERE id = ? AND zoho_customer_id IS NULL', [zid, party.id]);
+    return party.id;
+  }
   // Remember the id, so renaming the customer in Books does not break this later.
   if (zid) await conn.query('UPDATE wms_parties SET zoho_customer_id = ? WHERE id = ? AND zoho_customer_id IS NULL', [zid, byName.id]);
   return byName.id;
@@ -180,8 +193,10 @@ async function saveOrder(conn, order) {
   );
   await conn.query(
     `UPDATE wms_sale_orders SET order_no = ?, zoho_salesorder_id = ?, order_date = ?, party_id = ?,
-       vehicle_no = ?, weigh_type = ?, weighbridge = ?, remarks = ?, status = ?, synced_at = NOW() WHERE id = ?`,
-    [orderNo.slice(0, 40), zid, date, partyId, vehicle, wType, bridge, remarks, status, existing.id]
+       vehicle_no = ?, weigh_type = ?, weighbridge = ?, remarks = ?,
+       status = IF(? > 0 AND status = 'closed', 'closed', ?), synced_at = NOW() WHERE id = ?`,
+    // an order already billed here stays closed even while Books still shows it open
+    [orderNo.slice(0, 40), zid, date, partyId, vehicle, wType, bridge, remarks, used, status, existing.id]
   );
   if (!used) {
     await conn.query('DELETE FROM wms_sale_order_items WHERE sale_order_id = ?', [existing.id]);

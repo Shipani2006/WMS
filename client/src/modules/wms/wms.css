@@ -253,7 +253,7 @@
    Everything is scoped to .deskapp, so WMS Trans screens keep the shared theme above.
    .deskapp.deskapp raises the specificity so these rules beat the shared block.
    ===================================================================== */
-.deskapp { display: flex; flex-direction: column; background: #fff; border: 1px solid #3a3a3a; font-family: Tahoma, 'Segoe UI', Arial, sans-serif; font-size: 12px; color: #222; min-height: calc(100vh - 130px); }
+.deskapp { display: flex; flex-direction: column; background: #fff; border: 1px solid #3a3a3a; font-family: Tahoma, 'Segoe UI', Arial, sans-serif; font-size: 12px; color: #222; min-height: 100vh; }
 .deskapp__title { background: #333; color: #fff; font-weight: 700; font-size: 12px; padding: 3px 6px; }
 .deskapp__bar { display: flex; align-items: center; gap: 10px; background: #e8e8e8; border-bottom: 1px solid #d4d4d4; padding: 4px 8px; min-height: 54px; position: relative; }
 .deskapp__menu { position: relative; }
@@ -261,6 +261,8 @@
 .deskapp__tool svg { width: 16px; height: 16px; }
 .deskapp__tool--weigh { background: #707b86; }
 .deskapp__tool--weigh:hover, .deskapp__tool--weigh.is-open { background: #b4dcea; color: #111; }
+.deskapp__tool--home { background: #4a5560; }
+.deskapp__tool--home:hover { background: #39424b; }
 .deskapp__tool--out { background: #0b78c9; }
 .deskapp__tool--out:hover { background: #0a68ad; }
 .deskapp__welcome { flex: 1; text-align: center; font-family: 'Times New Roman', serif; font-size: 14px; color: #000; }

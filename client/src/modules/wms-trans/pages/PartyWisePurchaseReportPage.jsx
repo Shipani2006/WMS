@@ -37,12 +37,12 @@ export default function PartyWisePurchaseReportPage() {
 
   async function download() {
     setBusy(true); setError('');
-    try { await downloadFile('/wms-trans/reports/partywise/download', clean()); } catch (e) { setError(await blobErrorMessage(e, "Couldn't download the report.")); } finally { setBusy(false); }
+    try { await downloadFile('/wms-trans/reports/partywise/download', params || clean()); } catch (e) { setError(await blobErrorMessage(e, "Couldn't download the report.")); } finally { setBusy(false); }
   }
 
   return (
     <div style={{ display: 'grid', gap: 'var(--space-4)', gridTemplateColumns: 'minmax(0, 1fr)' }}>
-      <PageHeader title="PartyWise Purchase Report" subtitle="POP Report: Location, Vendor, Material Group, Quantity and Moisture % per vendor (used for the Point-of-Purchase check against Zoho Books)" />
+      <PageHeader title="PartyWise Purchase Report" subtitle="POP Report: Location, Vendor, Material Group, Quantity and Moisture (kg) per vendor (used for the Point-of-Purchase check against Zoho Books)" />
       <Card>
         {error && <Alert tone="danger">{error}</Alert>}
         <form onSubmit={(e) => { e.preventDefault(); setError(''); setRun((n) => n + 1); setParams(clean()); }} style={{ display: 'grid', gap: 'var(--space-4)', marginBottom: 'var(--space-4)' }}>

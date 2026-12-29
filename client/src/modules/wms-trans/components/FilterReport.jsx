@@ -5,6 +5,7 @@
  */
 import { useEffect, useState } from 'react';
 import { Search as SearchIcon } from 'lucide-react';
+import { useAuth } from '../../../context/AuthContext';
 import { Button, Card, EmptyState, Input, PageHeader, Select } from '../../../components/ui-kit';
 import DataTable from '../../../components/data-table/DataTable';
 import { mastersToolsService } from '../services/mastersToolsService';
@@ -14,6 +15,9 @@ import './ReportFilters.css';
 
 export default function FilterReport({ title, subtitle, endpoint, columns, filters, autoSearch = false }) {
   const [locations, setLocations] = useState([]);
+  const { user } = useAuth();
+  // a godown user only ever gets their own location from the server, so no choice is offered
+  const shownFilters = user?.role === 'godown' ? filters.filter((f) => f.type !== 'location') : filters;
   const [form, setForm] = useState(() => Object.fromEntries(filters.map((f) => [f.key, f.type === 'date' ? (f.key === 'from' ? daysAgo(3) : daysAgo(0)) : ''])));
   const [params, setParams] = useState(autoSearch ? {} : null);
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -27,7 +31,7 @@ export default function FilterReport({ title, subtitle, endpoint, columns, filte
       <Card>
         <form className="rfilter" onSubmit={submit}>
           <div className="rfilter__fields">
-            {filters.map((f) => {
+            {shownFilters.map((f) => {
               if (f.type === 'date') return <Input key={f.key} label={f.label} type="date" value={form[f.key]} onChange={set(f.key)} />;
               if (f.type === 'location') return <Select key={f.key} label={f.label} value={form[f.key]} onChange={set(f.key)} placeholder="All" clearable options={locations.map((l) => ({ value: String(l.id), label: l.name }))} />;
               if (f.type === 'select') return <Select key={f.key} label={f.label} value={form[f.key]} onChange={set(f.key)} placeholder="All" clearable options={(f.options || []).map((o) => ({ value: o, label: o }))} />;

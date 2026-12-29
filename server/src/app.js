@@ -26,7 +26,7 @@ if (process.env.TRUST_PROXY) {
   app.set('trust proxy', /^\d+$/.test(v) ? Number(v) : v === 'true' ? true : v === 'false' ? false : v);
 }
 // upgrade-insecure-requests would break an office install that is opened over plain http://
-app.use(helmet({ contentSecurityPolicy: { directives: { upgradeInsecureRequests: null } } }));
+app.use(helmet({ contentSecurityPolicy: { directives: { upgradeInsecureRequests: null, imgSrc: ["'self'", 'data:', 'blob:'] } } }));
 app.use(cors({ origin: env.clientUrl }));
 app.use(express.json({ limit: '1mb' }));
 app.use(morgan(isProduction ? 'combined' : 'dev'));

@@ -19,6 +19,7 @@ export default function ConversionEntry() {
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
+  const [faked, setFaked] = useState(false); // the reading is invented: no weighbridge is connected
 
   const fail = (text) => setMsg({ type: 'error', text });
   const loadHistory = useCallback(() => wmsService.conversions().then(setHistory).catch(() => {}), []);
@@ -32,7 +33,7 @@ export default function ConversionEntry() {
   useEffect(() => {
     if (!material || !bridge) { setWeight(0); return undefined; }
     let alive = true;
-    const read = () => wmsService.reading(bridge).then((r) => { if (alive) setWeight(r.weight); }).catch(() => {});
+    const read = () => wmsService.reading(bridge).then((r) => { if (alive) { setWeight(r.weight); setFaked(Boolean(r.simulated)); } }).catch(() => { if (alive) setWeight(0); });
     read();
     const t = setInterval(read, 2000);
     return () => { alive = false; clearInterval(t); };
@@ -41,7 +42,7 @@ export default function ConversionEntry() {
   const total = rows.reduce((a, r) => a + r.weight, 0);
   const found = history.filter((h) => `${h.billNo} ${fmtDate(h.billDate)}`.toLowerCase().includes(q.trim().toLowerCase()));
 
-  const clear = () => { setMaterial(''); setBridge(''); setWeight(0); setRows([]); setToMaterial(''); setBillNo(''); setMsg(null); };
+  const clear = () => { setMaterial(''); setBridge(''); setWeight(0); setFaked(false); setRows([]); setToMaterial(''); setBillNo(''); setMsg(null); };
   const add = () => {
     setMsg(null);
     if (!material) return fail('Select the material.');
@@ -84,6 +85,7 @@ export default function ConversionEntry() {
     <div className="wbc wbc--conv">
       <h1 className="wbc__crumb">Weighment &gt; Conversion&gt;</h1>
       {msg && <div className={`wbc__msg wbc__msg--${msg.type}`} role="status">{msg.text}</div>}
+      {faked && <p className="wbc__faked" role="alert"><b>TEST WEIGHT — no weighbridge connected.</b> This reading was invented by the app.</p>}
 
       <div className="wbc__convgrid">
         <fieldset className="wbc__panel">

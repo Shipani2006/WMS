@@ -67,7 +67,10 @@ export default function MaterialRateUpdatePage() {
     }
   }
 
-  const dirty = rows.filter((r) => r.rate.trim() !== r.original.trim());
+  const dirty = rows.filter((r) => r.bad || r.rate.trim() !== r.original.trim());
+  const invalid = rows.some((r) => r.bad); // the box shows text the browser cannot read as a number
+  // the choices above were changed after Get Material: what is listed belongs to the old ones
+  const stale = Boolean(loaded) && JSON.stringify(source) !== JSON.stringify(loaded);
 
   async function save() {
     reset(); setBusy('save');
@@ -114,7 +117,7 @@ export default function MaterialRateUpdatePage() {
             <div style={{ marginTop: 'var(--space-6)', display: 'grid', gap: 'var(--space-3)' }}>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-3)', alignItems: 'flex-end', justifyContent: 'space-between' }}>
                 <div style={{ flex: '1 1 220px', maxWidth: 300 }}><Input label="Search material" value={search} onChange={(e) => setSearch(e.target.value)} autoComplete="off" /></div>
-                <Button onClick={save} loading={busy === 'save'} disabled={!dirty.length}>{dirty.length ? `Save ${dirty.length} change(s)` : 'Save'}</Button>
+                <Button onClick={save} loading={busy === 'save'} disabled={!dirty.length || invalid || stale}>{dirty.length ? `Save ${dirty.length} change(s)` : 'Save'}</Button>
               </div>
               <div style={{ overflowX: 'auto' }}>
                 <table className="grid-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
@@ -125,7 +128,7 @@ export default function MaterialRateUpdatePage() {
                         <td style={{ padding: 'var(--space-2)' }}>{r.name}</td>
                         <td style={{ padding: 'var(--space-1) var(--space-2)' }}>
                           <input type="number" min="0" step="0.01" inputMode="decimal" disabled={busy === 'save'} aria-label={`Rate of ${r.name}`} value={r.rate}
-                            onChange={(e) => setRows((rs) => rs.map((x) => (x.itemId === r.itemId ? { ...x, rate: e.target.value } : x)))}
+                            onChange={(e) => setRows((rs) => rs.map((x) => (x.itemId === r.itemId ? { ...x, rate: e.target.value, bad: e.target.validity.badInput } : x)))}
                             style={{ width: '100%', padding: 'var(--space-2)', font: 'inherit', borderRadius: 'var(--radius-md)', border: `1px solid ${r.rate.trim() !== r.original.trim() ? 'var(--color-primary, #2563eb)' : 'var(--color-border, #d1d5db)'}` }} />
                         </td>
                       </tr>
@@ -145,7 +148,8 @@ export default function MaterialRateUpdatePage() {
           <div style={{ display: 'grid', gap: 'var(--space-4)' }}>
             <Scope value={target} onChange={setTarget} locations={locations} errors={targetErrors} idPrefix="dst" />
             <div>
-              <Button onClick={copy} loading={busy === 'copy'} disabled={!loaded || dirty.length > 0}>Update</Button>
+              <Button onClick={copy} loading={busy === 'copy'} disabled={!loaded || stale || dirty.length > 0}>Update</Button>
+              {stale && <p style={{ marginTop: 'var(--space-2)', color: 'var(--color-text-muted)' }}>The choices above changed. Press Get Material again.</p>}
               {!loaded && <p style={{ marginTop: 'var(--space-2)', color: 'var(--color-text-muted)' }}>Press Get Material above first.</p>}
               {loaded && dirty.length > 0 && <p style={{ marginTop: 'var(--space-2)', color: 'var(--color-text-muted)' }}>Save your changes above first.</p>}
             </div>

@@ -108,7 +108,7 @@ export async function readWeighbridge(bridge, below = 0, above = 0) {
   if (base) {
     try {
       const reading = await fetchAgentReading(base, env.weighbridge.timeoutMs);
-      return { bridge, weight: reading.weight, stable: reading.stable !== false, simulated: false, at: reading.at || new Date().toISOString() };
+      return { bridge, weight: reading.weight, stable: reading.stable !== false, simulated: reading.simulated, at: reading.at || new Date().toISOString() };
     } catch (e) {
       if (!env.weighbridge.allowSimulated) {
         throw new AppError(`The ${bridge} indicator did not answer (${e.message}). Check the weighbridge PC and try again.`, 503);
@@ -132,7 +132,9 @@ async function fetchAgentReading(base, timeoutMs) {
   const weight = Number(body?.weight);
   if (!Number.isFinite(weight) || weight < 0) throw new Error('the agent sent no usable weight');
   if (body?.stable === false) throw new Error('the scale has not settled yet');
-  return { weight: Math.round(weight * 100) / 100, stable: true, at: body?.at };
+  const simulated = Boolean(body?.simulated);
+  if (simulated && !env.weighbridge.allowSimulated) throw new Error('the agent is in demo mode');
+  return { weight: Math.round(weight * 100) / 100, stable: true, simulated, at: body?.at };
 }
 
 export async function listWeighments({ q = '', kind = '', locationId = 0 } = {}) {

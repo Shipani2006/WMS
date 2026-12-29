@@ -15,6 +15,9 @@ export default function AppLayout() {
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
   const openDrawer = useCallback(() => setDrawerOpen(true), []);
 
+  // The weighbridge screen takes the whole window, like the desktop app: no sidebar, no top bar.
+  const fullScreen = location.pathname.replace(/\/$/, '') === '/wms';
+
   // Close the drawer whenever the page changes.
   useEffect(() => {
     setDrawerOpen(false);
@@ -46,13 +49,13 @@ export default function AppLayout() {
 
   return (
     <div className="app-layout">
-      <Sidebar open={drawerOpen} onClose={closeDrawer} />
+      {!fullScreen && <Sidebar open={drawerOpen} onClose={closeDrawer} />}
 
       {drawerOpen && <div className="app-layout__overlay" onClick={closeDrawer} aria-hidden="true" />}
 
       <div className="app-layout__main">
-        <Topbar onMenuClick={openDrawer} menuOpen={drawerOpen} />
-        <main id="main-content" className="app-layout__content" tabIndex={-1}>
+        {!fullScreen && <Topbar onMenuClick={openDrawer} menuOpen={drawerOpen} />}
+        <main id="main-content" className={`app-layout__content${fullScreen ? ' app-layout__content--full' : ''}`} tabIndex={-1}>
           <Outlet />
         </main>
       </div>

@@ -1,7 +1,7 @@
 /** WMS - Weighbridge management, laid out like the weighbridge desktop app. Owned by the WMS developer. */
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { LogOut, Scale } from 'lucide-react';
+import { Home, LogOut, Scale } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import ConversionEntry from './ConversionEntry';
 import PurchaseNetEntry from './PurchaseNetEntry';
@@ -41,6 +41,8 @@ export default function WmsPage() {
     const onKey = (e) => {
       const key = e.ctrlKey && e.key.toLowerCase() === 'g' ? 'Ctrl+G' : SHORTCUTS[e.key];
       if (!key) return;
+      // a popup is open: the key must not press a button hidden behind it (nor reload the page)
+      if (document.querySelector('[aria-modal="true"]')) { e.preventDefault(); return; }
       const btn = document.querySelector(`.deskapp [data-key="${key}"]:not(:disabled)`);
       if (btn) { e.preventDefault(); btn.click(); }
     };
@@ -54,6 +56,11 @@ export default function WmsPage() {
     <div className="deskapp">
       <div className="deskapp__title">WeightBridge Management Bhosari- pune</div>
       <div className="deskapp__bar">
+        {/* the sidebar is hidden on this page, so this is the way back to the dashboard and WMS Trans */}
+        <button type="button" className="deskapp__tool deskapp__tool--home" onClick={() => navigate('/dashboard')}>
+          <Home size={20} aria-hidden="true" />
+          <span>HOME</span>
+        </button>
         <div className="deskapp__menu" ref={menuRef}>
           <button type="button" className={`deskapp__tool deskapp__tool--weigh${open ? ' is-open' : ''}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
             <Scale size={20} aria-hidden="true" />

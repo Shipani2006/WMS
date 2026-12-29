@@ -72,11 +72,15 @@ export const env = {
   weighbridge: {
     agents: parseAgents(process.env.WEIGHBRIDGE_AGENTS),
     timeoutMs: Number(process.env.WEIGHBRIDGE_TIMEOUT_MS) || 4000,
-    allowSimulated: process.env.WEIGHBRIDGE_ALLOW_SIMULATED !== 'false',
+    // unset: allowed while developing, refused in production
+    allowSimulated: process.env.WEIGHBRIDGE_ALLOW_SIMULATED
+      ? process.env.WEIGHBRIDGE_ALLOW_SIMULATED !== 'false'
+      : process.env.NODE_ENV !== 'production',
     // Vehicle photos. The cameras are on the godown network, so the same agent
     // fetches them; these only say where the files land and how long shots of
     // an abandoned entry are kept.
-    photoDir: process.env.WEIGHBRIDGE_PHOTO_DIR || 'storage/weighment-photos',
+    // relative to the server folder, not to wherever the process was started from
+    photoDir: path.resolve(__dirname, '../..', process.env.WEIGHBRIDGE_PHOTO_DIR || 'storage/weighment-photos'),
     snapshotTimeoutMs: Number(process.env.WEIGHBRIDGE_SNAPSHOT_TIMEOUT_MS) || 5000,
     orphanHours: Number(process.env.WEIGHBRIDGE_PHOTO_ORPHAN_HOURS) || 24,
   },

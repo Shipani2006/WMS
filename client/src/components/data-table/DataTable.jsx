@@ -97,6 +97,8 @@ export default function DataTable({ endpoint, dataKey = 'items', columns, defaul
   const pages = Math.max(1, Math.ceil(count / pageSize));
   const current = Math.min(page, pages);
   const start = (current - 1) * pageSize;
+  // the last row of the last page was deleted: ask for the page that exists now
+  useEffect(() => { if (serverSide && rows && page > pages) setPage(pages); }, [serverSide, rows, page, pages]);
   const visible = !rows ? [] : serverSide ? rows : filtered.slice(start, start + pageSize);
 
   const toggleSort = (key) => {

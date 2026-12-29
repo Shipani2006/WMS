@@ -1,5 +1,6 @@
 /** Filter bar of the bill reports: dates, location, bill no, vehicle no. Calls onSearch(params) with the non-empty values. */
 import { useEffect, useState } from 'react';
+import { useAuth } from '../../../context/AuthContext';
 import { Button, Input, Select } from '../../../components/ui-kit';
 import { mastersToolsService } from '../services/mastersToolsService';
 import { daysAgo, today } from './dates';
@@ -8,6 +9,7 @@ import './ReportFilters.css';
 
 export default function ReportFilters({ onSearch, loading, vehicleFirst = false, downloadOnly = false }) {
   const [locations, setLocations] = useState([]);
+  const { user } = useAuth();
   const [form, setForm] = useState({ from: daysAgo(3), to: today(), locationId: '', billNo: '', vehicleNo: '' });
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   useEffect(() => { mastersToolsService.locations().then(setLocations).catch(() => setLocations([])); }, []);
@@ -19,7 +21,7 @@ export default function ReportFilters({ onSearch, loading, vehicleFirst = false,
       <div className="rfilter__fields">
         <Input label="From date" type="date" value={form.from} onChange={set('from')} />
         <Input label="To Date" type="date" value={form.to} onChange={set('to')} />
-        <Select label="Location" value={form.locationId} onChange={set('locationId')} placeholder="All" clearable options={locations.map((l) => ({ value: String(l.id), label: l.name }))} />
+        {user?.role !== 'godown' && <Select label="Location" value={form.locationId} onChange={set('locationId')} placeholder="All" clearable options={locations.map((l) => ({ value: String(l.id), label: l.name }))} />}
         {vehicleFirst ? [veh, bill] : [bill, veh]}
       </div>
       <div className="rfilter__actions"><Button type="submit" loading={loading}>{downloadOnly ? 'Download' : 'Search'}</Button></div>

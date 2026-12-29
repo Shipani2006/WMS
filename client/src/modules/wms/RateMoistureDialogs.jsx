@@ -53,9 +53,19 @@ export function MoistureDialog({ row, onCancel, onSave }) {
     clear();
   };
 
+  // a figure typed but not yet added still counts; it must not be dropped silently
+  const save = () => {
+    if (!type && weight === '') return onSave(lines, r2(total));
+    if (!type) return setErr('Choose a type.');
+    if (!(Number(weight) > 0)) return setErr('Enter a weight, or press Clear.');
+    const line = { type, weight: Number(weight) };
+    const all = editing >= 0 ? lines.map((x, i) => (i === editing ? line : x)) : [...lines, line];
+    return onSave(all, r2(all.reduce((t, l) => t + Number(l.weight), 0)));
+  };
+
   return (
     <Modal title="Add Moisture/Rust" size="sm" onClose={onCancel}
-      footer={<button type="button" className="wbc__btn wbc__btn--blue" onClick={() => onSave(lines, r2(total))}>Save</button>}>
+      footer={<button type="button" className="wbc__btn wbc__btn--blue" onClick={save}>Save</button>}>
       <div className="moist">
         <div className="moist__form">
           <label htmlFor="moist-type">Type</label>

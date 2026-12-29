@@ -73,6 +73,8 @@ export function feed(line) {
   } else {
     state.candidate = value;
     state.repeats = 1;
+    // the scale is moving: the last settled figure no longer describes what is on it
+    state.at = null;
   }
   if (state.repeats >= CONF.stableReads) {
     state.weight = value;

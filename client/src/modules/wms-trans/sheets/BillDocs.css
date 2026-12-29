@@ -42,8 +42,9 @@
   .bd-total { display: flex; justify-content: space-between; margin-top: 1mm !important; padding: 2mm 8mm 0 17mm; border-top: 1.5px solid #000; }
 
   /* sorting bills */
-  .bd--framed { height: 296mm; padding: 9mm 7mm; }
-  .bd-frame { display: flex; flex-direction: column; height: 100%; border: 1.5px solid #000; }
+  /* grows past one sheet when there are many materials, instead of spilling out of the frame */
+  .bd--framed { min-height: 296mm; padding: 9mm 7mm; display: flex; flex-direction: column; }
+  .bd-frame { display: flex; flex-direction: column; flex: 1; border: 1.5px solid #000; }
   .bd-shead { position: relative; padding: 2mm 0 1mm; border-bottom: 1.5px solid #000; }
   .bd-shead h1 { font-size: 16pt; text-align: center; padding: 0 34mm 0 4mm; }
   .bd-shead h2 { font-size: 12pt; text-align: center; padding: 0 34mm 0 4mm; font-weight: bold; }

@@ -188,6 +188,12 @@ const KINDS = [
 ];
 const MAX_BYTES = 10 * 1024 * 1024;
 
+/** Whether these shots already belong to a saved bill, and so must not be replaced. */
+export async function isAttached(token) {
+  const [rows] = await pool.query('SELECT 1 FROM wms_weighment_photos WHERE capture_token = ? AND weighment_id IS NOT NULL LIMIT 1', [token]);
+  return rows.length > 0;
+}
+
 /**
  * A photo chosen by hand on the weighbridge screen: a phone picture, or a
  * still kept when a camera was down. It is stored exactly like a captured one,
@@ -203,6 +209,8 @@ export async function savePhotoUpload({ token, leg, camera, buffer, bridge = '' 
 
   const kind = KINDS.find((k) => k.magic.every((b, i) => buffer[i] === b));
   if (!kind) throw new AppError('That file is not a JPEG or PNG picture.', 415);
+
+  if (await isAttached(token)) throw new AppError('That bill is already saved; its photos cannot be changed.', 409);
 
   const folder = path.join(ROOT, dayFolder());
   await fs.mkdir(folder, { recursive: true });

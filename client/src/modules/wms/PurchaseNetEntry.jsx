@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { MoistureDialog, RateAdjustDialog, finalRateOf } from './RateMoistureDialogs';
 import DispatchButton from './DispatchButton';
@@ -32,6 +32,7 @@ export default function PurchaseNetEntry() {
   const canCorrect = ['admin', 'head', 'supervisor'].includes(useAuth().user?.role);
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const adding = useRef(false); // one Add at a time: a double press must not add the row twice
   const fail = (text) => setMsg({ type: 'error', text });
   const { history, q, setQ, loadHistory } = useHistory('net');
 
@@ -71,11 +72,14 @@ export default function PurchaseNetEntry() {
     if (!form.weight) return fail('Get the weight before adding a material.');
     // The rate is the one already set for this material in WMS Trans > Masters >
     // Material Rate Update; it is shown, not typed, and adjusted on the Edit popup.
+    if (adding.current) return;
+    adding.current = true;
     let rate = 0;
     try {
       const r = await wmsService.materialRate(m.id, 'Purchase', form.partnerId || 0);
       rate = Number(r?.rate) || 0;
     } catch { /* no rate set for this material yet: it starts at 0 and can be adjusted */ }
+    adding.current = false;
     setItems((list) => [...list, {
       materialId: m.id, materialType: m.materialType, materialName: m.name, weighbridge: BRIDGE,
       materialWeight: form.weight, rate, rateAdjust: 0, moisture: 0,
@@ -84,6 +88,19 @@ export default function PurchaseNetEntry() {
   };
 
   const editItem = (i, key, value) => setItems((list) => list.map((it, idx) => (idx === i ? { ...it, [key]: value } : it)));
+
+  // the agreed rate depends on the vendor, so a change there re-prices the rows
+  useEffect(() => {
+    if (saved || items.length === 0) return undefined;
+    let dropped = false;
+    Promise.all(items.map((it) => wmsService.materialRate(it.materialId, 'Purchase', form.partnerId || 0)
+      .then((r) => Number(r?.rate) || 0).catch(() => null)))
+      .then((rates) => {
+        if (dropped) return;
+        setItems((list) => list.map((it, i) => (rates[i] === null || rates[i] === undefined || rates[i] === Number(it.rate) ? it : { ...it, rate: rates[i], rateAdjust: 0 })));
+      });
+    return () => { dropped = true; };
+  }, [form.partnerId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const finish = async () => {
     setMsg(null);
@@ -110,6 +127,7 @@ export default function PurchaseNetEntry() {
 
   const confirmBill = async () => {
     if (!saved) return fail('Finish the weighment first.');
+    if (form.ewayBillNo.trim() && form.ewayBillNo.trim() !== (saved.ewayBillNo || '')) return fail('The Eway bill number is not saved yet. Press F3 to save it, or clear the box.');
     try {
       const w = await wmsService.confirm(saved.id);
       setSaved(w);
@@ -135,6 +153,7 @@ export default function PurchaseNetEntry() {
   };
 
   const openRow = async (row) => {
+    if (!saved && items.length && !window.confirm('The current entry is not saved. Discard it?')) return;
     try {
       const w = await wmsService.get(row.id);
       setSaved(w);
@@ -221,7 +240,7 @@ export default function PurchaseNetEntry() {
           </div>
           </fieldset>
           <div className="wbc__btns">
-            <button type="button" className="wbc__btn wbc__btn--blue" onClick={clear}>Clear</button>
+            <button type="button" className="wbc__btn wbc__btn--blue" disabled={busy} onClick={clear}>Clear</button>
             <button type="button" className="wbc__btn wbc__btn--green" data-key="F1" disabled={locked} onClick={getWeight}>Get Weight</button>
             <button type="button" className="wbc__btn wbc__btn--blue" data-key="F2" disabled={locked} onClick={addItem}>Add</button>
           </div>

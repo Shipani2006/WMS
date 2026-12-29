@@ -193,7 +193,7 @@ export default function VanSheetEntry() {
                     <tr key={l.id || i}>
                       <td>{l.itemName}</td><td>{fmt(l.godownRate)}</td><td>{fmt(l.vanRate)}</td><td>{fmt(l.partyQty)}</td><td>{fmt(l.godownQty)}</td><td>{fmt(l.acceptedQty)}</td>
                       <td>{fmt(l.costVan)}</td><td>{fmt(l.profit)}</td><td>{fmt(l.costGodown)}</td>
-                      <td><button type="button" className="wbc__link wbc__link--blue" onClick={() => setDlg({ index: i, row: { ...l, interchange: num(l.godownQty) !== num(l.acceptedQty) } })}>Edit!</button></td>
+                      <td><button type="button" className="wbc__link wbc__link--blue" onClick={() => setDlg({ index: i, row: { ...l, interchange: num(l.acceptedQty) !== num(acceptedQty(l.partyQty, l.godownQty)) } })}>Edit!</button></td>
                       <td><button type="button" className="wbc__link" onClick={() => setItems((list) => list.filter((_, x) => x !== i))}>Delete!</button></td>
                     </tr>
                   ))}
@@ -226,7 +226,7 @@ export default function VanSheetEntry() {
           <div className="wbc__btns">
             <button type="button" className="wbc__btn wbc__btn--blue" disabled={locked || busy} onClick={() => save(false)}>Save</button>
             <button type="button" className="wbc__btn wbc__btn--green" disabled={locked || busy} onClick={() => save(true)}>Submit</button>
-            <button type="button" className="wbc__btn wbc__btn--navy" onClick={() => { setSheet(null); search(); }}>Back</button>
+            <button type="button" className="wbc__btn wbc__btn--navy" onClick={() => { if (!locked && !window.confirm('Changes that are not saved will be lost. Go back?')) return; setSheet(null); search(); }}>Back</button>
           </div>
         </div>
       )}

@@ -240,7 +240,7 @@ function Receipt({ bill, priced }) {
         <tbody>
           {bill.items.map((it, i) => (
             <tr key={it.id}>
-              <td>{i + 1}</td><td>{it.materialName}</td><td>{kg(it.materialWeight)}</td>
+              <td>{i + 1}</td><td>{it.materialName}{priced && num(it.moisture) > 0 && ` (less moisture ${kg(it.moisture)} kg)`}</td><td>{kg(it.materialWeight)}</td>
               {priced && <><td>{money(it.finalRate)}</td><td>{money(amount(it))}</td></>}
             </tr>
           ))}

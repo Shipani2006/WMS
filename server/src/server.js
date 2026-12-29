@@ -5,6 +5,7 @@ import app from './app.js';
 import { env } from './config/env.js';
 import { pool, testConnection } from './config/db.js';
 import { startZohoSchedule, stopZohoSchedule } from './modules/zoho/zoho.scheduler.js';
+import { sweepOrphans } from './modules/wms/weighment-photos.service.js';
 
 async function start() {
   try {
@@ -24,6 +25,10 @@ async function start() {
     console.log(`[api] Claritas Transport API listening on http://localhost:${env.port}`);
     // Sale orders are raised in Zoho Books, not here, and pulled in on a timer.
     startZohoSchedule();
+    // photos of entries that were never saved are removed after the keep window
+    const sweep = () => sweepOrphans(env.weighbridge.orphanHours).catch((e) => console.error(`[photos] sweep failed: ${e.message}`));
+    sweep();
+    setInterval(sweep, 3_600_000).unref();
   });
 
   // Close cleanly on Ctrl+C / container stop.
