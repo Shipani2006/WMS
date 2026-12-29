@@ -9,7 +9,7 @@ import { useHistory } from './useHistory';
 import './wms.css';
 
 const EMPTY = {
-  vehicleNumber: '', transactionType: '', locationType: '', partnerId: '', partyName: '', weighType: '',
+  vehicleNumber: '', transactionType: '', locationType: '', partnerId: '', partyId: '', partyName: '', weighType: '',
   weighbridge: 'Weighment One', materialId: '', weight: 0, supervisorName: '', remarks: '',
 };
 
@@ -47,7 +47,7 @@ export function PartnerPicker({ id, kind, text, disabled, onText, onPick }) {
         onChange={(e) => { onText(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)} />
       {open && !disabled && (
         <ul className="wbc__picklist" role="listbox" onMouseDown={(e) => e.preventDefault()}>{/* keeps the list open while its scrollbar is used */}
-          {list.map((p) => <li key={p.id} role="option" onMouseDown={() => { onPick(p); setOpen(false); }}>{p.name}{p.type.toLowerCase() !== kind && <small> ({p.type})</small>}{twins.has(p.name.toLowerCase()) && <small> · {p.gstin || `ID ${p.id}`}</small>}</li>)}
+          {list.map((p) => <li key={`${p.source || 'p'}:${p.id}`} role="option" onMouseDown={() => { onPick(p); setOpen(false); }}>{p.name}{p.type.toLowerCase() !== kind && <small> ({p.type})</small>}{twins.has(p.name.toLowerCase()) && <small> · {p.gstin || `ID ${p.id}`}</small>}</li>)}
           {list.length === 0 && <li className="is-empty">No match</li>}
         </ul>
       )}
@@ -347,7 +347,7 @@ export default function WeighmentEntry() {
     if (!form.vehicleNumber.trim()) return fail('Enter the vehicle number.');
     if (!form.transactionType) return fail('Select the transaction type.');
     if (!form.locationType) return fail('Select the type.');
-    if (!form.partnerId) return fail(`Select the ${partyKind === 'vendor' ? 'vendor' : 'customer'}.`);
+    if (!form.partnerId && !form.partyId) return fail(`Select the ${partyKind === 'vendor' ? 'vendor' : 'customer'}.`);
     if (!gross || !tare) return fail('Get both the Load (gross) and Empty (tare) weights.');
     if (items.length === 0) return fail('Add at least one material.');
     {
@@ -359,7 +359,9 @@ export default function WeighmentEntry() {
     try {
       const w = await wmsService.create({
         vehicleNumber: form.vehicleNumber, transactionType: form.transactionType, locationType: form.locationType,
-        partnerId: Number(form.partnerId), supervisorName: form.supervisorName, weighbridge: form.weighbridge,
+        // a godown comes from the party master, a vendor from the partner master
+        ...(form.partyId ? { partyId: Number(form.partyId) } : { partnerId: Number(form.partnerId) }),
+        supervisorName: form.supervisorName, weighbridge: form.weighbridge,
         grossWeight: gross, tareWeight: tare, remarks: form.remarks, weighedAt: Object.values(weighedAt),
         photoToken,
         items: items.map((it, i) => ({ ...it, grossWeight: grossBefore(i), ...(items.length === 1 && !it.weighed ? { materialWeight } : {}), rate: Number(it.rate) || 0, rateAdjust: Number(it.rateAdjust) || 0, moisture: Number(it.moisture) || 0 })),
@@ -424,7 +426,7 @@ export default function WeighmentEntry() {
       setGross(Number(w.grossWeight));
       setTare(Number(w.tareWeight));
       setForm({
-        ...EMPTY, vehicleNumber: w.vehicleNumber, transactionType: w.transactionType, locationType: w.locationType,
+        ...EMPTY, vehicleNumber: w.vehicleNumber, transactionType: w.transactionType, locationType: w.locationType, partyId: w.partyId || '',
         partnerId: w.partnerId || '', partyName: w.partyName || '', weighbridge: w.weighbridge, supervisorName: w.supervisorName || '',
         remarks: w.remarks || '', weight: Number(w.tareWeight),
       });
@@ -477,8 +479,12 @@ export default function WeighmentEntry() {
           <div className="wbc__row">
             <label htmlFor="wb-party">{partyKind === 'vendor' ? 'Vendor Name' : 'Customer Name'}</label>
             <PartnerPicker id="wb-party" kind={partyKind} disabled={!form.transactionType || locked} text={form.partyName}
-              onText={(t) => setForm((f) => ({ ...f, partyName: t, partnerId: '' }))}
-              onPick={(p) => setForm((f) => ({ ...f, partnerId: p.id, partyName: p.name }))} />
+              onText={(t) => setForm((f) => ({ ...f, partyName: t, partnerId: '', partyId: '' }))}
+              onPick={(p) => setForm((f) => ({
+                ...f, partyName: p.name,
+                partnerId: p.source === 'godown' ? '' : p.id,
+                partyId: p.source === 'godown' ? p.id : '',
+              }))} />
           </div>
           <div className="wbc__row">
             <label htmlFor="wb-wt">Type</label>

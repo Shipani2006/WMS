@@ -102,12 +102,13 @@ export default function PurchaseNetEntry() {
   const finish = async () => {
     setMsg(null);
     if (!form.vehicleNumber.trim()) return fail('Enter the vehicle number.');
-    if (!form.partnerId) return fail('Select the vendor.');
+    if (!form.partnerId && !form.partyId) return fail('Select the vendor.');
     if (items.length === 0) return fail('Add at least one material.');
     setBusy(true);
     try {
       const w = await wmsService.create({
-        entryKind: 'net', vehicleNumber: form.vehicleNumber, locationType: form.locationType, partnerId: Number(form.partnerId),
+        entryKind: 'net', vehicleNumber: form.vehicleNumber, locationType: form.locationType,
+        ...(form.partyId ? { partyId: Number(form.partyId) } : { partnerId: Number(form.partnerId) }),
         weighbridge: BRIDGE, remarks: form.remarks, ewayBillNo: form.ewayBillNo, weighedAt: Object.values(weighedAt),
         items: items.map((it) => ({ ...it, rate: Number(it.rate) || 0, rateAdjust: Number(it.rateAdjust) || 0, moisture: Number(it.moisture) || 0 })),
       });
@@ -208,8 +209,12 @@ export default function PurchaseNetEntry() {
                 godown here, which put the godown's own name on the bill as the
                 party it was bought from. */}
             <PartnerPicker id="ne-party" kind="vendor" disabled={locked} text={form.partyName}
-              onText={(t) => setForm((f) => ({ ...f, partyName: t, partnerId: '' }))}
-              onPick={(p) => setForm((f) => ({ ...f, partnerId: p.id, partyName: p.name }))} />
+              onText={(t) => setForm((f) => ({ ...f, partyName: t, partnerId: '', partyId: '' }))}
+              onPick={(p) => setForm((f) => ({
+                ...f, partyName: p.name,
+                partnerId: p.source === 'godown' ? '' : p.id,
+                partyId: p.source === 'godown' ? p.id : '',
+              }))} />
           </div>
           <div className="wbc__row">
             <label htmlFor="ne-tx">Type</label>
