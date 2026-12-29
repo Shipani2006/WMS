@@ -7,7 +7,7 @@ import { useHistory } from './useHistory';
 import { useAuth } from '../../context/AuthContext';
 import './wms.css';
 
-const EMPTY = { saleOrderId: '', vehicleNumber: '', weighType: 'Empty', weighbridge: 'Weighment One', materialId: '', weight: 0, ewayBillNo: '', remarks: '' };
+const EMPTY = { saleOrderId: '', vehicleNumber: '', weighType: 'Empty', weighbridge: 'Weighment One', weight: 0, ewayBillNo: '', remarks: '' };
 
 const fmt = (n) => Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('en-GB').replaceAll('/', '-') : '');
@@ -41,6 +41,13 @@ export default function SalesOrderEntry() {
   const order = useMemo(() => orders.find((o) => String(o.id) === String(form.saleOrderId)), [orders, form.saleOrderId]);
   const orderMaterials = useMemo(() => (order ? order.items.filter((i) => i.materialId) : []), [order]);
   const materialWeight = gross > 0 && tare > 0 && gross > tare ? gross - tare : 0;
+  // The order says what is being sold, so the Material box is not a choice: it
+  // shows the next line of the order that has not been weighed in yet, and Add
+  // takes that one. An order with one line simply shows that line throughout.
+  const nextMaterial = useMemo(
+    () => orderMaterials.find((x) => !items.some((it) => String(it.orderMaterialId) === String(x.materialId))) || null,
+    [orderMaterials, items]
+  );
   // Load or Empty is not the operator's choice: a bill needs both weighings, so
   // the screen shows whichever has not been read yet. The order's own Type, when
   // Zoho Books carries one, decides which leg is taken first.
@@ -77,18 +84,18 @@ export default function SalesOrderEntry() {
     setMsg(null);
     if (!order) return fail('Select the sale order first.');
     // a sale order line carries its own material id, so the material is found by its name
-    const line = orderMaterials.find((x) => String(x.materialId) === String(form.materialId));
-    const m = line && materials.find((x) => x.name.toLowerCase() === line.itemName.toLowerCase());
-    if (!m) return fail('Select a material.');
+    const line = nextMaterial;
+    if (!line) return fail('Every material on this sale order has been added.');
+    const m = materials.find((x) => x.name.toLowerCase() === line.itemName.toLowerCase());
+    if (!m) return fail(`${line.itemName} is not in the material master, so it cannot be weighed in.`);
     if (!materialWeight) return fail('Get both the Load and the Empty weight before adding a material.');
     const used = items.reduce((s, it) => s + Number(it.materialWeight || 0), 0);
     const remaining = Math.round((materialWeight - used) * 100) / 100;
     if (items.length > 0 && remaining <= 0.01) return fail('The whole net weight is already given to the materials above. Reduce the Material Weight of a row, then add the next material.');
     setItems((list) => [...list, {
-      materialId: m.id, materialType: m.materialType, materialName: m.name, weighbridge: form.weighbridge,
+      materialId: m.id, orderMaterialId: line.materialId, materialType: m.materialType, materialName: m.name, weighbridge: form.weighbridge,
       grossWeight: gross, materialWeight: items.length === 0 ? materialWeight : remaining, rate: Number(line.rate) || 0, rateAdjust: 0, moisture: 0,
     }]);
-    setForm((f) => ({ ...f, materialId: '' }));
   };
 
   const editItem = (i, value) => setItems((list) => list.map((it, idx) => (idx === i ? { ...it, moisture: value } : it)));
@@ -196,7 +203,6 @@ export default function SalesOrderEntry() {
               setForm((f) => ({
                 ...f,
                 saleOrderId: e.target.value,
-                materialId: '',
                 vehicleNumber: picked?.vehicleNo || f.vehicleNumber,
                 weighType: picked?.weighType || f.weighType,
                 weighbridge: picked?.weighbridge || f.weighbridge,
@@ -220,10 +226,8 @@ export default function SalesOrderEntry() {
           <div className="wbc__row"><label>Weighment</label><input id="so-br" aria-label="Weighment" value={form.saleOrderId ? form.weighbridge : ''} readOnly /></div>
           <div className="wbc__row">
             <label htmlFor="so-mat">Material</label>
-            <select id="so-mat" value={form.materialId} onChange={set('materialId')} disabled={!order}>
-              <option value="" />
-              {orderMaterials.map((m) => <option key={m.materialId} value={m.materialId}>{m.itemName}</option>)}
-            </select>
+            <input id="so-mat" aria-label="Material" readOnly
+              value={order ? (nextMaterial ? nextMaterial.itemName : 'All order items added') : ''} />
           </div>
           <div className="wbc__row"><label>Weight</label><output className="wbc__big">{form.weight ? fmt(form.weight) : ''}</output></div>
           </fieldset>
