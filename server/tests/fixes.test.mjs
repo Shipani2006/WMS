@@ -337,12 +337,14 @@ try {
     t('#35 partner on a bill cannot be deleted', (await call('DELETE', `/wms-trans/business-partners/${pid}`, null, admin)).s === 409);
   }
 
-  // R13: every partner of the master is offered and accepted, whatever its type
+  // R13: the vendor box offers only this location's own vendor series (and the
+  // godowns); a customer is not a vendor, so it is not offered there. The save
+  // still accepts any partner of the master, which is what R13-2 checks.
   const cu = await call('POST', '/wms-trans/business-partners', { partyName: 'FIX Partner Cust R13', partyType: 'Customer', status: 'Active' }, admin);
   if (cu.d?.item?.id) {
     made.partners.push(cu.d.item.id);
     const found = await call('GET', '/wms/partners?kind=vendor&q=FIX%20Partner%20Cust%20R13', null, admin);
-    t('R13-1 a customer is found in the vendor box', found.d?.some((x) => x.id === cu.d.item.id), found.s);
+    t('R13-1 a customer is not offered in the vendor box', !found.d?.some((x) => x.id === cu.d.item.id), found.s);
     const mix = await call('POST', '/wms/weighments', { ...W, vehicleNumber: 'FIX 03 CU 0001', partyId: undefined, partnerId: cu.d.item.id }, admin);
     if (mix.d?.id) made.weighments.push(mix.d.id);
     t('R13-2 a purchase from a customer partner saves', mix.s === 201, mix.s + ' ' + mix.m);
