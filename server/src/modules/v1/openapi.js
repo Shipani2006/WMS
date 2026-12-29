@@ -17,9 +17,11 @@ export const openapi = {
   info: {
     title: 'Claritas WMS - API v1',
     version: '1.0.0',
-    description: 'Machine access to Claritas WMS for another application of ours. '
-      + 'A conversion recorded here appears in the Bale Conversion Report, the Stock Report and Delete Bale, '
-      + 'under the same rules as the Conversion screen in WMS.',
+    description: 'One API for the whole of Claritas WMS - masters, weighments, stock, conversions and reports. '
+      + 'A key carries scopes written as module.ACTION (masters.READ, weighments.CREATE, and so on); '
+      + 'module.* gives a whole module and * gives everything. A key belongs to one godown and every '
+      + 'call is pinned to it. Anything recorded here appears in the WMS screens and reports at once, '
+      + 'under the same rules as the screens themselves.',
   },
   servers: [{ url: '/api/v1' }],
   security: [{ ApiKey: [] }],
@@ -49,6 +51,81 @@ export const openapi = {
     },
   },
   paths: {
+    '/locations': { get: { summary: 'The godowns, and which one this key is for', responses: { 200: ok('Locations', { type: 'object', properties: { items: { type: 'array', items: { type: 'object', properties: { id: { type: 'integer' }, code: { type: 'string' }, isYours: { type: 'boolean' } } } } } }) } } },
+    '/partners': {
+      get: {
+        summary: 'Vendors or customers',
+        parameters: [
+          { name: 'kind', in: 'query', schema: { type: 'string', enum: ['vendor', 'customer'] } },
+          { name: 'q', in: 'query', schema: { type: 'string' }, description: 'Part of the name.' },
+        ],
+        responses: { 200: ok('Partners', { type: 'object', properties: { items: { type: 'array', items: { type: 'object' } } } }) },
+      },
+    },
+    '/options': { get: { summary: 'Everything a weighment entry needs', responses: { 200: ok('Options', { type: 'object' }) } } },
+    '/weighments': {
+      get: {
+        summary: 'Bills of this godown, newest first',
+        parameters: [
+          { name: 'q', in: 'query', schema: { type: 'string' }, description: 'Part of the bill or vehicle number.' },
+          { name: 'kind', in: 'query', schema: { type: 'string', enum: ['sale', 'net', 'gross'] } },
+        ],
+        responses: { 200: ok('Weighments', { type: 'object', properties: { items: { type: 'array', items: { type: 'object' } } } }) },
+      },
+      post: {
+        summary: 'Record a finished weighment',
+        parameters: [{ name: 'Idempotency-Key', in: 'header', required: true, schema: { type: 'string', maxLength: 80 } }],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object' } } } },
+        responses: { 201: ok('Saved, with the bill number issued', { type: 'object' }), 400: fail('Something in the request is wrong'), 409: fail('That Idempotency-Key was used with a different request') },
+      },
+    },
+    '/weighments/{id}': {
+      get: {
+        summary: 'One bill with its materials',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer' } }],
+        responses: { 200: ok('The weighment', { type: 'object' }), 404: fail('Not at this godown') },
+      },
+    },
+    '/sale-orders': { get: { summary: 'Sale orders waiting', parameters: [{ name: 'all', in: 'query', schema: { type: 'string', enum: ['1'] }, description: 'Include closed orders.' }], responses: { 200: ok('Sale orders', { type: 'object' }) } } },
+    '/reports/bills': {
+      get: {
+        summary: 'Bills between two dates',
+        parameters: [
+          { name: 'from', in: 'query', required: true, schema: { type: 'string', format: 'date' } },
+          { name: 'to', in: 'query', required: true, schema: { type: 'string', format: 'date' } },
+          { name: 'billNo', in: 'query', schema: { type: 'string' } },
+          { name: 'vehicleNo', in: 'query', schema: { type: 'string' } },
+        ],
+        responses: { 200: ok('Bills', { type: 'object' }), 400: fail('The dates are missing or the wrong way round') },
+      },
+    },
+    '/reports/bills/{billNo}/legs': {
+      get: {
+        summary: 'Every weighing of one bill',
+        parameters: [{ name: 'billNo', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: { 200: ok('The legs', { type: 'object' }), 404: fail('Not at this godown') },
+      },
+    },
+    '/reports/activity': {
+      get: {
+        summary: 'One line per weighing, across a date range',
+        parameters: [
+          { name: 'from', in: 'query', required: true, schema: { type: 'string', format: 'date' } },
+          { name: 'to', in: 'query', required: true, schema: { type: 'string', format: 'date' } },
+        ],
+        responses: { 200: ok('Activity', { type: 'object' }) },
+      },
+    },
+    '/reports/partywise': {
+      get: {
+        summary: 'Purchases by vendor and material',
+        parameters: [
+          { name: 'from', in: 'query', required: true, schema: { type: 'string', format: 'date' } },
+          { name: 'to', in: 'query', required: true, schema: { type: 'string', format: 'date' } },
+        ],
+        responses: { 200: ok('Party-wise purchases', { type: 'object' }) },
+      },
+    },
     '/whoami': { get: { summary: 'Check the key', responses: { 200: ok('The key, its location and its scopes', { type: 'object', properties: { client: { type: 'string' }, locationId: { type: 'integer' }, scopes: { type: 'array', items: { type: 'string' } } } }), 401: fail('No key, or the key is dead') } } },
     '/materials': { get: { summary: 'Materials that may be converted, and the bale materials', responses: { 200: ok('Materials', { type: 'object', properties: { loose: { type: 'array', items: { type: 'object' } }, bale: { type: 'array', items: { type: 'string' } } } }) } } },
     '/stock/loose': {

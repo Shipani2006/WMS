@@ -49,15 +49,42 @@ GET /api/v1/whoami
 
 ## 4. The calls
 
-| Method | Path | What it does |
-|---|---|---|
-| GET | `/whoami` | Checks the key, reports the godown and scopes |
-| GET | `/materials` | What may be converted, and the bale materials it may become |
-| GET | `/stock/loose` | Loose stock on hand — what there is to convert |
-| GET | `/stock/bales` | Bale stock on hand |
-| GET | `/conversions` | Conversions recorded here, newest first |
-| GET | `/conversions/{billNo}` | One conversion |
-| POST | `/conversions` | Records a conversion |
+One API covers the whole application. Each call names the scope it needs.
+
+| Method | Path | Scope | What it does |
+|---|---|---|---|
+| GET | `/whoami` | — | Checks the key, reports the godown and scopes |
+| | **Masters** | | |
+| GET | `/locations` | `masters.READ` | The godowns, and which one this key is for |
+| GET | `/partners?kind=vendor\|customer&q=` | `masters.READ` | Vendors or customers |
+| GET | `/materials` | `masters.READ` | Loose materials and the bale materials |
+| GET | `/options` | `masters.READ` | Everything a weighment entry needs |
+| | **Weighments** | | |
+| GET | `/weighments?q=&kind=` | `weighments.READ` | Bills of this godown, newest first |
+| GET | `/weighments/{id}` | `weighments.READ` | One bill with its materials |
+| POST | `/weighments` | `weighments.CREATE` | Records a finished weighment |
+| GET | `/sale-orders` | `weighments.READ` | Sale orders waiting |
+| | **Stock** | | |
+| GET | `/stock/loose` | `stock.READ` | Loose stock on hand |
+| GET | `/stock/bales` | `stock.READ` | Bale stock on hand |
+| | **Conversions** | | |
+| GET | `/conversions` | `conversions.READ` | Conversions recorded here, newest first |
+| GET | `/conversions/{billNo}` | `conversions.READ` | One conversion |
+| POST | `/conversions` | `conversions.CREATE` | Records a conversion |
+| | **Reports** | | |
+| GET | `/reports/bills?from=&to=` | `reports.READ` | Bills between two dates |
+| GET | `/reports/bills/{billNo}/legs` | `reports.READ` | Every weighing of one bill |
+| GET | `/reports/activity?from=&to=` | `reports.READ` | One line per weighing |
+| GET | `/reports/partywise?from=&to=` | `reports.READ` | Purchases by vendor and material |
+
+### Scopes
+
+Scopes are written `module.ACTION`, as Zoho writes them. `module.*` gives a whole
+module and `*` gives everything. A call outside your key's scopes is refused with
+**403**. Ask for the narrowest set that does your job.
+
+Both writes — `POST /weighments` and `POST /conversions` — need an
+`Idempotency-Key`; see section 5.
 
 Every answer has the same shape:
 

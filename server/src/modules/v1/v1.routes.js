@@ -23,11 +23,52 @@ import { AppError } from '../../utils/AppError.js';
 import { sendSuccess } from '../../utils/response.js';
 import { recordAudit } from '../audit-logs/audit-logs.service.js';
 import * as conversion from '../wms/conversion.service.js';
+import * as wms from '../wms/wms.service.js';
 import { looseReport } from '../wms/stock.service.js';
 import * as baleReport from '../wms-trans/bale-report.service.js';
+import * as billReport from '../wms-trans/bill-report.service.js';
+import * as moreReports from '../wms-trans/more-reports.service.js';
 import { openapi } from './openapi.js';
 
 const router = express.Router();
+
+/**
+ * Runs a write once, however many times it is sent.
+ *
+ * A program retries when an answer is slow or a connection drops, and a retried
+ * write must not become a second bill. The caller sends an Idempotency-Key; the
+ * first answer is kept against it and replayed on a retry. The same key with a
+ * different body is a mistake in the caller, not a retry, so it is refused.
+ */
+async function replayable(req, res, { endpoint, body, run, message }) {
+  const idem = String(req.get('Idempotency-Key') || '').trim();
+  if (!idem) throw new AppError('Send an Idempotency-Key header, so a retry cannot record this twice.', 400);
+  if (idem.length > 80) throw new AppError('Idempotency-Key is too long (most 80 characters).', 400);
+  const reqHash = crypto.createHash('sha256').update(JSON.stringify(body)).digest('hex');
+
+  const [[seen]] = await pool.query(
+    'SELECT req_hash AS h, res_status AS s, res_body AS b FROM wms_api_idempotency WHERE client_id = ? AND idem_key = ? LIMIT 1',
+    [req.apiClient.id, idem]
+  );
+  if (seen) {
+    if (seen.h !== reqHash) throw new AppError('That Idempotency-Key was already used with a different request.', 409);
+    return res.status(seen.s).json(JSON.parse(seen.b));
+  }
+
+  const data = await run(body);
+  const payload = { success: true, message, data };
+  await pool.query(
+    'INSERT IGNORE INTO wms_api_idempotency (client_id, idem_key, endpoint, req_hash, res_status, res_body) VALUES (?, ?, ?, ?, ?, ?)',
+    [req.apiClient.id, idem, endpoint, reqHash, 201, JSON.stringify(payload)]
+  );
+  const label = data?.item?.billNo || data?.item?.id || '';
+  await recordAudit({
+    req, module: 'api', action: endpoint.split(' ')[1].split('/').pop() + '_created',
+    summary: `${req.apiClient.name} called ${endpoint}${label ? ` and got ${label}` : ''}`,
+    recordLabel: String(label),
+  }).catch(() => {});
+  return res.status(201).json(payload);
+}
 
 // ---- The documentation, open without a key so their developer can read it ------
 router.get('/openapi.json', (_req, res) => res.json(openapi));
@@ -43,35 +84,112 @@ router.get('/whoami', asyncHandler(async (req, res) => sendSuccess(res, {
 })));
 
 /** The materials: what may be converted, and what it may be converted into. */
-router.get('/materials', requireScope('conversions:read', 'conversions:write'), asyncHandler(async (_req, res) => {
+router.get('/materials', requireScope('masters.READ'), asyncHandler(async (_req, res) => {
   const o = await conversion.getOptions();
   return sendSuccess(res, { message: 'Materials.', data: { loose: o.fromMaterials, bale: o.toMaterials } });
 }));
 
 /** Loose stock on hand at this client's location — what there is to convert. */
-router.get('/stock/loose', requireScope('conversions:read', 'conversions:write'), asyncHandler(async (req, res) => {
+router.get('/stock/loose', requireScope('stock.READ'), asyncHandler(async (req, res) => {
   const rows = await looseReport({ asOf: req.query.asOf, locationIds: [req.apiClient.locationId] });
   return sendSuccess(res, { message: 'Loose stock.', data: { items: rows.map((r) => ({ materialName: r.materialName, materialGroup: r.materialGroup, weight: Number(r.weight) })) } });
 }));
 
 /** Bale stock on hand at this client's location. */
-router.get('/stock/bales', requireScope('conversions:read', 'conversions:write'), asyncHandler(async (req, res) => {
+router.get('/stock/bales', requireScope('stock.READ'), asyncHandler(async (req, res) => {
   const r = await baleReport.stockReport({ locationId: req.apiClient.locationId, material: req.query.material });
   return sendSuccess(res, { message: 'Bale stock.', data: { items: r.items || r.rows || r } });
 }));
 
 /** The conversions this location has recorded, newest first. */
-router.get('/conversions', requireScope('conversions:read', 'conversions:write'), asyncHandler(async (req, res) => sendSuccess(res, {
+router.get('/conversions', requireScope('conversions.READ'), asyncHandler(async (req, res) => sendSuccess(res, {
   message: 'Conversions.', data: { items: await conversion.listConversions({}, req) },
 })));
 
 /** One conversion, by its bill number. */
-router.get('/conversions/:billNo', requireScope('conversions:read', 'conversions:write'), asyncHandler(async (req, res) => {
+router.get('/conversions/:billNo', requireScope('conversions.READ'), asyncHandler(async (req, res) => {
   const list = await conversion.listConversions({}, req);
   const one = list.find((c) => c.billNo === req.params.billNo);
   if (!one) throw new AppError('No conversion with that bill number at this location.', 404);
   return sendSuccess(res, { message: 'Conversion.', data: { item: one } });
 }));
+
+// ---- Masters ------------------------------------------------------------------
+
+/** The godowns. A key sees its own, so this is mostly to put a name to the id. */
+router.get('/locations', requireScope('masters.READ'), asyncHandler(async (req, res) => sendSuccess(res, {
+  message: 'Locations.',
+  data: { items: Object.entries(wms.LOCATION_CODES).map(([id, code]) => ({ id: Number(id), code, isYours: Number(id) === req.apiClient.locationId })) },
+})));
+
+/** Vendors or customers. Vendors are this location's own series, with the godowns. */
+router.get('/partners', requireScope('masters.READ'), asyncHandler(async (req, res) => sendSuccess(res, {
+  message: 'Partners.',
+  data: { items: await wms.searchPartners({ kind: req.query.kind === 'vendor' ? 'vendor' : 'customer', q: req.query.q }, req) },
+})));
+
+/** Everything a weighment entry needs: materials, bridges, supervisors and the rest. */
+router.get('/options', requireScope('masters.READ'), asyncHandler(async (_req, res) => sendSuccess(res, {
+  message: 'Options.', data: await wms.getOptions(),
+})));
+
+// ---- Weighments ----------------------------------------------------------------
+
+/** Bills of this location, newest first. `q` searches the bill and vehicle numbers. */
+router.get('/weighments', requireScope('weighments.READ'), asyncHandler(async (req, res) => sendSuccess(res, {
+  message: 'Weighments.',
+  data: { items: await wms.listWeighments({ locationId: req.apiClient.locationId, q: String(req.query.q || ''), kind: ['sale', 'net', 'gross'].includes(req.query.kind) ? req.query.kind : '' }) },
+})));
+
+/** One bill with its materials. A bill of another godown is not found, not refused. */
+router.get('/weighments/:id', requireScope('weighments.READ'), asyncHandler(async (req, res) => {
+  const w = await wms.getWeighment(Number(req.params.id));
+  const code = wms.LOCATION_CODES[req.apiClient.locationId];
+  if (!String(w.billNo).startsWith(`${code}/`)) throw new AppError('No weighment with that id at this location.', 404);
+  return sendSuccess(res, { message: 'Weighment.', data: { item: w } });
+}));
+
+/** Record a finished weighment. Idempotent, for the same reason a conversion is. */
+router.post('/weighments', requireScope('weighments.CREATE'), asyncHandler(async (req, res) => replayable(req, res, {
+  endpoint: 'POST /api/v1/weighments',
+  body: req.body || {},
+  run: async (body) => ({ item: await wms.createWeighment(body, req) }),
+  message: 'Weighment saved.',
+})));
+
+/** Sale orders waiting at this location, for a sale weighment. */
+router.get('/sale-orders', requireScope('weighments.READ'), asyncHandler(async (req, res) => sendSuccess(res, {
+  message: 'Sale orders.', data: { items: await wms.listSaleOrders({ includeClosed: req.query.all === '1' }) },
+})));
+
+// ---- Reports -------------------------------------------------------------------
+
+/** Bills between two dates: the Vehicle Transaction Report, as data. */
+router.get('/reports/bills', requireScope('reports.READ'), asyncHandler(async (req, res) => sendSuccess(res, {
+  message: 'Bills.',
+  data: await billReport.listBills({ from: req.query.from, to: req.query.to, locationId: req.apiClient.locationId, billNo: req.query.billNo, vehicleNo: req.query.vehicleNo }),
+})));
+
+/** Every weighing of one bill: Load, each Transaction, Empty. */
+router.get('/reports/bills/:billNo/legs', requireScope('reports.READ'), asyncHandler(async (req, res) => {
+  const code = wms.LOCATION_CODES[req.apiClient.locationId];
+  if (!String(req.params.billNo).startsWith(`${code}/`)) throw new AppError('No bill with that number at this location.', 404);
+  return sendSuccess(res, { message: 'Bill legs.', data: await billReport.billLegs(req.params.billNo) });
+}));
+
+/** One line per weighing, across a date range: the Activity Log Report. */
+router.get('/reports/activity', requireScope('reports.READ'), asyncHandler(async (req, res) => sendSuccess(res, {
+  message: 'Activity.',
+  data: await moreReports.activityLog({ from: req.query.from, to: req.query.to, locationId: req.apiClient.locationId, billNo: req.query.billNo }),
+})));
+
+/** Purchases by vendor and material, between two dates. */
+router.get('/reports/partywise', requireScope('reports.READ'), asyncHandler(async (req, res) => sendSuccess(res, {
+  message: 'Party-wise purchases.',
+  data: await moreReports.partywise({ from: req.query.from, to: req.query.to, locationId: req.apiClient.locationId }),
+})));
+
+// ---- Conversions ----------------------------------------------------------------
 
 /**
  * Record a conversion: loose material out, one bale material in.
@@ -81,38 +199,12 @@ router.get('/conversions/:billNo', requireScope('conversions:read', 'conversions
  * key with a different body and it is refused, because that is a mistake in the
  * caller, not a retry.
  */
-router.post('/conversions', requireScope('conversions:write'), asyncHandler(async (req, res) => {
-  const idem = String(req.get('Idempotency-Key') || '').trim();
-  if (!idem) throw new AppError('Send an Idempotency-Key header, so a retry cannot record the conversion twice.', 400);
-  if (idem.length > 80) throw new AppError('Idempotency-Key is too long (most 80 characters).', 400);
-
-  const body = { toMaterial: req.body?.toMaterial, items: req.body?.items, allowShortage: !!req.body?.allowShortage };
-  const reqHash = crypto.createHash('sha256').update(JSON.stringify(body)).digest('hex');
-
-  const [[seen]] = await pool.query(
-    'SELECT req_hash AS h, res_status AS s, res_body AS b FROM wms_api_idempotency WHERE client_id = ? AND idem_key = ? LIMIT 1',
-    [req.apiClient.id, idem]
-  );
-  if (seen) {
-    if (seen.h !== reqHash) throw new AppError('That Idempotency-Key was already used for a different conversion.', 409);
-    return res.status(seen.s).json(JSON.parse(seen.b));
-  }
-
-  const made = await conversion.createConversion(body, req);
-  const payload = { success: true, message: 'Conversion recorded.', data: { item: made } };
-
-  await pool.query(
-    'INSERT IGNORE INTO wms_api_idempotency (client_id, idem_key, endpoint, req_hash, res_status, res_body) VALUES (?, ?, ?, ?, ?, ?)',
-    [req.apiClient.id, idem, 'POST /api/v1/conversions', reqHash, 201, JSON.stringify(payload)]
-  );
-  await recordAudit({
-    req, module: 'api', action: 'conversion_created',
-    summary: `${req.apiClient.name} recorded conversion ${made.billNo} (${made.weight} kg to ${made.toMaterial})`,
-    recordType: 'wms_trans_bale_conversions', recordId: String(made.id), recordLabel: made.billNo,
-  }).catch(() => {});
-
-  return res.status(201).json(payload);
-}));
+router.post('/conversions', requireScope('conversions.CREATE'), asyncHandler(async (req, res) => replayable(req, res, {
+  endpoint: 'POST /api/v1/conversions',
+  body: { toMaterial: req.body?.toMaterial, items: req.body?.items, allowShortage: !!req.body?.allowShortage },
+  run: async (body) => ({ item: await conversion.createConversion(body, req) }),
+  message: 'Conversion recorded.',
+})));
 
 const DOCS_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <title>Claritas WMS - API v1</title><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -127,10 +219,11 @@ const DOCS_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
  table{border-collapse:collapse;width:100%;margin:10px 0;background:#fff}
  th,td{border:1px solid #e2e8f0;padding:7px 10px;text-align:left;vertical-align:top}
  th{background:#f1f5f9;font-weight:600} .m{font-weight:700;color:#2563eb}
+ .grp{background:#f8fafc;font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:#475569}
  .note{background:#eff6ff;border-left:3px solid #2563eb;padding:10px 14px;border-radius:0 6px 6px 0;margin:14px 0}
 </style></head><body>
 <header><h1>Claritas WMS &mdash; API v1</h1>
-<p>For another application of ours. Machine access by API key.</p></header><main>
+<p>One API for the whole application &mdash; masters, weighments, stock, conversions and reports. Machine access by API key.</p></header><main>
 <div class="note"><b>Every call needs a key.</b> Send it as <code>X-API-Key: wmsk_&hellip;</code>.
 A key belongs to one godown, and every call is pinned to it. Ask the WMS administrator for a key; it is shown once.</div>
 <h2>Shape of every answer</h2>
@@ -139,15 +232,37 @@ A key belongs to one godown, and every call is pinned to it. Ask the WMS adminis
 400 the request is wrong, 401 the key is missing or dead, 403 the key lacks that scope, 404 not here,
 409 it clashes with what is already stored, 429 too many calls, 503 busy &mdash; retry.</p>
 <h2>Endpoints</h2>
-<table><tr><th>Method</th><th>Path</th><th>What it does</th></tr>
-<tr><td class="m">GET</td><td>/api/v1/whoami</td><td>Checks the key and reports the location and scopes. Start here.</td></tr>
-<tr><td class="m">GET</td><td>/api/v1/materials</td><td>What may be converted, and the bale materials it may become.</td></tr>
-<tr><td class="m">GET</td><td>/api/v1/stock/loose</td><td>Loose stock on hand &mdash; what there is to convert.</td></tr>
-<tr><td class="m">GET</td><td>/api/v1/stock/bales</td><td>Bale stock on hand.</td></tr>
-<tr><td class="m">GET</td><td>/api/v1/conversions</td><td>The conversions recorded here, newest first.</td></tr>
-<tr><td class="m">GET</td><td>/api/v1/conversions/{billNo}</td><td>One conversion.</td></tr>
-<tr><td class="m">POST</td><td>/api/v1/conversions</td><td>Records a conversion. Needs <code>Idempotency-Key</code>.</td></tr>
+<table><tr><th>Method</th><th>Path</th><th>Scope</th><th>What it does</th></tr>
+<tr><td class="m">GET</td><td>/whoami</td><td>&mdash;</td><td>Checks the key and reports the godown and scopes. Start here.</td></tr>
+<tr><td colspan="4" class="grp">Masters</td></tr>
+<tr><td class="m">GET</td><td>/locations</td><td>masters.READ</td><td>The godowns, and which one this key is for.</td></tr>
+<tr><td class="m">GET</td><td>/partners?kind=vendor|customer&amp;q=</td><td>masters.READ</td><td>Vendors (this location's series, with the godowns) or customers.</td></tr>
+<tr><td class="m">GET</td><td>/materials</td><td>masters.READ</td><td>Loose materials, and the bale materials they become.</td></tr>
+<tr><td class="m">GET</td><td>/options</td><td>masters.READ</td><td>Everything a weighment entry needs: materials, bridges, supervisors.</td></tr>
+<tr><td colspan="4" class="grp">Weighments</td></tr>
+<tr><td class="m">GET</td><td>/weighments?q=&amp;kind=</td><td>weighments.READ</td><td>Bills of this godown, newest first.</td></tr>
+<tr><td class="m">GET</td><td>/weighments/{id}</td><td>weighments.READ</td><td>One bill with its materials.</td></tr>
+<tr><td class="m">POST</td><td>/weighments</td><td>weighments.CREATE</td><td>Records a finished weighment. Needs <code>Idempotency-Key</code>.</td></tr>
+<tr><td class="m">GET</td><td>/sale-orders</td><td>weighments.READ</td><td>Sale orders waiting, for a sale weighment.</td></tr>
+<tr><td colspan="4" class="grp">Stock</td></tr>
+<tr><td class="m">GET</td><td>/stock/loose</td><td>stock.READ</td><td>Loose stock on hand.</td></tr>
+<tr><td class="m">GET</td><td>/stock/bales</td><td>stock.READ</td><td>Bale stock on hand.</td></tr>
+<tr><td colspan="4" class="grp">Conversions</td></tr>
+<tr><td class="m">GET</td><td>/conversions</td><td>conversions.READ</td><td>Conversions recorded here, newest first.</td></tr>
+<tr><td class="m">GET</td><td>/conversions/{billNo}</td><td>conversions.READ</td><td>One conversion.</td></tr>
+<tr><td class="m">POST</td><td>/conversions</td><td>conversions.CREATE</td><td>Records a conversion. Needs <code>Idempotency-Key</code>.</td></tr>
+<tr><td colspan="4" class="grp">Reports</td></tr>
+<tr><td class="m">GET</td><td>/reports/bills?from=&amp;to=</td><td>reports.READ</td><td>Bills between two dates (Vehicle Transaction Report).</td></tr>
+<tr><td class="m">GET</td><td>/reports/bills/{billNo}/legs</td><td>reports.READ</td><td>Every weighing of one bill.</td></tr>
+<tr><td class="m">GET</td><td>/reports/activity?from=&amp;to=</td><td>reports.READ</td><td>One line per weighing (Activity Log Report).</td></tr>
+<tr><td class="m">GET</td><td>/reports/partywise?from=&amp;to=</td><td>reports.READ</td><td>Purchases by vendor and material.</td></tr>
 </table>
+<h2>Scopes</h2>
+<p>A key carries scopes, written as <code>module.ACTION</code>:
+<code>masters.READ</code>, <code>weighments.READ</code>, <code>weighments.CREATE</code>,
+<code>stock.READ</code>, <code>conversions.READ</code>, <code>conversions.CREATE</code>,
+<code>reports.READ</code>. <code>module.*</code> gives a whole module and <code>*</code> gives everything.
+A call outside the key's scopes is refused with 403. Ask for the narrowest set that does your job.</p>
 <h2>Recording a conversion</h2>
 <pre>POST /api/v1/conversions
 X-API-Key: wmsk_&hellip;

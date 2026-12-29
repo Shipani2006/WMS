@@ -21,6 +21,31 @@ const WINDOW_MS = 60_000;           // rate limit: per client, per minute
 const MAX_CALLS = 240;
 
 const cache = new Map();            // hash -> { at, client | null }
+
+/**
+ * Scopes are written the way Zoho writes them - `module.ACTION`, e.g.
+ * `weighments.CREATE` - with `module.*` for a whole module and `*` for everything.
+ * The first keys were issued as `conversions:read` / `conversions:write`, so those
+ * are still understood and mean the same thing; nobody has to be re-issued a key.
+ */
+export function readScopes(text) {
+  return String(text || '').split(',').map((raw) => {
+    const s = raw.trim();
+    if (!s) return '';
+    if (s === '*') return '*';
+    const [mod, act = 'READ'] = s.split(/[.:]/);
+    const action = act.trim().toUpperCase();
+    return `${mod.trim().toLowerCase()}.${action === 'WRITE' ? 'CREATE' : action}`;
+  }).filter(Boolean);
+}
+
+/** Does this set of scopes allow one of these? `*` and `module.*` both count. */
+export function allows(have, needed) {
+  return needed.some((want) => {
+    const [mod] = want.split('.');
+    return have.includes('*') || have.includes(want) || have.includes(`${mod}.*`);
+  });
+}
 const hits = new Map();             // clientId -> { since, n }
 
 export const hashKey = (key) => crypto.createHash('sha256').update(String(key)).digest('hex');
@@ -40,7 +65,7 @@ async function loadClient(hash) {
   );
   const row = rows[0];
   const client = row && row.active
-    ? { id: row.id, name: row.name, locationId: row.locationId, scopes: String(row.scopes).split(',').map((s) => s.trim()).filter(Boolean) }
+    ? { id: row.id, name: row.name, locationId: row.locationId, scopes: readScopes(row.scopes) }
     : null;
   cache.set(hash, { at: Date.now(), client });
   if (cache.size > 1000) cache.clear();
@@ -71,18 +96,22 @@ export async function apiKey(req, _res, next) {
 
   req.apiClient = client;
   // a godown-shaped user, so every service pins the work to this client's location
-  req.user = { id: `api:${client.id}`, role: 'godown', username: client.name, locationId: client.locationId, isApi: true };
+  // scopeLocation is what every list and report filters on, so the client sees its
+  // own godown and nothing else, exactly as a User Master person does
+  req.user = {
+    id: `api:${client.id}`, role: 'godown', username: client.name,
+    locationId: client.locationId, scopeLocation: client.locationId, isApi: true,
+  };
 
   // counting is housekeeping: a failure here must never fail the call
   pool.query('UPDATE wms_api_clients SET calls = calls + 1, last_used_at = UTC_TIMESTAMP() WHERE id = ?', [client.id]).catch(() => {});
   return next();
 }
 
-/** Refuses a client whose key was not given this scope. */
+/** Refuses a client whose key was not given one of these scopes. */
 export function requireScope(...needed) {
   return (req, _res, next) => {
-    const have = req.apiClient?.scopes || [];
-    if (have.includes('*') || needed.some((s) => have.includes(s))) return next();
-    return next(new AppError(`This key is not allowed to ${needed.join(' or ')}.`, 403));
+    if (allows(req.apiClient?.scopes || [], needed)) return next();
+    return next(new AppError(`This key does not have the scope ${needed.join(' or ')}.`, 403));
   };
 }
