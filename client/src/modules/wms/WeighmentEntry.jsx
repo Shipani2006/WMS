@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Layers, Pencil, Plus, Printer, Trash2 } from 'lucide-react';
 import { MoistureDialog, RateAdjustDialog, finalRateOf } from './RateMoistureDialogs';
-import DispatchButton from './DispatchButton';
 import WeighmentSlip from './WeighmentSlip';
 import { wmsService } from './wmsService';
 import { api } from '../../services/api';
@@ -11,7 +10,7 @@ import './wms.css';
 
 const EMPTY = {
   vehicleNumber: '', transactionType: '', locationType: '', partnerId: '', partyName: '', weighType: '',
-  weighbridge: 'Weighment One', materialId: '', weight: 0, supervisorName: '', remarks: '', ewayBillNo: '',
+  weighbridge: 'Weighment One', materialId: '', weight: 0, supervisorName: '', remarks: '',
 };
 
 const fmt = (n) => Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
@@ -331,7 +330,7 @@ export default function WeighmentEntry() {
       const w = await wmsService.create({
         vehicleNumber: form.vehicleNumber, transactionType: form.transactionType, locationType: form.locationType,
         partnerId: Number(form.partnerId), supervisorName: form.supervisorName, weighbridge: form.weighbridge,
-        grossWeight: gross, tareWeight: tare, remarks: form.remarks, ewayBillNo: form.ewayBillNo, weighedAt: Object.values(weighedAt),
+        grossWeight: gross, tareWeight: tare, remarks: form.remarks, weighedAt: Object.values(weighedAt),
         photoToken,
         items: items.map((it) => ({ ...it, ...(items.length === 1 && !it.weighed ? { materialWeight } : {}), rate: Number(it.rate) || 0, rateAdjust: Number(it.rateAdjust) || 0, moisture: Number(it.moisture) || 0 })),
       });
@@ -393,7 +392,7 @@ export default function WeighmentEntry() {
       setForm({
         ...EMPTY, vehicleNumber: w.vehicleNumber, transactionType: w.transactionType, locationType: w.locationType,
         partnerId: w.partnerId || '', partyName: w.partyName || '', weighbridge: w.weighbridge, supervisorName: w.supervisorName || '',
-        remarks: w.remarks || '', weight: Number(w.tareWeight), ewayBillNo: w.ewayBillNo || '',
+        remarks: w.remarks || '', weight: Number(w.tareWeight),
       });
       setMsg(null);
     } catch {
@@ -420,7 +419,12 @@ export default function WeighmentEntry() {
           </div>
           <div className="wbc__row">
             <label htmlFor="wb-tt">Transaction Type</label>
-            <select id="wb-tt" value={form.transactionType} onChange={(e) => setForm((f) => ({ ...f, transactionType: e.target.value, partnerId: '', partyName: '' }))}>
+            <select id="wb-tt" value={form.transactionType} onChange={(e) => setForm((f) => ({
+              ...f, transactionType: e.target.value, partnerId: '', partyName: '',
+              // a sale leaves the yard: its type is Outside, and the box below is
+              // closed so it cannot be set to anything else
+              locationType: e.target.value === 'Sales' ? 'Outside' : '',
+            }))}>
               <option value="">--Select Transaction Type --</option>
               <option>Purchase</option>
               <option>Sales</option>
@@ -428,7 +432,10 @@ export default function WeighmentEntry() {
           </div>
           <div className="wbc__row">
             <label htmlFor="wb-lt">Type</label>
-            <select id="wb-lt" value={form.locationType} onChange={set('locationType')} disabled={!form.transactionType}>
+            {/* a sale leaves the yard, so its type is Outside and nothing else */}
+            <select id="wb-lt" value={form.locationType} onChange={set('locationType')}
+              disabled={!form.transactionType || form.transactionType === 'Sales'}
+              title={form.transactionType === 'Sales' ? 'A sale always goes Outside.' : ''}>
               <option value="" />
               {opts.locationTypes.map((t) => <option key={t}>{t}</option>)}
             </select>
@@ -500,11 +507,6 @@ export default function WeighmentEntry() {
                 </select>
               </div>
               <div className="wbc__row"><label>No Of Material</label><input aria-label="No Of Material" value={items.length} readOnly /></div>
-              <div className="wbc__row">
-                <label htmlFor="wb-eway">E way bill no</label>
-                <input id="wb-eway" value={form.ewayBillNo} onChange={set('ewayBillNo')} maxLength={30} disabled={saved?.status === 'confirmed'} />
-              </div>
-              <DispatchButton bill={saved} ewayBillNo={form.ewayBillNo} onError={fail} onSaved={(w) => { setSaved(w); setMsg({ type: 'ok', text: `Eway bill and dispatch saved for ${w.billNo}.` }); }} />
               <div className="wbc__row"><label>Type</label><input aria-label="Type" value={direction} readOnly /></div>
               <div className="wbc__row"><label>Material Weight</label><output className="wbc__big">{fmt(saved ? saved.materialWeight : materialWeight)}</output></div>
               <div className="wbc__row"><label>Gross Weight</label><output className="wbc__big">{fmt(gross)}</output></div>
