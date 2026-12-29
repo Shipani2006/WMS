@@ -1,264 +1,263 @@
-/** Dashboard: operations overview of WMS bills and Van purchases. */
+/** Dashboard: the material flow. What was purchased, what was sold, and what is in the godowns. */
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ArrowDownRight, ArrowRight, ArrowUpRight, CheckCircle2, FileText, IndianRupee, Scale, Truck, Users } from 'lucide-react';
+import { AlertTriangle, ArrowDownRight, ArrowDownToLine, ArrowRight, ArrowUpFromLine, ArrowUpRight, Boxes, FileText, Scale } from 'lucide-react';
 import { Alert, Loader } from '../../components/ui-kit';
-import { useAuth } from '../../context/AuthContext';
 import { dashboardService } from './dashboardService';
 import './DashboardPage.css';
 
 const fmt = (n, d = 0) => Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: d });
 const tons = (kg) => fmt(kg / 1000, 1);
+const monthLabel = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { month: 'short', year: '2-digit' });
 const dmy = (iso) => (iso ? iso.split('-').reverse().join('/') : '');
 const dayMonth = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
-const SERIES = ['#408dfb', '#16a34a', '#f59e0b', '#8b5cf6', '#ec4899', '#14b8a6', '#94a3b8'];
+const SERIES = [{ key: 'purchaseKg', name: 'Purchase', color: '#1f5fbf' }, { key: 'salesKg', name: 'Sales', color: '#9db8e3' }];
 
-function greeting() {
-  const h = new Date().getHours();
-  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
-}
-
-/** Change vs the same days last month, as a small chip. */
+/** Change against the same number of days just before. */
 function Delta({ cur, prev, days }) {
-  // a % change is only meaningful when last month has a real run of days to compare with
-  if (!prev || days < 7) return <span className="kpi__note">No comparable data last month</span>;
+  // a % change is only meaningful when the earlier period has a real run of days to compare with
+  if (!prev || days < 7) return null;
   const pct = ((cur - prev) / prev) * 100;
   const up = pct >= 0;
   const Icon = up ? ArrowUpRight : ArrowDownRight;
   return (
-    <span className="kpi__delta-row">
-      <span className={`chip chip--${up ? 'up' : 'down'}`}><Icon size={13} aria-hidden="true" />{Math.abs(pct).toFixed(0)}%</span>
-      <span className="kpi__note">vs same days last month</span>
+    <span className={`delta delta--${up ? 'up' : 'down'}`} title="Against the same number of days before">
+      <Icon size={13} aria-hidden="true" />{Math.abs(pct).toFixed(0)}%
     </span>
   );
 }
 
-function Kpi({ icon: Icon, tone, label, value, unit, children }) {
+function Kpi({ icon: Icon, tone, label, value, unit, note, children }) {
   return (
     <article className={`kpi kpi--${tone}`}>
       <div className="kpi__top"><span className="kpi__label">{label}</span><span className="kpi__icon"><Icon size={18} aria-hidden="true" /></span></div>
-      <div className="kpi__value">{value}{unit && <small>{unit}</small>}</div>
-      <div className="kpi__foot">{children}</div>
+      <div className="kpi__value">{value}<small>{unit}</small>{children}</div>
+      <span className="kpi__note">{note}</span>
     </article>
   );
 }
 
-/** Area chart with gridlines, axis labels and a hover read-out. */
-function AreaChart({ data, valueKey, format, unit }) {
-  const [hover, setHover] = useState(null);
-  const W = 720; const H = 260; const L = 46; const R = 14; const T = 14; const B = 30;
-  const values = data.map((d) => d[valueKey]);
-  const rawMax = Math.max(1, ...values);
-  const step = 10 ** Math.floor(Math.log10(rawMax)) * (rawMax / 10 ** Math.floor(Math.log10(rawMax)) > 5 ? 2 : rawMax / 10 ** Math.floor(Math.log10(rawMax)) > 2 ? 1 : 0.5);
-  const max = Math.ceil(rawMax / step) * step;
-  const x = (i) => L + (i * (W - L - R)) / Math.max(1, data.length - 1);
-  const y = (v) => T + (1 - v / max) * (H - T - B);
-  const line = data.map((d, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(d[valueKey]).toFixed(1)}`).join(' ');
-  const area = `${line} L${x(data.length - 1)} ${H - B} L${x(0)} ${H - B} Z`;
-  const ticks = Array.from({ length: Math.round(max / step) + 1 }, (_, i) => i * step);
-  const h = hover != null ? data[hover] : null;
+const SHADES = ['#1f5fbf', '#0d9488', '#d97706', '#7c3aed', '#db2777', '#94a3b8'];
 
-  return (
-    <div className="achart">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${unit} per day`} onMouseLeave={() => setHover(null)}>
-        <defs>
-          <linearGradient id="dash-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#408dfb" stopOpacity="0.28" /><stop offset="1" stopColor="#408dfb" stopOpacity="0.02" /></linearGradient>
-        </defs>
-        {ticks.map((t) => (
-          <g key={t}>
-            <line x1={L} x2={W - R} y1={y(t)} y2={y(t)} className="achart__grid" />
-            <text x={L - 8} y={y(t) + 4} textAnchor="end" className="achart__tick">{format(t)}</text>
-          </g>
-        ))}
-        <path d={area} fill="url(#dash-area)" />
-        <path d={line} className="achart__line" />
-        {data.map((d, i) => (
-          <g key={d.date}>
-            {(i % 2 === 0 || i === data.length - 1) && <text x={x(i)} y={H - 9} textAnchor="middle" className="achart__tick">{dayMonth(d.date)}</text>}
-            <rect x={x(i) - (W - L - R) / data.length / 2} y={T} width={(W - L - R) / data.length} height={H - T - B} fill="transparent" onMouseEnter={() => setHover(i)} />
-          </g>
-        ))}
-        {h && (
-          <g>
-            <line x1={x(hover)} x2={x(hover)} y1={T} y2={H - B} className="achart__cursor" />
-            <circle cx={x(hover)} cy={y(h[valueKey])} r="5" className="achart__dot" />
-          </g>
-        )}
-      </svg>
-      {h && (
-        <div className="achart__tip" style={{ left: `${(x(hover) / W) * 100}%` }}>
-          <b>{dayMonth(h.date)}</b>
-          <span>{format(h[valueKey])} {unit}</span>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function Donut({ rows }) {
-  const total = rows.reduce((s, r) => s + r.kg, 0);
+/** Stock by material: the five biggest and everything else. */
+function StockDonut({ rows, total }) {
+  const rest = total - rows.reduce((s, r) => s + r.kg, 0);
+  const parts = [...rows, ...(rest > 1 ? [{ name: 'Other materials', kg: rest }] : [])].filter((r) => r.kg > 0);
+  const sum = parts.reduce((s, r) => s + r.kg, 0);
+  if (!sum) return <p className="dash__empty">No stock.</p>;
   const R = 52; const C = 2 * Math.PI * R;
-  let acc = 0;
-  if (!total) return <p className="dash__empty">No bills this month.</p>;
+  let done = 0;
   return (
     <div className="donut">
-      <svg viewBox="0 0 140 140" role="img" aria-label="Net weight by bill type">
-        <circle cx="70" cy="70" r={R} fill="none" stroke="var(--color-neutral-soft)" strokeWidth="18" />
-        {rows.map((r, i) => {
-          const len = (r.kg / total) * C;
-          const el = <circle key={r.name} cx="70" cy="70" r={R} fill="none" stroke={SERIES[i % SERIES.length]} strokeWidth="18" strokeDasharray={`${len} ${C - len}`} strokeDashoffset={-acc} transform="rotate(-90 70 70)" />;
-          acc += len;
-          return el;
+      <svg viewBox="0 0 140 140" role="img" aria-label="Stock by material">
+        {parts.map((r, i) => {
+          const len = (r.kg / sum) * C;
+          const arc = <circle key={r.name} cx="70" cy="70" r={R} fill="none" stroke={SHADES[i % SHADES.length]} strokeWidth="18" strokeDasharray={`${len} ${C - len}`} strokeDashoffset={-done} transform="rotate(-90 70 70)" />;
+          done += len;
+          return arc;
         })}
-        <text x="70" y="66" textAnchor="middle" className="donut__big">{tons(total)}</text>
-        <text x="70" y="83" textAnchor="middle" className="donut__small">tonnes</text>
+        <text x="70" y="69" textAnchor="middle" className="donut__big">{tons(total)}</text>
+        <text x="70" y="84" textAnchor="middle" className="donut__small">tonnes</text>
       </svg>
-      <ul className="donut__legend">
-        {rows.map((r, i) => (
-          <li key={r.name}><i style={{ background: SERIES[i % SERIES.length] }} /><span>{r.name}</span><b>{Math.round((r.kg / total) * 100)}%</b></li>
+      <ul>
+        {parts.map((r, i) => (
+          <li key={r.name}><i style={{ background: SHADES[i % SHADES.length] }} /><span title={r.name}>{r.name}</span><b>{Math.round((r.kg / sum) * 100)}%</b></li>
         ))}
       </ul>
     </div>
   );
 }
 
-function Locations({ rows }) {
-  const max = Math.max(1, ...rows.map((r) => r.kg));
-  if (!rows.length) return <p className="dash__empty">No bills this month.</p>;
+const MEASURES = [...SERIES, { key: 'stockKg', name: 'Stock', color: '#d97706' }];
+
+/** Purchase, sales and stock of each location, as bars on one scale. */
+function LocationBars({ rows }) {
+  const max = Math.max(1, ...rows.flatMap((r) => MEASURES.map((m) => r[m.key])));
+  if (!rows.length) return <p className="dash__empty">Nothing in this period.</p>;
   return (
-    <ul className="loc">
-      {rows.map((r, i) => (
+    <ul className="places">
+      {rows.map((r) => (
         <li key={r.name}>
-          <span className="loc__rank">{i + 1}</span>
-          <div className="loc__body">
-            <div className="loc__top"><span>{r.name}</span><b>{tons(r.kg)} t</b></div>
-            <div className="loc__track"><span style={{ width: `${(r.kg / max) * 100}%` }} /></div>
+          <span className="places__name">{r.name}</span>
+          <div className="places__bars">
+            {MEASURES.map((m) => (
+              <div key={m.key} title={`${m.name}: ${tons(r[m.key])} t`}>
+                <i style={{ width: `${Math.max(0, (r[m.key] / max) * 82)}%`, background: m.color }} />
+                <small>{tons(r[m.key])}</small>
+              </div>
+            ))}
           </div>
-          <small>{fmt(r.bills)} bills</small>
         </li>
       ))}
     </ul>
   );
 }
 
-const statusTone = (s = '') => (/paid|done|complete|closed/i.test(s) ? 'ok' : /pend|open|draft/i.test(s) ? 'warn' : 'muted');
+/** The five biggest, each with a bar against the first. */
+function TopList({ title, note, rows }) {
+  const max = Math.max(1, ...rows.map((r) => r.kg));
+  return (
+    <section className="panel">
+      <div className="panel__head"><h2>{title}</h2><span className="panel__note">{note}</span></div>
+      {rows.length === 0 ? <p className="dash__empty">Nothing yet.</p> : (
+        <ol className="top">
+          {rows.map((r) => (
+            <li key={r.name}>
+              <div className="top__row"><span title={r.name}>{r.name}</span><b>{tons(r.kg)} t</b></div>
+              <div className="top__track"><i style={{ width: `${Math.max(0, (r.kg / max) * 100)}%` }} /></div>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
 
-export default function DashboardPage() {
-  const { user } = useAuth();
-  const [d, setD] = useState(null);
-  const [error, setError] = useState('');
-  const [metric, setMetric] = useState('kg');
-
-  useEffect(() => {
-    dashboardService.get().then(setD).catch((e) => setError(e?.response?.data?.message || 'Could not load the dashboard.'));
-  }, []);
-
-  const monthName = useMemo(() => (d ? new Date(`${d.asOf}T00:00:00`).toLocaleString('en-IN', { month: 'long', year: 'numeric' }) : ''), [d]);
-
-  if (error) return <div className="dash"><Alert tone="danger">{error}</Alert></div>;
-  if (!d) return <div className="dash"><Loader /></div>;
-
-  const first = (user?.name || '').split(' ')[0];
-  const tl = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+/** Purchase and Sales bars per day on one scale, with a hover read-out. */
+function FlowChart({ data, byMonth }) {
+  const label = byMonth ? monthLabel : dayMonth;
+  // about ten axis labels, whatever the period
+  const every = Math.max(1, Math.ceil(data.length / 7));
+  const [hover, setHover] = useState(null);
+  const W = 640; const H = 330; const L = 46; const R = 8; const T = 8; const B = 26;
+  const rawMax = Math.max(1000, ...data.flatMap((d) => SERIES.map((s) => d[s.key])));
+  const unit = 10 ** Math.floor(Math.log10(rawMax));
+  const step = unit * (rawMax / unit > 5 ? 2 : rawMax / unit > 2 ? 1 : 0.5);
+  const max = Math.ceil(rawMax / step) * step;
+  const slot = (W - L - R) / data.length;
+  const bar = Math.min(34, slot * 0.34);
+  const y = (v) => T + (1 - v / max) * (H - T - B);
+  const ticks = Array.from({ length: Math.round(max / step) + 1 }, (_, i) => i * step);
+  const h = hover != null ? data[hover] : null;
 
   return (
-    <div className="dash">
+    <div className="chart">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Purchase and sales weight over the period" onMouseLeave={() => setHover(null)}>
+        {ticks.map((t) => (
+          <g key={t}>
+            <line x1={L} x2={W - R} y1={y(t)} y2={y(t)} className="chart__grid" />
+            <text x={L - 8} y={y(t) + 4} textAnchor="end" className="chart__tick">{`${fmt(t / 1000, 1)} t`}</text>
+          </g>
+        ))}
+        {data.map((d, i) => (
+          <g key={d.date} onMouseEnter={() => setHover(i)}>
+            <rect x={L + i * slot} y={T} width={slot} height={H - T - B} className={hover === i ? 'chart__slot is-on' : 'chart__slot'} />
+            {SERIES.map((s, n) => <rect key={s.key} x={L + i * slot + slot / 2 + (n - 1) * bar} y={y(d[s.key])} width={bar} height={H - B - y(d[s.key])} fill={s.color} />)}
+            {(data.length - 1 - i) % every === 0 && <text x={L + i * slot + slot / 2} y={H - 8} textAnchor="middle" className="chart__tick">{label(d.date)}</text>}
+          </g>
+        ))}
+      </svg>
+      {h && (
+        <div className="chart__tip" style={{ left: `${Math.min(92, Math.max(8, ((L + (hover + 0.5) * slot) / W) * 100))}%` }}>
+          <b>{label(h.date)}</b>
+          {SERIES.map((s) => <span key={s.key}>{s.name}: {fmt(h[s.key])} kg</span>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function DashboardPage() {
+  const [d, setD] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(true);
+  const [locations, setLocations] = useState([]);
+  const [filter, setFilter] = useState({ from: '', to: '', locationId: '' });
+
+  useEffect(() => { dashboardService.locations().then(setLocations).catch(() => {}); }, []);
+
+  useEffect(() => {
+    let current = true; // a slower, older answer must not replace a newer one
+    setBusy(true); setError('');
+    dashboardService.get(Object.fromEntries(Object.entries(filter).filter(([, v]) => v)))
+      .then((data) => { if (current) setD(data); })
+      .catch((e) => { if (current) setError(e?.response?.data?.message || 'Could not load the dashboard.'); })
+      .finally(() => { if (current) setBusy(false); });
+    return () => { current = false; };
+  }, [filter]);
+
+  if (!d) return <div className="dash">{error ? <Alert tone="danger">{error}</Alert> : <Loader />}</div>;
+
+  const set = (key) => (e) => setFilter((f) => ({ ...f, [key]: e.target.value }));
+  const bad = d.weightMismatches || [];
+  const range = `${dmy(d.from)} to ${dmy(d.to)}`;
+  const stock = d.stock.looseKg + d.stock.baleKg;
+  const byMonth = d.trend.length > 1 && d.trend.every((t) => t.date.endsWith('-01'));
+  const changed = filter.from || filter.to || filter.locationId;
+
+  return (
+    <div className="dash" aria-busy={busy}>
       <header className="dash__head">
         <div>
-          <h1>{greeting()}{first ? `, ${first}` : ''}</h1>
-          <p>{tl(d.asOf)} · operations overview</p>
+          <h1>Dashboard</h1>
+          <p>{range}</p>
         </div>
         <div className="dash__actions">
-          <Link to="/wms" className="btn-soft"><Scale size={16} aria-hidden="true" />Weighment</Link>
-          <Link to="/wms-trans/reports/summary" className="btn-solid">Reports<ArrowRight size={16} aria-hidden="true" /></Link>
+          <Link to="/wms" className="dash__btn"><Scale size={16} aria-hidden="true" />Weighment</Link>
+          <Link to="/wms-trans/reports/summary" className="dash__btn dash__btn--primary">Reports<ArrowRight size={16} aria-hidden="true" /></Link>
         </div>
       </header>
 
+      <form className="dash__filter" aria-label="Filter" onSubmit={(e) => e.preventDefault()}>
+        <label>From<input type="date" value={filter.from || d.from} max={filter.to || d.to} onChange={set('from')} /></label>
+        <label>To<input type="date" value={filter.to || d.to} min={filter.from || d.from} onChange={set('to')} /></label>
+        <label>Location
+          <select value={filter.locationId} onChange={set('locationId')}>
+            <option value="">All locations</option>
+            {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+          </select>
+        </label>
+        {changed && <button type="button" className="dash__btn" onClick={() => setFilter({ from: '', to: '', locationId: '' })}>Reset</button>}
+        {busy && <span className="panel__note">Loading…</span>}
+      </form>
+
+      {error && <Alert tone="danger">{error}</Alert>}
+
+      {/* shown only when something needs attention */}
+      {bad.length > 0 && (
+        <section className="dash__alert" aria-label="Weight check" role="alert">
+          <AlertTriangle size={18} aria-hidden="true" />
+          <div><b>{bad.length} bill{bad.length === 1 ? '' : 's'} where gross &minus; tare does not match the material weights</b>
+            <ul>{bad.map((b) => <li key={b.billNo}>{b.billNo}: net {fmt(b.netWeight)} kg, materials {fmt(b.itemsTotal)} kg ({b.difference > 0 ? '+' : ''}{fmt(b.difference)} kg)</li>)}</ul></div>
+        </section>
+      )}
+
       <section className="dash__kpis" aria-label="Key figures">
-        <Kpi icon={Scale} tone="blue" label="Net weight · this month" value={tons(d.month.kg)} unit="t">
-          <Delta cur={d.month.kg} prev={d.prevMonth.kg} days={d.prevMonth.days} />
+        <Kpi icon={ArrowDownToLine} tone="blue" label="Purchased" value={tons(d.period.purchase.kg)} unit="t" note={`${fmt(d.period.purchase.bills)} bills`}>
+          <Delta cur={d.period.purchase.kg} prev={d.previous.purchase.kg} days={d.previous.days} />
         </Kpi>
-        <Kpi icon={FileText} tone="green" label="Bills · this month" value={fmt(d.month.bills)}>
-          <Delta cur={d.month.bills} prev={d.prevMonth.bills} days={d.prevMonth.days} />
+        <Kpi icon={ArrowUpFromLine} tone="green" label="Sold" value={tons(d.period.sales.kg)} unit="t" note={`${fmt(d.period.sales.bills)} bills`}>
+          <Delta cur={d.period.sales.kg} prev={d.previous.sales.kg} days={d.previous.days} />
         </Kpi>
-        <Kpi icon={FileText} tone="violet" label="Today" value={fmt(d.today.bills)} unit="bills">
-          <span className="kpi__note">{tons(d.today.kg)} t net weight</span>
-        </Kpi>
-        {/* A van card reading Rs 0 over "0 sheets" tells nobody anything; it earns
-            its place on the row only once vans have actually run. */}
-        {d.van.profit !== null && (d.van.submittedSheets > 0 || d.van.openOrders > 0) && (
-          <Kpi icon={IndianRupee} tone={d.van.profit < 0 ? 'red' : 'amber'} label="Van profit · this month" value={`₹${fmt(d.van.profit)}`}>
-            <span className="kpi__note">{fmt(d.van.submittedSheets)} sheets · {fmt(d.van.kgs / 1000, 1)} t</span>
-          </Kpi>
-        )}
+        <Kpi icon={Boxes} tone="violet" label="Stock in hand" value={tons(stock)} unit="t" note={`Loose ${tons(d.stock.looseKg)} t · Bales ${tons(d.stock.baleKg)} t`} />
+        <Kpi icon={FileText} tone="amber" label="Total bills" value={fmt(d.period.purchase.bills + d.period.sales.bills)} unit="" note="Purchase and sales" />
       </section>
 
-      <section className="dash__strip" aria-label="Quick counts">
-        <div><Truck size={16} aria-hidden="true" /><span>Open van orders</span><b>{fmt(d.van.openOrders)}</b></div>
-        <div><FileText size={16} aria-hidden="true" /><span>Van sheets in draft</span><b>{fmt(d.van.draftSheets)}</b></div>
-        <div><Users size={16} aria-hidden="true" /><span>Active vendors</span><b>{fmt(d.partners.vendors)}</b></div>
-        <div><Users size={16} aria-hidden="true" /><span>Active customers</span><b>{fmt(d.partners.customers)}</b></div>
+      <div className="dash__split">
+        <section className="panel">
+          <div className="panel__head">
+            <h2>Purchase and sales</h2>
+            <ul className="legend">{SERIES.map((s) => <li key={s.key}><i style={{ background: s.color }} />{s.name}</li>)}</ul>
+          </div>
+          <FlowChart data={d.trend} byMonth={byMonth} />
+        </section>
+        <section className="panel">
+          <div className="panel__head"><h2>Stock by material</h2><span className="panel__note">As on {dmy(d.to)}</span></div>
+          <StockDonut rows={d.topStock} total={stock} />
+        </section>
+      </div>
+
+      <section className="panel">
+        <div className="panel__head">
+          <h2>Locations (tonnes)</h2>
+          <ul className="legend">{MEASURES.map((m) => <li key={m.key}><i style={{ background: m.color }} />{m.name}</li>)}</ul>
+        </div>
+        <LocationBars rows={d.byLocation} />
       </section>
 
-      {(() => {
-        const bad = d.weightMismatches || [];
-        return bad.length > 0 ? (
-          <section className="dash__check is-bad" aria-label="Weight check" role="alert">
-            <AlertTriangle size={18} aria-hidden="true" />
-            <div><b>{bad.length} bill{bad.length === 1 ? '' : 's'} where gross &minus; tare does not match the material weights</b>
-              <ul>{bad.map((b) => <li key={b.billNo}>{b.billNo}: net {fmt(b.netWeight)} kg, materials {fmt(b.itemsTotal)} kg ({b.difference > 0 ? '+' : ''}{fmt(b.difference)} kg)</li>)}</ul></div>
-          </section>
-        ) : (
-          <section className="dash__check is-ok" aria-label="Weight check"><CheckCircle2 size={18} aria-hidden="true" /><div><b>Weight check passed</b> &middot; every bill's net weight matches its material weights.</div></section>
-        );
-      })()}
-
-      <div className="dash__grid">
-        <section className="panel panel--wide">
-          <div className="panel__head">
-            <div><h2>{metric === 'kg' ? 'Net weight' : 'Bills'} · last 14 days</h2><p>{metric === 'kg' ? 'Tonnes received and dispatched per day' : 'Number of bills raised per day'}</p></div>
-            <div className="seg" role="tablist">
-              <button type="button" role="tab" aria-selected={metric === 'kg'} className={metric === 'kg' ? 'is-on' : ''} onClick={() => setMetric('kg')}>Weight</button>
-              <button type="button" role="tab" aria-selected={metric === 'bills'} className={metric === 'bills' ? 'is-on' : ''} onClick={() => setMetric('bills')}>Bills</button>
-            </div>
-          </div>
-          {metric === 'kg'
-            ? <AreaChart data={d.trend} valueKey="kg" format={(v) => `${fmt(v / 1000, 0)}t`} unit="kg" />
-            : <AreaChart data={d.trend} valueKey="bills" format={(v) => fmt(v)} unit="bills" />}
-        </section>
-
-        <section className="panel">
-          <div className="panel__head"><div><h2>By bill type</h2><p>{monthName}</p></div></div>
-          <Donut rows={d.byType} />
-        </section>
-
-        <section className="panel">
-          <div className="panel__head"><div><h2>Top locations</h2><p>Net weight, {monthName}</p></div></div>
-          <Locations rows={d.byLocation} />
-        </section>
-
-        <section className="panel panel--wide">
-          <div className="panel__head">
-            <div><h2>Recent bills</h2><p>Latest {d.recent.length} across all locations</p></div>
-            <Link to="/wms-trans/reports/detail" className="panel__link">View all<ArrowRight size={14} aria-hidden="true" /></Link>
-          </div>
-          <div className="dash__table-wrap">
-            <table className="dtable">
-              <thead><tr><th>Bill no</th><th>Type / location</th><th>Party</th><th className="r">Net (kg)</th><th>Status</th></tr></thead>
-              <tbody>
-                {d.recent.map((r) => (
-                  <tr key={r.billNo}>
-                    <td><b>{r.billNo}</b><small>{dmy(r.billDate)} · {r.vehicleNo}</small></td>
-                    <td><b>{r.pType}</b><small>{r.location}</small></td><td className="ell" title={r.partyName}>{r.partyName}</td>
-                    <td className="r">{fmt(r.netWeight, 2)}</td>
-                    <td><span className={`pill pill--${statusTone(r.status)}`}>{r.status || '—'}</span></td>
-                  </tr>
-                ))}
-                {d.recent.length === 0 && <tr><td colSpan={5} className="dash__empty">No bills yet.</td></tr>}
-              </tbody>
-            </table>
-          </div>
-        </section>
+      <div className="dash__two">
+        <TopList title="Top suppliers" note={range} rows={d.topSuppliers} />
+        <TopList title="Top customers" note={range} rows={d.topCustomers} />
       </div>
     </div>
   );

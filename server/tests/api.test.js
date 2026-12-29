@@ -36,10 +36,9 @@ authed('login returns a token and user; /auth/me matches', async () => {
 authed('dashboard: shape and sane numbers', async () => {
   const r = await call('GET', '/wms-trans/dashboard', { token }); assert.equal(r.status, 200); envelope(r);
   const d = r.json.data;
-  for (const k of ['asOf', 'today', 'month', 'prevMonth', 'trend', 'byLocation', 'byType', 'recent', 'van', 'partners']) assert.ok(k in d, `has ${k}`);
-  assert.equal(d.trend.length, 14, '14 days of trend'); assert.ok(d.trend.every((t) => t.bills >= 0 && t.kg >= 0));
-  assert.ok(d.month.bills >= d.today.bills); assert.ok(d.recent.length <= 8);
-  assert.ok(d.trend.at(-1).date === d.asOf, 'trend ends today');
+  for (const k of ['from', 'to', 'period', 'previous', 'trend', 'byLocation', 'stock', 'van']) assert.ok(k in d, `has ${k}`);
+  assert.ok(d.trend.every((t) => t.purchaseKg >= 0 && t.salesKg >= 0));
+  assert.equal(d.trend[0].date, d.from); assert.equal(d.trend.at(-1).date, d.to);
 });
 
 authed('van options list locations, vendors, vans, items and material types', async () => {

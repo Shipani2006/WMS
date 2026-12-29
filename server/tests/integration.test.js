@@ -31,15 +31,28 @@ test('no password is stored in plain text', async () => {
 
 test('dashboard and Reports agree (same bill source)', async () => {
   const d = await getDashboard(); const now = new Date();
-  const from = iso(new Date(now.getFullYear(), now.getMonth(), 1));
-  const { items } = await listBills({ from, to: d.asOf });
-  assert.equal(items.length, d.month.bills, 'month bill count');
-  const kg = items.reduce((s, r) => s + r.netWeight, 0);
-  assert.ok(Math.abs(kg - d.month.kg) < 0.5, `month net weight ${kg} vs ${d.month.kg}`);
-  const todays = items.filter((r) => r.billDate === d.asOf);
-  assert.equal(todays.length, d.today.bills, 'today bill count');
-  assert.equal(d.byLocation.reduce((s, r) => s + r.bills, 0), d.month.bills, 'location breakdown adds up');
-  assert.equal(d.byType.reduce((s, r) => s + r.bills, 0), d.month.bills, 'type breakdown adds up');
+  const { items } = await listBills({ from: d.from, to: d.to });
+  // Purchase bills bring material in; Sales bills and Delivery Chalans take it out
+  const sides = { purchase: (r) => r.pType.startsWith('Purchase'), sales: (r) => r.pType.startsWith('Sales') || r.pType === 'Delivery Chalan' };
+  for (const [side, is] of Object.entries(sides)) {
+    const rows = items.filter(is);
+    assert.equal(rows.length, d.period[side].bills, `period ${side} bill count`);
+    const kg = rows.reduce((s, r) => s + r.netWeight, 0);
+    assert.ok(Math.abs(kg - d.period[side].kg) < 0.5, `period ${side} weight ${kg} vs ${d.period[side].kg}`);
+    const byPlace = d.byLocation.reduce((s, r) => s + r[`${side}Kg`], 0);
+    assert.ok(Math.abs(byPlace - d.period[side].kg) < 0.5, `${side} by location adds up`);
+  }
+  const stock = d.byLocation.reduce((s, r) => s + r.stockKg, 0);
+  assert.ok(Math.abs(stock - d.stock.looseKg - d.stock.baleKg) < 0.5, 'stock by location adds up');
+});
+
+test('dashboard filters by period and location', async () => {
+  const d = await getDashboard({ from: '2026-12-01', to: '2026-12-10', locationId: '2' });
+  assert.equal(d.trend.length, 10); assert.ok(d.byLocation.length <= 1, 'one location only');
+  const year = await getDashboard({ from: '2026-01-01', to: '2026-12-31' });
+  assert.equal(year.trend.length, 12, 'a long period is grouped by month');
+  await assert.rejects(getDashboard({ from: '2026-12-10', to: '2026-12-01' }));
+  await assert.rejects(getDashboard({ from: 'abc' }));
 });
 
 test('van: detail report equals the sum in the monthly report', async () => {

@@ -40,7 +40,7 @@ router.param('id', (_req, res, next, id) => (/^\d+$/.test(id) ? next() : res.sta
 
 // ---- Dashboard (every role)
 router.get('/dashboard', asyncHandler(async (req, res) => {
-  const data = await dashboard.getDashboard({ locationId: req.user.scopeLocation });
+  const data = await dashboard.getDashboard(req.query); // a location user's locationId is already forced above
   // van profit / loss is not for the entry-only (godown) role
   if (req.user.role === ROLES.GODOWN) data.van = { openOrders: data.van.openOrders, draftSheets: data.van.draftSheets, profit: null };
   return sendSuccess(res, { data });
