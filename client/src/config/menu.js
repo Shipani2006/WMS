@@ -34,6 +34,8 @@ import { emptyTab } from '../modules/wms-trans/pages/EmptyTab';
 import { SHEET_MENU } from '../modules/wms-trans/sheets/sheetMenu';
 
 const EVERYONE = Object.values(ROLES);
+/** Everyone but the godown person, who works only on the WMS (weighbridge) page. */
+const OFFICE = EVERYONE.filter((r) => r !== ROLES.GODOWN);
 
 /** The 3 sidebar tabs, in order. */
 export const SECTIONS = [
@@ -43,7 +45,7 @@ export const SECTIONS = [
 ];
 
 export const MENU = [
-  { key: 'dashboard', section: 'dashboard', label: 'Dashboard', path: '/dashboard', roles: EVERYONE, component: DashboardPage },
+  { key: 'dashboard', section: 'dashboard', label: 'Dashboard', path: '/dashboard', roles: OFFICE, component: DashboardPage },
   { key: 'wms', section: 'wms', label: 'WMS', path: '/wms', roles: EVERYONE, component: WmsPage },
 
   // ---- WMS Trans: the tabs of the old WMS Trans app, built one at a time ----------------------
@@ -69,7 +71,8 @@ export const MENU = [
   { key: 'report-delete-bale', section: 'trans', group: 'Reports', label: 'Delete Bale', path: '/wms-trans/reports/delete-bale', roles: [ROLES.ADMIN, ROLES.HEAD], component: DeleteBalePage },
   { key: 'report-activity-log', section: 'trans', group: 'Reports', label: 'Activity Log Report', path: '/wms-trans/reports/activity-log-report', roles: EVERYONE, component: ActivityLogReportPage },
   ...SHEET_MENU, // Print, Load Sheet, Van, Stock Available For Sale (WMS developer)
-];
+// no WMS Trans page is for the godown person, whatever its own list says
+].map((item) => (item.section === 'trans' ? { ...item, roles: item.roles.filter((r) => r !== ROLES.GODOWN) } : item));
 
 /** Pages the given role may open. */
 export function getMenuForRole(role) {

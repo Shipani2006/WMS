@@ -31,6 +31,8 @@ import * as dashboard from './dashboard.service.js';
 
 const router = Router();
 router.use(authenticate);
+// WMS Trans and the dashboard are office work: the godown person only has the weighbridge (/api/wms).
+router.use(authorize(ROLES.ADMIN, ROLES.HEAD, ROLES.SUPERVISOR));
 // A person from User Master works at one location: every report and the dashboard are limited to it.
 router.use((req, _res, next) => { if (req.user?.scopeLocation) req.query.locationId = String(req.user.scopeLocation); next(); });
 // Every :id in this module is a number; anything else is simply not found (not a database error).

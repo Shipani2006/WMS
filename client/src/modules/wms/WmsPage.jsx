@@ -1,7 +1,9 @@
 /** WMS - Weighbridge management, laid out like the weighbridge desktop app. Owned by the WMS developer. */
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Home, LogOut, Scale } from 'lucide-react';
+import { Home, KeyRound, LogOut, Scale } from 'lucide-react';
+import ChangePassword from '../../components/layout/ChangePassword';
+import { ROLES } from '../../config/roles';
 import { useAuth } from '../../context/AuthContext';
 import ConversionEntry from './ConversionEntry';
 import PurchaseNetEntry from './PurchaseNetEntry';
@@ -26,6 +28,7 @@ export default function WmsPage() {
   const [view, setView] = useState('home'); // 'home' or a SCREENS key
   const [open, setOpen] = useState(false);
   const menuRef = useRef(null);
+  const [changing, setChanging] = useState(false);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -57,10 +60,12 @@ export default function WmsPage() {
       <div className="deskapp__title">WeightBridge Management Bhosari- pune</div>
       <div className="deskapp__bar">
         {/* the sidebar is hidden on this page, so this is the way back to the dashboard and WMS Trans */}
-        <button type="button" className="deskapp__tool deskapp__tool--home" onClick={() => navigate('/dashboard')}>
-          <Home size={20} aria-hidden="true" />
-          <span>HOME</span>
-        </button>
+        {user?.role !== ROLES.GODOWN && (
+          <button type="button" className="deskapp__tool deskapp__tool--home" onClick={() => navigate('/dashboard')}>
+            <Home size={20} aria-hidden="true" />
+            <span>HOME</span>
+          </button>
+        )}
         <div className="deskapp__menu" ref={menuRef}>
           <button type="button" className={`deskapp__tool deskapp__tool--weigh${open ? ' is-open' : ''}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
             <Scale size={20} aria-hidden="true" />
@@ -76,6 +81,11 @@ export default function WmsPage() {
             </ul>
           )}
         </div>
+        {/* there is no top bar on this page, so the password button lives here */}
+        <button type="button" className="deskapp__tool deskapp__tool--home" onClick={() => setChanging(true)}>
+          <KeyRound size={20} aria-hidden="true" />
+          <span>PASSWORD</span>
+        </button>
         <button type="button" className="deskapp__tool deskapp__tool--out" onClick={() => { logout(); navigate('/login', { replace: true }); }}>
           <LogOut size={20} aria-hidden="true" />
           <span>LOG OUT</span>
@@ -91,6 +101,7 @@ export default function WmsPage() {
           </section>
         )}
       </div>
+      {changing && <ChangePassword onClose={() => setChanging(false)} onChanged={() => { window.alert('Password changed. Sign in with the new password.'); logout(); navigate('/login', { replace: true }); }} />}
 
     </div>
   );
