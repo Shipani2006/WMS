@@ -48,6 +48,11 @@ router.get('/weighbridge/reading', asyncHandler(async (req, res) => {
 }));
 
 router.get('/weighbridge/photo/:token/:leg/:camera', asyncHandler(async (req, res) => {
+  // once saved on a bill, a location user sees the photo only if the bill is of their own location
+  if (req.user.scopeLocation) {
+    const billNo = await photos.billNoOfToken(req.params.token);
+    if (billNo && !billNo.startsWith(`${service.LOCATION_CODES[req.user.scopeLocation]}/`)) return res.status(404).json({ success: false, message: 'Photo not found.' });
+  }
   const buf = await photos.readPhoto(req.params.token, req.params.leg, req.params.camera);
   res.set('content-type', buf.contentType || 'image/jpeg');
   res.set('cache-control', 'private, max-age=86400');

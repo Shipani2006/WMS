@@ -162,6 +162,15 @@ export async function photosOfWeighment(weighmentId, { inline = false } = {}) {
   return out;
 }
 
+/** The bill these shots are saved on, or '' while the entry is still open on the screen. */
+export async function billNoOfToken(token) {
+  const [[row]] = await pool.query(
+    'SELECT w.bill_no AS billNo FROM wms_weighment_photos p JOIN wms_weighments w ON w.id = p.weighment_id WHERE p.capture_token = ? LIMIT 1',
+    [token]
+  );
+  return row?.billNo || '';
+}
+
 /** Read one file back. The path is rebuilt from the row, never from the URL. */
 export async function readPhoto(token, leg, camera) {
   const [[row]] = await pool.query(
