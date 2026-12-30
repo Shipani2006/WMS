@@ -91,9 +91,15 @@ export async function createConversion(input, req) {
       }
     }
     const prefix = `${loc.code}/ASM/${financialYear()}/`;
+    // the counter only goes up, so the number of a deleted conversion is not given to another one
     const [[m]] = await conn.query(
       "SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(bill_no, '/', -1) AS UNSIGNED)), 0) AS mx FROM wms_trans_bale_conversions WHERE bill_no LIKE ?", [`${prefix}%`]);
-    const billNo = `${prefix}${String(Number(m.mx) + 1).padStart(4, '0')}`;
+    await conn.query('INSERT IGNORE INTO wms_bill_counters (prefix, last_no) VALUES (?, 0)', [prefix]);
+    const [[ctr]] = await conn.query('SELECT last_no FROM wms_bill_counters WHERE prefix = ? FOR UPDATE', [prefix]);
+    // starts from the highest number already used, so a database that has conversions from before keeps its series
+    const nextNo = Math.max(Number(ctr.last_no), Number(m.mx)) + 1;
+    await conn.query('UPDATE wms_bill_counters SET last_no = ? WHERE prefix = ?', [nextNo, prefix]);
+    const billNo = `${prefix}${String(nextNo).padStart(4, '0')}`;
     const [r] = await conn.query(
       "INSERT INTO wms_trans_bale_conversions (bill_no, location_id, bill_date, from_material, to_material, bale_count, weight, status) VALUES (?, ?, DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+05:30')), ?, ?, 1, ?, 'Open')",
       [billNo, loc.id, fromText, toMaterial, total]

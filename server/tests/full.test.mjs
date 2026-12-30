@@ -346,6 +346,10 @@ t('loose stock goes down', (await stockOf(material)) === c0 - 50, await stockOf(
 t('bale stock goes up', (await stockOf(BALE)) === b0 + 50, await stockOf(BALE));
 await expect('conversion deleted', 'DELETE', `/wms/conversions/${conv.d?.id}`, undefined, admin, 200);
 t('deleting it restores both', (await stockOf(material)) === c0 && (await stockOf(BALE)) === b0);
+// F4: the number of a deleted conversion is never handed to another one
+const conv2 = await expect('conversion saved again', 'POST', '/wms/conversions', cvBody(), admin, 201);
+t('F4: the deleted conversion number is not used again', conv2.d?.billNo && conv2.d.billNo !== conv.d?.billNo, `${conv.d?.billNo} then ${conv2.d?.billNo}`);
+await call('DELETE', `/wms/conversions/${conv2.d?.id}`, undefined, admin);
 
 /* ------------------------------------------------------------ 13. masters */
 cat = 'masters';
