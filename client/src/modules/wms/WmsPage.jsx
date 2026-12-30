@@ -5,6 +5,7 @@ import { Home, KeyRound, LogOut, Scale } from 'lucide-react';
 import ChangePassword from '../../components/layout/ChangePassword';
 import { ROLES } from '../../config/roles';
 import { useAuth } from '../../context/AuthContext';
+import BaleScan from './BaleScan';
 import ConversionEntry from './ConversionEntry';
 import PurchaseNetEntry from './PurchaseNetEntry';
 import SalesOrderEntry from './SalesOrderEntry';
@@ -18,6 +19,7 @@ const SCREENS = [
   { key: 'conversion', label: 'Conversion', needsMoney: true, render: () => <ConversionEntry /> },
   { key: 'sales', label: 'Sales', render: () => <SalesOrderEntry /> },
   { key: 'purchase', label: 'Purchase(Net Entry)', render: () => <PurchaseNetEntry /> },
+  { key: 'bales', label: 'Bale Scan', render: () => <BaleScan /> },
 ];
 
 const SHORTCUTS = { F1: 'F1', F2: 'F2', F3: 'F3', F5: 'F5', F7: 'F7', F8: 'F8', F9: 'F9' };

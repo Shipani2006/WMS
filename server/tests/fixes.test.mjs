@@ -82,7 +82,12 @@ try {
   t('weighment saved', ok.s === 201, ok.s + ' ' + ok.m);
   if ((ok.d?.id)) made.weighments.push(ok.d.id);
   const okNo = ok.d?.billNo || '';
-  const gw = await post({ vehicleNumber: 'FIX 01 AA 0009' }, await login('fix_godown', 'NewPass#2026x'));
+  // a godown person cannot type a weight: it is read off the bridge first (simulated in a test run)
+  const gdToken = await login('fix_godown', 'NewPass#2026x');
+  const photoToken = 'e'.repeat(32);
+  const read = async (leg, q) => (await call('GET', `/wms/weighbridge/reading?bridge=Weighment%20One&leg=${leg}&token=${photoToken}&${q}`, null, gdToken)).d?.weight;
+  const grossWeight = await read('Load', 'above=0');
+  const gw = await post({ vehicleNumber: 'FIX 01 AA 0009', grossWeight, tareWeight: await read('Empty', `below=${grossWeight}`), photoToken, items: [{ materialId: mat.id, materialName: mat.name, rate: 10 }] }, gdToken);
   if (gw.d?.id) made.weighments.push(gw.d.id);
   t('entry-only (godown) user can save a weighment', gw.s === 201, gw.s + ' ' + gw.m);
   t('#24 bill number starts BH/GP for a purchase', /^BH\/GP\/\d{4}\/\d+$/.test(okNo), okNo);
@@ -370,7 +375,7 @@ try {
 
   // R16: sale order billing, blank van boxes, activity order
   const [so] = await pool.query("INSERT INTO wms_sale_orders (order_no, order_date, party_id, status) VALUES ('FIX/SO/R16', CURDATE(), ?, 'open')", [vendor.id]);
-  await pool.query('INSERT INTO wms_sale_order_items (sale_order_id, material_id, item_name, qty) VALUES (?, 1, ?, 100)', [so.insertId, mat.name]);
+  await pool.query('INSERT INTO wms_sale_order_items (sale_order_id, material_id, item_name, qty) VALUES (?, 1, ?, 100000)', [so.insertId, mat.name]);
   const soBill = () => post({ saleOrderId: so.insertId, vehicleNumber: 'FIX 03 SO 0001', allowShortage: true, items: [{ materialName: mat.name, materialWeight: 20000 }] });
   const s1 = await soBill(); if (s1.d?.id) made.weighments.push(s1.d.id);
   t('R16-1 a sale order bill carries its order number', s1.s === 201 && s1.d?.saleOrderNo === 'FIX/SO/R16', s1.s + ' ' + s1.m);
@@ -392,7 +397,7 @@ try {
 
   // R17: sale orders can be made and billed; van orders stay in the godown user's own location
   const [[cust]] = await pool.query("SELECT id, party_name FROM wms_business_partners WHERE status = 'Active' AND party_type = 'Customer' LIMIT 1");
-  const newSo = await call('POST', '/wms/sale-orders', { partnerId: cust.id, orderDate: today, items: [{ materialName: mat.name, qty: 100 }] }, admin);
+  const newSo = await call('POST', '/wms/sale-orders', { partnerId: cust.id, orderDate: today, items: [{ materialName: mat.name, qty: 100000 }] }, admin);
   t('R17-1 a sale order can be created', newSo.s === 201 && /^SO\/\d{4}\/\d{4}$/.test(newSo.d?.orderNo), newSo.s + ' ' + newSo.m);
   const b17 = await post({ saleOrderId: newSo.d?.id, vehicleNumber: 'FIX 03 SO 0017', allowShortage: true, items: [{ materialName: mat.name, materialWeight: 20000 }] });
   if (b17.d?.id) made.weighments.push(b17.d.id);

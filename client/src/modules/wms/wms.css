@@ -673,3 +673,11 @@ h1.wbc__crumb { margin: 0 0 6px; }
 .wbc__details .wbc__table td { padding: 2px 4px; white-space: nowrap; }
 .wbc__details .wbc__table input { width: 100%; min-width: 54px; max-width: 72px; font-size: 12px; padding: 1px 3px; }
 .wbc__details .wbc__table .wbc__icon { padding: 1px; }
+
+/* The Weighbridge PC box, shown only when there is more than one to choose from. */
+.wbc__station { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); }
+.wbc__station select { min-height: 32px; }
+
+/* A bill made from a simulated weight must never pass for a real one, on screen or paper. */
+.wbc__testbill { margin: 0 0 var(--space-3); padding: 6px 10px; border: 2px solid #b00020; color: #b00020; font-weight: 800; text-align: center; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.wbc__testtag { margin-left: 6px; padding: 0 4px; border: 1px solid #b00020; border-radius: 3px; color: #b00020; font-size: 10px; }

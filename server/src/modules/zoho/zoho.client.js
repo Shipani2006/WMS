@@ -2,8 +2,8 @@
  * A small read-only Zoho Books client.
  *
  * Zoho's access tokens last an hour, so the refresh token is exchanged for one
- * and it is held in memory until shortly before it expires. Nothing here writes
- * to Books: the only calls are GETs against the sales order list.
+ * and it is held in memory until shortly before it expires. The only write is
+ * post(), used by zoho.posting.service.js when posting is switched on.
  */
 import { env } from '../../config/env.js';
 import { AppError } from '../../utils/AppError.js';
@@ -65,12 +65,27 @@ export function resetToken() {
   cached = { token: '', expiresAt: 0 };
 }
 
-async function get(path, params = {}) {
+export async function get(path, params = {}) {
   const z = env.zoho;
   const token = await accessToken();
   const qs = new URLSearchParams({ organization_id: z.organizationId, ...params });
   const { ok, status, body } = await fetchJson(`${z.apiDomain}/books/v3${path}?${qs}`, {
     headers: { Authorization: `Zoho-oauthtoken ${token}` },
+  });
+  if (status === 401) { resetToken(); throw new AppError('Zoho Books rejected the token.', 502); }
+  if (!ok) throw new AppError(`Zoho Books returned ${status}: ${body.message || 'unexpected answer'}`, 502);
+  return body;
+}
+
+/** Create a record in Books. Needs a refresh token with the matching CREATE scope. */
+export async function post(path, data) {
+  const z = env.zoho;
+  const token = await accessToken();
+  const qs = new URLSearchParams({ organization_id: z.organizationId });
+  const { ok, status, body } = await fetchJson(`${z.apiDomain}/books/v3${path}?${qs}`, {
+    method: 'POST',
+    headers: { Authorization: `Zoho-oauthtoken ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
   });
   if (status === 401) { resetToken(); throw new AppError('Zoho Books rejected the token.', 502); }
   if (!ok) throw new AppError(`Zoho Books returned ${status}: ${body.message || 'unexpected answer'}`, 502);

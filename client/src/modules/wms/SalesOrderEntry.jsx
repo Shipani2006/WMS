@@ -5,6 +5,7 @@ import WeighmentSlip from './WeighmentSlip';
 import { wmsService } from './wmsService';
 import { getErrorMessage } from '../../services/api';
 import { useHistory } from './useHistory';
+import { newToken, TestMark, useStation } from './weighbridge';
 import { useAuth } from '../../context/AuthContext';
 import './wms.css';
 
@@ -28,6 +29,8 @@ export default function SalesOrderEntry() {
   const [printing, setPrinting] = useState(false);
 
   const canCorrect = ['admin', 'head', 'supervisor'].includes(useAuth().user?.role);
+  const { station, picker } = useStation();
+  const [token, setToken] = useState(newToken); // ties the readings of this entry to its bill
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const fail = (text) => setMsg({ type: 'error', text });
@@ -46,7 +49,8 @@ export default function SalesOrderEntry() {
   // shows the next line of the order that has not been weighed in yet, and Add
   // takes that one. An order with one line simply shows that line throughout.
   const nextMaterial = useMemo(
-    () => orderMaterials.find((x) => !items.some((it) => String(it.orderMaterialId) === String(x.materialId))) || null,
+    // a line already delivered in full is not offered again
+    () => orderMaterials.find((x) => !(Number(x.qty) > 0 && x.balance === 0) && !items.some((it) => String(it.orderMaterialId) === String(x.materialId))) || null,
     [orderMaterials, items]
   );
   // Load or Empty is not the operator's choice: a bill needs both weighings, so
@@ -60,7 +64,7 @@ export default function SalesOrderEntry() {
   const locked = Boolean(saved);
   const confirmed = saved?.status === 'confirmed';
 
-  const clear = () => { setWeighedAt({}); setForm(EMPTY); setGross(0); setTare(0); setItems([]); setSaved(null); setMsg(null); };
+  const clear = () => { setToken(newToken()); setWeighedAt({}); setForm(EMPTY); setGross(0); setTare(0); setItems([]); setSaved(null); setMsg(null); };
 
   // The read-only leg is what the rest of the screen works from.
   useEffect(() => { setForm((f) => (f.weighType === nextLeg ? f : { ...f, weighType: nextLeg })); }, [nextLeg]);
@@ -71,7 +75,7 @@ export default function SalesOrderEntry() {
     if (!form.weighType) return fail('Select Load or Empty first.');
     if (gross && tare) return fail('Both weights are already taken. Press Clear to weigh again.');
     try {
-      const r = await wmsService.reading(form.weighbridge, form.weighType === 'Empty' ? gross : 0, form.weighType === 'Load' ? tare : 0);
+      const r = await wmsService.reading(form.weighbridge, form.weighType === 'Empty' ? gross : 0, form.weighType === 'Load' ? tare : 0, form.weighType, token, station);
       setWeighedAt((t) => ({ ...t, [form.weighType]: new Date().toISOString() }));
       setForm((f) => ({ ...f, weight: r.weight }));
       if (form.weighType === 'Load') setGross(r.weight); else setTare(r.weight);
@@ -116,7 +120,7 @@ export default function SalesOrderEntry() {
     setBusy(true);
     try {
       const w = await wmsService.create({
-        saleOrderId: order.id, vehicleNumber: form.vehicleNumber, weighbridge: form.weighbridge,
+        saleOrderId: order.id, vehicleNumber: form.vehicleNumber, weighbridge: form.weighbridge, photoToken: token,
         grossWeight: gross, tareWeight: tare, remarks: form.remarks, ewayBillNo: form.ewayBillNo, weighedAt: Object.values(weighedAt),
         items: items.map((it) => ({ ...it, ...(items.length === 1 ? { materialWeight } : {}), moisture: Number(it.moisture) || 0 })),
       });
@@ -189,6 +193,8 @@ export default function SalesOrderEntry() {
     <div className="wbc">
       <h1 className="wbc__crumb">Weighment &gt; Sales Order To Sales&gt;</h1>
       {msg && <div className={`wbc__msg wbc__msg--${msg.type}`} role="status">{msg.text}</div>}
+      {picker}
+      <TestMark bill={saved} />
 
       <div className="wbc__grid wbc__grid--so">
         {/* ---------- Entry ---------- */}
@@ -265,12 +271,12 @@ export default function SalesOrderEntry() {
           <div className="wbc__legend">Sale order Item List</div>
           <div className="wbc__tablewrap wbc__tablewrap--tall">
             <table className="wbc__table">
-              <thead><tr><th>ItemName</th><th>Qty</th><th>Rate</th></tr></thead>
+              <thead><tr><th>ItemName</th><th>Qty</th><th>Delivered</th><th>Balance</th><th>Rate</th></tr></thead>
               <tbody>
                 {order?.items.map((it, i) => (
-                  <tr key={i}><td>{it.itemName}</td><td className="wbc__num">{fmt(it.qty)}</td><td className="wbc__num">{fmt(it.rate)}</td></tr>
+                  <tr key={i}><td>{it.itemName}</td><td className="wbc__num">{fmt(it.qty)}</td><td className="wbc__num">{fmt(it.delivered)}</td><td className="wbc__num">{fmt(it.balance)}</td><td className="wbc__num">{fmt(it.rate)}</td></tr>
                 ))}
-                {!order && <tr><td colSpan={3} className="wbc__empty">Select a sale order.</td></tr>}
+                {!order && <tr><td colSpan={5} className="wbc__empty">Select a sale order.</td></tr>}
               </tbody>
             </table>
           </div>

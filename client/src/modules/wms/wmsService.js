@@ -15,7 +15,14 @@ export const wmsService = {
   // inline=1 embeds the bytes, so the print has them without a second fetch
   billPhotos: (id, inline = false) =>
     api.get(`/wms/weighments/${id}/photos`, { params: inline ? { inline: 1 } : {} }).then(unwrap),
-  cameras: (bridge) => api.get('/wms/weighbridge/cameras', { params: { bridge } }).then(unwrap),
+  cameras: (bridge, station = '') => api.get('/wms/weighbridge/cameras', { params: { bridge, station } }).then(unwrap),
+  stations: () => api.get('/wms/weighbridge/stations').then(unwrap),
+  // the photos of one weighing, asked for beside the weight so a slow camera never delays it
+  capture: (bridge, leg, token, station = '') => api.post('/wms/weighbridge/capture', {}, { params: { bridge, leg, token, station } }).then(unwrap),
+  baleScans: (params = {}) => api.get('/wms/bales', { params }).then(unwrap),
+  scanBale: (code, locationId) => api.post('/wms/bales', { code, locationId }).then(unwrap),
+  baleMachines: () => api.get('/wms/bales/machines').then(unwrap),
+  addBaleMachine: (machineCode, locationId) => api.post('/wms/bales/machines', { machineCode, locationId }).then(unwrap),
   // A picture chosen by hand. Sent as the raw body: one file, so there is
   // nothing to wrap in a form.
   uploadPhoto: (token, leg, camera, file, bridge = '') =>
@@ -23,8 +30,8 @@ export const wmsService = {
       params: { bridge },
       headers: { 'content-type': file.type },
     }).then(unwrap),
-  // leg and token let the server photograph the vehicle at this same moment
-  reading: (bridge, below = 0, above = 0, leg = '', token = '') => api.get('/wms/weighbridge/reading', { params: { bridge, below, above, leg, token } }).then(unwrap),
+  // token and leg let the server tell, at Finish, a weight that was read from one that was typed
+  reading: (bridge, below = 0, above = 0, leg = '', token = '', station = '') => api.get('/wms/weighbridge/reading', { params: { bridge, below, above, leg, token, station } }).then(unwrap),
   // the rate already set for this material in WMS Trans > Masters > Material Rate Update
   materialRate: (itemId, transactionType = 'Purchase', partnerId = 0) =>
     api.get('/wms/material-rate', { params: { itemId, transactionType, partnerId } }).then(unwrap),

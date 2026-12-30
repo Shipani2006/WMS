@@ -1,4 +1,5 @@
 /** The six documents of the Print screens, laid out like the ones the old weighbridge software prints. */
+import { TestMark } from '../../wms/weighbridge';
 import './BillDocs.css';
 
 const COMPANY = 'CLARITAS RECYCLERS PRIVATE LIMITED';
@@ -259,6 +260,7 @@ export default function BillDocument({ kind, bill, pages }) {
   const sale = bill.transactionType === 'Sales';
   return (
     <div className="bill-doc">
+      <TestMark bill={bill} />
       {kind === 'weighment' && sale && <SalesWeighment bill={bill} />}
       {kind === 'invoice' && sale && <SalesInvoice bill={bill} />}
       {kind === 'weighment' && !sale && <Receipt bill={bill} />}

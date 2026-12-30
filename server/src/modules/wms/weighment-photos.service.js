@@ -14,6 +14,7 @@ import path from 'node:path';
 import { pool } from '../../config/db.js';
 import { env } from '../../config/env.js';
 import { AppError } from '../../utils/AppError.js';
+import { agentGet } from './agent-hub.service.js';
 
 /** Where the files live. One folder per day keeps any single directory small. */
 const ROOT = env.weighbridge.photoDir;
@@ -25,15 +26,14 @@ export const newCaptureToken = () => createHash('md5').update(randomUUID()).dige
  * Take one still from every camera on a bridge. Never throws: a camera that is
  * down must not stop a lorry being weighed, so failures come back as reasons.
  */
-export async function captureLeg({ bridge, leg, token }) {
-  const base = env.weighbridge.agents[bridge];
-  if (!base) return { taken: [], failed: [], reason: 'no agent is configured for this bridge' };
+export async function captureLeg({ target, bridge, leg, token }) {
+  if (!target) return { taken: [], failed: [], reason: 'no agent is configured for this bridge' };
 
   let count = 0;
   try {
-    const res = await fetch(`${base}/cameras`, { signal: AbortSignal.timeout(env.weighbridge.timeoutMs) });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    count = Number((await res.json())?.count) || 0;
+    const res = await agentGet(target, '/cameras', env.weighbridge.timeoutMs);
+    if (res.status !== 200) throw new Error(`HTTP ${res.status}`);
+    count = Number(JSON.parse(res.buffer.toString('utf8'))?.count) || 0;
   } catch (e) {
     return { taken: [], failed: [], reason: `the agent did not answer (${e.message})` };
   }
@@ -43,7 +43,7 @@ export async function captureLeg({ bridge, leg, token }) {
   await fs.mkdir(folder, { recursive: true });
 
   const shots = await Promise.all(
-    Array.from({ length: count }, (_, i) => i + 1).map((n) => grabOne({ base, bridge, leg, token, n, folder }))
+    Array.from({ length: count }, (_, i) => i + 1).map((n) => grabOne({ target, bridge, leg, token, n, folder }))
   );
   return {
     taken: shots.filter((s) => s.ok).map((s) => ({ camera: s.camera, url: s.url })),
@@ -52,12 +52,9 @@ export async function captureLeg({ bridge, leg, token }) {
   };
 }
 
-async function grabOne({ base, bridge, leg, token, n, folder }) {
+async function grabOne({ target, bridge, leg, token, n, folder }) {
   try {
-    const res = await fetch(`${base}/snapshot/${n}`, { signal: AbortSignal.timeout(env.weighbridge.snapshotTimeoutMs) });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const buf = Buffer.from(await res.arrayBuffer());
-    if (!buf.length) throw new Error('empty image');
+    const buf = await snapshot(target, n);
 
     const name = `${token}-${leg.toLowerCase()}-${n}.jpg`;
     const rel = path.join(dayFolder(), name);
@@ -85,36 +82,41 @@ function readable(e) {
   return e?.message || 'failed';
 }
 
+/** One picture from camera n of an agent. The agent's own reason is kept when it has one. */
+async function snapshot(target, n) {
+  const res = await agentGet(target, `/snapshot/${n}`, env.weighbridge.snapshotTimeoutMs);
+  if (res.status !== 200) {
+    let why = `HTTP ${res.status}`;
+    try { why = JSON.parse(res.buffer.toString('utf8')).error || why; } catch { /* the status is all there is */ }
+    throw new Error(why);
+  }
+  if (!res.buffer.length) throw new Error('empty image');
+  return Object.assign(res.buffer, { contentType: res.type || 'image/jpeg' });
+}
+
 /**
  * A live frame, straight through from the camera. Nothing is written: this is
  * what the operator watches before weighing, so the lorry can be seen to be in
  * frame. The stored photo is still the one taken at Get Weight.
  */
-export async function liveFrame(bridge, camera) {
-  const base = env.weighbridge.agents[bridge];
-  if (!base) throw new AppError('No camera is connected for this weighbridge.', 503);
+export async function liveFrame(target, camera) {
+  if (!target) throw new AppError('No camera is connected for this weighbridge.', 503);
   const n = Number(camera);
   if (!Number.isInteger(n) || n < 1 || n > 8) throw new AppError('Unknown camera position.', 400);
-  let res;
   try {
-    res = await fetch(`${base}/snapshot/${n}`, { signal: AbortSignal.timeout(env.weighbridge.snapshotTimeoutMs) });
+    return await snapshot(target, n);
   } catch (e) {
     throw new AppError(`Camera ${n} ${readable(e)}.`, 503);
   }
-  if (!res.ok) throw new AppError(`Camera ${n} is not sending a picture.`, 503);
-  const buf = Buffer.from(await res.arrayBuffer());
-  if (!buf.length) throw new AppError(`Camera ${n} sent an empty picture.`, 503);
-  return Object.assign(buf, { contentType: res.headers.get('content-type') || 'image/jpeg' });
 }
 
 /** How many cameras this bridge has, so the screen knows what to show. */
-export async function cameraCount(bridge) {
-  const base = env.weighbridge.agents[bridge];
-  if (!base) return 0;
+export async function cameraCount(target) {
+  if (!target) return 0;
   try {
-    const res = await fetch(`${base}/cameras`, { signal: AbortSignal.timeout(env.weighbridge.timeoutMs) });
-    if (!res.ok) return 0;
-    return Number((await res.json())?.count) || 0;
+    const res = await agentGet(target, '/cameras', env.weighbridge.timeoutMs);
+    if (res.status !== 200) return 0;
+    return Number(JSON.parse(res.buffer.toString('utf8'))?.count) || 0;
   } catch {
     return 0;
   }

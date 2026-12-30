@@ -5,6 +5,7 @@ import app from './app.js';
 import { env } from './config/env.js';
 import { pool, testConnection } from './config/db.js';
 import { startZohoSchedule, stopZohoSchedule } from './modules/zoho/zoho.scheduler.js';
+import { attachAgentHub } from './modules/wms/agent-hub.service.js';
 import { sweepOrphans } from './modules/wms/weighment-photos.service.js';
 
 async function start() {
@@ -31,9 +32,12 @@ async function start() {
     setInterval(sweep, 3_600_000).unref();
   });
 
+  const closeAgents = attachAgentHub(server);
+
   // Close cleanly on Ctrl+C / container stop.
   const shutdown = () => {
     stopZohoSchedule();
+    closeAgents();
     server.close(async () => {
       await pool.end().catch(() => {});
       process.exit(0);

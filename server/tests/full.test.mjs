@@ -486,7 +486,13 @@ await expect('cannot open another location bill', 'GET', `/wms/weighments/${othe
 await expect('cannot dispatch another location bill', 'PATCH', `/wms/weighments/${other.id}/dispatch`, { ewayBillNo: '1' }, loc, 404);
 t('bill list is own location', (await call('GET', '/wms/weighments', undefined, loc)).d?.every((w) => w.billNo.startsWith('MV/')));
 await expect('godown person cannot read the bill report', 'GET', `/wms-trans/reports/bills?from=${day(-400)}&to=${today}`, undefined, loc, 403);
-const lp = await call('POST', '/wms/weighments', purchase({ locationId: BH }), loc);
+await expect('a godown person cannot save a typed weight', 'POST', '/wms/weighments', purchase({ locationId: BH }), loc, 403);
+// read off the bridge first, as the screen does (simulated in this run)
+const photoToken = 'f'.repeat(32);
+const read = async (leg, q) => (await call('GET', `/wms/weighbridge/reading?bridge=Weighment%20One&leg=${leg}&token=${photoToken}&${q}`, undefined, loc)).d?.weight;
+const grossWeight = await read('Load', 'above=0');
+const tareWeight = await read('Empty', `below=${grossWeight}`);
+const lp = await call('POST', '/wms/weighments', purchase({ locationId: BH, grossWeight, tareWeight, photoToken }), loc);
 t('their bill is saved at their own location', lp.d?.billNo?.startsWith('MV/'), say(lp));
 for (const [name, path] of [['loose stock', `/wms/stock/loose?locationIds=${BH}`], ['bale stock', `/wms/stock/bale?locationIds=${BH}`], ['loose stock (all)', '/wms/stock/loose']]) {
   const r = await call('GET', path, undefined, loc);

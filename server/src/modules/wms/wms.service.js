@@ -10,6 +10,8 @@ import { stockReport } from '../wms-trans/bale-report.service.js';
 import { BALE_MATERIALS } from './stock.service.js';
 import { recordAudit } from '../audit-logs/audit-logs.service.js';
 import { reconcile } from './reconcile.js';
+import { agentGet, pickScale } from './agent-hub.service.js';
+import { claimReadings, sourceOfWeights } from './weight-source.service.js';
 import { assertCanRemove, withStockLock } from './stock-guard.js';
 
 export const BRIDGES = ['Weighment One', 'Weighment Two'];
@@ -94,23 +96,23 @@ export async function getOptions() {
  * One reading from a weighbridge indicator.
  *
  * The indicator is cabled to the PC at the bridge, so this server cannot read it
- * directly. A small agent on that PC (tools/weighbridge-agent) holds the live
- * value and serves it; env.weighbridge.agents maps each bridge to its agent.
+ * directly. The agent on that PC (tools/weighbridge-agent) holds the live value;
+ * agent-hub.service.js picks the agent for this user and weighbridge PC.
  *
- * With no agent configured the reading is simulated, and `simulated: true` says
- * so all the way to the screen. Set WEIGHBRIDGE_ALLOW_SIMULATED=false in
- * production, so a bridge whose agent is down refuses to invent a weight.
+ * A registered scale that cannot be read is an error, never a made-up figure.
+ * With no scale registered and no agent configured the reading is simulated while
+ * WEIGHBRIDGE_ALLOW_SIMULATED permits it, and `simulated: true` says so.
  */
-export async function readWeighbridge(bridge, below = 0, above = 0) {
+export async function readWeighbridge(bridge, below = 0, above = 0, { user, station = '' } = {}) {
   if (!BRIDGES.includes(bridge)) throw new AppError('Select a weighbridge first.', 400);
-  const base = env.weighbridge.agents[bridge];
+  const { registered, target } = await pickScale(user, bridge, station);
 
-  if (base) {
+  if (target) {
     try {
-      const reading = await fetchAgentReading(base, env.weighbridge.timeoutMs);
-      return { bridge, weight: reading.weight, stable: reading.stable !== false, simulated: reading.simulated, at: reading.at || new Date().toISOString() };
+      const reading = await fetchAgentReading(target, env.weighbridge.timeoutMs);
+      return { bridge, station: target.station || '', weight: reading.weight, stable: true, simulated: reading.simulated, at: reading.at || new Date().toISOString() };
     } catch (e) {
-      if (!env.weighbridge.allowSimulated) {
+      if (registered || !env.weighbridge.allowSimulated) {
         throw new AppError(`The ${bridge} indicator did not answer (${e.message}). Check the weighbridge PC and try again.`, 503);
       }
       console.error(`[weighbridge] ${bridge} agent unreachable: ${e.message}; falling back to a simulated reading.`);
@@ -120,21 +122,21 @@ export async function readWeighbridge(bridge, below = 0, above = 0) {
   }
 
   const weight = below > 0 ? Math.round(below * (0.25 + Math.random() * 0.35)) : Math.round(Math.max(above, 0) + 3000 + Math.random() * 12000);
-  return { bridge, weight, stable: true, simulated: true, at: new Date().toISOString() };
+  return { bridge, station: '', weight, stable: true, simulated: true, at: new Date().toISOString() };
 }
 
 /** Ask the agent for its latest stable reading. Kept small: one GET, one timeout. */
-async function fetchAgentReading(base, timeoutMs) {
-  const stop = AbortSignal.timeout(timeoutMs);
-  const res = await fetch(`${base}/reading`, { signal: stop, headers: { accept: 'application/json' } });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const body = await res.json();
+async function fetchAgentReading(target, timeoutMs) {
+  const res = await agentGet(target, '/reading', timeoutMs);
+  let body = null;
+  try { body = JSON.parse(res.buffer.toString('utf8')); } catch { /* handled below */ }
+  if (res.status !== 200) throw new Error(body?.error || `HTTP ${res.status}`);
   const weight = Number(body?.weight);
   if (!Number.isFinite(weight) || weight < 0) throw new Error('the agent sent no usable weight');
   if (body?.stable === false) throw new Error('the scale has not settled yet');
   const simulated = Boolean(body?.simulated);
   if (simulated && !env.weighbridge.allowSimulated) throw new Error('the agent is in demo mode');
-  return { weight: Math.round(weight * 100) / 100, stable: true, simulated, at: body?.at };
+  return { weight: Math.round(weight * 100) / 100, simulated, at: body?.at };
 }
 
 export async function listWeighments({ q = '', kind = '', locationId = 0 } = {}) {
@@ -143,7 +145,9 @@ export async function listWeighments({ q = '', kind = '', locationId = 0 } = {})
   const [rows] = await pool.query(
     `SELECT id, bill_no AS billNo, vehicle_number AS vehicleNumber, transaction_type AS transactionType,
             party_name AS partyName, direction, gross_weight AS grossWeight, tare_weight AS tareWeight,
-            material_weight AS materialWeight, status, created_at AS createdAt
+            material_weight AS materialWeight, status, created_at AS createdAt,
+            (gross_source = 'simulated' OR tare_source = 'simulated'
+              OR EXISTS (SELECT 1 FROM wms_weighment_items i WHERE i.weighment_id = wms_weighments.id AND i.weight_source = 'simulated')) AS isTest
        FROM wms_weighments
       WHERE (? = '' OR bill_no LIKE ? OR REPLACE(vehicle_number, ' ', '') LIKE REPLACE(?, ' ', '') OR party_name LIKE ?)
         AND (? = '' OR entry_kind = ?)
@@ -160,6 +164,7 @@ export async function getWeighment(id) {
             location_type AS locationType, party_id AS partyId, partner_id AS partnerId, party_name AS partyName, direction,
             supervisor_name AS supervisorName, weighbridge, gross_weight AS grossWeight,
             tare_weight AS tareWeight, material_weight AS materialWeight, remarks,
+            gross_source AS grossSource, tare_source AS tareSource,
             eway_bill_no AS ewayBillNo, dispatched_at AS dispatchedAt, sale_order_id AS saleOrderId, entry_kind AS entryKind,
             status, confirmed_at AS confirmedAt, created_at AS createdAt,
             in_time AS inTime, out_time AS outTime, created_by_name AS createdBy,
@@ -171,7 +176,7 @@ export async function getWeighment(id) {
   const [items] = await pool.query(
     `SELECT id, material_id AS materialId, material_type AS materialType, material_name AS materialName,
             weighbridge, gross_weight AS grossWeight, material_weight AS materialWeight,
-            rate, rate_adjust AS rateAdjust, final_rate AS finalRate, moisture, bales
+            weight_source AS weightSource, rate, rate_adjust AS rateAdjust, final_rate AS finalRate, moisture, bales
        FROM wms_weighment_items WHERE weighment_id = ? ORDER BY id`,
     [id]
   );
@@ -181,7 +186,28 @@ export async function getWeighment(id) {
     [w.billNo]
   );
   // gross - tare against the sum of the per-material weights: a difference is flagged, never silently accepted
-  return { ...w, items, baleList, reconciliation: reconcile(w.materialWeight, items) };
+  const sources = [w.grossSource, w.tareSource, ...items.map((i) => i.weightSource)];
+  return { ...w, isTest: sources.includes('simulated'), isTyped: sources.includes('typed'), items, baleList, reconciliation: reconcile(w.materialWeight, items) };
+}
+
+/** Each material of a sale order: how much was ordered and how much its bills have delivered. Deleting a bill gives it back. */
+async function orderBalance(saleOrderId, conn = pool) {
+  const [ordered] = await conn.query('SELECT item_name AS name, qty FROM wms_sale_order_items WHERE sale_order_id = ? ORDER BY id', [saleOrderId]);
+  const [sold] = await conn.query(
+    `SELECT i.material_name AS name, SUM(i.material_weight) AS kg FROM wms_weighment_items i
+       JOIN wms_weighments w ON w.id = i.weighment_id WHERE w.sale_order_id = ? GROUP BY i.material_name`, [saleOrderId]);
+  const lines = new Map();
+  for (const o of ordered) {
+    const k = String(o.name).trim().toLowerCase();
+    const line = lines.get(k) || { name: o.name, qty: 0, delivered: 0 };
+    line.qty = r2(line.qty + Number(o.qty));
+    lines.set(k, line);
+  }
+  for (const s of sold) {
+    const line = lines.get(String(s.name).trim().toLowerCase());
+    if (line) line.delivered = r2(Number(s.kg));
+  }
+  return lines;
 }
 
 /** [in, out]: the first and the last time a weight was read. Times that make no sense are left out. */
@@ -347,7 +373,19 @@ export async function createWeighment(rawInput, req) {
       // checked again with the row locked, so two people cannot bill the same order
       const [[now]] = await conn.query('SELECT status FROM wms_sale_orders WHERE id = ? FOR UPDATE', [saleOrder.id]);
       if (now?.status !== 'open') throw new AppError('This sale order is closed.', 409);
+      // already sold plus this bill must stay within the order, material by material
+      const lines = await orderBalance(saleOrder.id, conn);
+      const selling = new Map();
+      for (const it of items) { const k = String(it.materialName).trim().toLowerCase(); selling.set(k, r2((selling.get(k) || 0) + it.materialWeight)); }
+      for (const [k, kg] of selling) {
+        const line = lines.get(k);
+        if (line && line.qty > 0 && line.delivered + kg > line.qty + 0.001) {
+          throw new AppError(`Sale order ${saleOrder.order_no} has ${r2(Math.max(0, line.qty - line.delivered))} kg of ${line.name} left to sell; this bill has ${kg} kg.`, 409);
+        }
+      }
     }
+    // where each weight came from; only the admin may type one (throws otherwise)
+    const source = await sourceOfWeights(conn, req, { token: input.photoToken, net, gross, tare, materialWeight, items });
     // <location code>/<GP for purchases, DC for deliveries>/<financial year>/<running number>; continues after the old system's numbers
     const prefix = `${LOCATION_CODES[locationId]}/${input.transactionType === 'Sales' ? 'DC' : 'GP'}/${financialYear()}/`;
     await lock(`bn:${prefix}`); // numbers are given one at a time per series (a range lock on the table deadlocked)
@@ -364,13 +402,13 @@ export async function createWeighment(rawInput, req) {
     const [result] = await conn.query(
       `INSERT INTO wms_weighments
          (bill_no, vehicle_number, transaction_type, location_type, party_id, partner_id, party_name, sale_order_id, entry_kind, direction, supervisor_name,
-          weighbridge, gross_weight, tare_weight, material_weight, remarks, eway_bill_no, created_by, in_time, out_time, created_by_name)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          weighbridge, gross_weight, tare_weight, material_weight, remarks, eway_bill_no, created_by, in_time, out_time, created_by_name, gross_source, tare_source)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         billNo, vehicle, input.transactionType, input.locationType, party?.id ?? null, partnerId, party?.name ?? null, saleOrder?.id ?? null, saleOrder ? 'sale' : net ? 'net' : 'gross', direction,
         supervisorName, input.weighbridge, gross, tare, materialWeight,
         remarks || null,
-        eway || null, req.user.dbId ?? null, ...weighingTimes(input.weighedAt), req.user.username ?? null,
+        eway || null, req.user.dbId ?? null, ...weighingTimes(input.weighedAt), req.user.username ?? null, source.gross, source.tare,
       ]
     );
     const id = result.insertId;
@@ -379,7 +417,9 @@ export async function createWeighment(rawInput, req) {
     // against this entry's token; saving the bill is what claims them.
     if (input.photoToken) await attachToWeighment(String(input.photoToken), id, conn);
 
-    for (const it of items) {
+    await claimReadings(conn, source.readingIds, id);
+
+    for (const [index, it] of items.entries()) {
       const rate = it.rate;
       const adjust = it.rateAdjust;
       // A material weighed on its own carries the bridge it was weighed on and
@@ -390,11 +430,12 @@ export async function createWeighment(rawInput, req) {
       await conn.query(
         `INSERT INTO wms_weighment_items
            (weighment_id, material_id, material_type, material_name, weighbridge, gross_weight,
-            material_weight, rate, rate_adjust, final_rate, moisture, bales)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            material_weight, rate, rate_adjust, final_rate, moisture, bales, weight_source)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           id, it.materialId || null, it.materialType || null, String(it.materialName || '').slice(0, 150) || 'Material',
           itemBridge, itemGross, it.materialWeight, rate, adjust, adjust || rate, it.moisture, BALE_MATERIALS.includes(String(it.materialName).trim()) && Number(it.bales) > 0 ? Number(it.bales) : null,
+          source.items[index],
         ]
       );
     }
@@ -417,12 +458,19 @@ export async function createWeighment(rawInput, req) {
       }
     }
 
-    if (saleOrder) await conn.query("UPDATE wms_sale_orders SET status = 'closed' WHERE id = ?", [saleOrder.id]);
+    // the order closes only when every line has been delivered in full
+    if (saleOrder) {
+      const lines = [...(await orderBalance(saleOrder.id, conn)).values()];
+      if (lines.every((l) => (l.qty > 0 ? l.delivered >= l.qty - 0.001 : l.delivered > 0))) {
+        await conn.query("UPDATE wms_sale_orders SET status = 'closed' WHERE id = ?", [saleOrder.id]);
+      }
+    }
 
     await recordAudit({
       req, conn, module: 'wms', action: 'weighment_created',
-      summary: `Weighment ${billNo} finished for vehicle ${vehicle} (${input.transactionType}, net ${materialWeight} kg)`,
+      summary: `Weighment ${billNo} finished for vehicle ${vehicle} (${input.transactionType}, net ${materialWeight} kg)${source.note}`,
       recordType: 'wms_weighments', recordId: id, recordLabel: billNo,
+      newValues: { grossSource: source.gross, tareSource: source.tare, itemSources: source.items },
     });
     await conn.commit();
     return getWeighment(id);
@@ -468,7 +516,16 @@ export async function listSaleOrders({ includeClosed = false } = {}) {
        FROM wms_sale_order_items WHERE sale_order_id IN (?) ORDER BY id`,
     [orders.map((o) => o.id)]
   );
-  return orders.map((o) => ({ ...o, items: items.filter((i) => i.saleOrderId === o.id) }));
+  return Promise.all(orders.map(async (o) => {
+    const balance = await orderBalance(o.id);
+    return {
+      ...o,
+      items: items.filter((i) => i.saleOrderId === o.id).map((i) => {
+        const line = balance.get(String(i.itemName).trim().toLowerCase());
+        return { ...i, delivered: line.delivered, balance: r2(Math.max(0, line.qty - line.delivered)) };
+      }),
+    };
+  }));
 }
 
 /**
@@ -527,7 +584,8 @@ export async function createSaleOrder(input, req) {
 export async function deleteSaleOrder(id, req) {
   const [[so]] = await pool.query('SELECT id, order_no AS orderNo FROM wms_sale_orders WHERE id = ?', [id]);
   if (!so) throw new AppError('Sale order not found.', 404);
-  const [r] = await pool.query("DELETE FROM wms_sale_orders WHERE id = ? AND status = 'open'", [id]);
+  // a part delivered order is still open, but its bills point at it
+  const [r] = await pool.query("DELETE FROM wms_sale_orders WHERE id = ? AND status = 'open' AND NOT EXISTS (SELECT 1 FROM wms_weighments w WHERE w.sale_order_id = ?)", [id, id]);
   if (!r.affectedRows) throw new AppError('This sale order is billed. Delete its bill first.', 409);
   await recordAudit({ req, module: 'wms', action: 'sale_order_deleted', summary: `Sale order ${so.orderNo} deleted`, recordType: 'wms_sale_orders', recordId: id, recordLabel: so.orderNo });
   return { id };

@@ -8,7 +8,9 @@
   "scripts": {
     "start": "node agent.js",
     "check": "node check.js",
-    "demo": "node agent.js --demo --port 9000"
+    "demo": "node agent.js --demo --port 9000",
+    "simulate": "node simulator.js",
+    "test": "node device-test.mjs"
   },
   "engines": { "node": ">=18" },
   "optionalDependencies": {

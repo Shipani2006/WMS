@@ -7,6 +7,7 @@ import { wmsService } from './wmsService';
 import { getErrorMessage } from '../../services/api';
 import { PartnerPicker } from './WeighmentEntry';
 import { useHistory } from './useHistory';
+import { newToken, TestMark, useStation } from './weighbridge';
 import { useAuth } from '../../context/AuthContext';
 import './wms.css';
 
@@ -30,7 +31,11 @@ export default function PurchaseNetEntry() {
   const [rateRow, setRateRow] = useState(-1); // which row's Rate Adjust popup is open
   const [moistRow, setMoistRow] = useState(-1); // which row's Add Moisture/Rust popup is open
 
-  const canCorrect = ['admin', 'head', 'supervisor'].includes(useAuth().user?.role);
+  const role = useAuth().user?.role;
+  const canCorrect = ['admin', 'head', 'supervisor'].includes(role);
+  const mayType = role === 'admin'; // the server holds the same rule
+  const { station, picker } = useStation();
+  const [token, setToken] = useState(newToken); // ties the readings of this entry to its bill
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const adding = useRef(false); // one Add at a time: a double press must not add the row twice
@@ -49,12 +54,12 @@ export default function PurchaseNetEntry() {
   const locked = Boolean(saved);
   const confirmed = saved?.status === 'confirmed';
 
-  const clear = () => { setWeighedAt({}); setForm(EMPTY); setItems([]); setSaved(null); setMsg(null); };
+  const clear = () => { setToken(newToken()); setWeighedAt({}); setForm(EMPTY); setItems([]); setSaved(null); setMsg(null); };
 
   const getWeight = async () => {
     setMsg(null);
     try {
-      const r = await wmsService.reading(BRIDGE);
+      const r = await wmsService.reading(BRIDGE, 0, 0, '', token, station);
       setWeighedAt((t) => ({ ...t, Load: new Date().toISOString() }));
       setForm((f) => ({ ...f, weight: r.weight }));
       if (r.simulated) fail('No weighbridge is connected: this is a TEST weight, not a real reading.');
@@ -110,7 +115,7 @@ export default function PurchaseNetEntry() {
       const w = await wmsService.create({
         entryKind: 'net', vehicleNumber: form.vehicleNumber, locationType: form.locationType,
         ...(form.partyId ? { partyId: Number(form.partyId) } : { partnerId: Number(form.partnerId) }),
-        weighbridge: BRIDGE, remarks: form.remarks, ewayBillNo: form.ewayBillNo, weighedAt: Object.values(weighedAt),
+        weighbridge: BRIDGE, photoToken: token, remarks: form.remarks, ewayBillNo: form.ewayBillNo, weighedAt: Object.values(weighedAt),
         items: items.map((it) => ({ ...it, rate: Number(it.rate) || 0, rateAdjust: Number(it.rateAdjust) || 0, moisture: Number(it.moisture) || 0 })),
       });
       setSaved(w);
@@ -181,6 +186,8 @@ export default function PurchaseNetEntry() {
     <div className="wbc">
       <h1 className="wbc__crumb">Weighment &gt; Purchase (Net Entry)&gt;</h1>
       {msg && <div className={`wbc__msg wbc__msg--${msg.type}`} role="status">{msg.text}</div>}
+      {picker}
+      <TestMark bill={saved} />
 
       <div className="wbc__grid">
         {/* ---------- Entry ---------- */}
@@ -235,7 +242,8 @@ export default function PurchaseNetEntry() {
           {/* the weighbridge fills this, but it can also be typed when there is no bridge to read */}
           <div className="wbc__row"><label htmlFor="ne-wt">Weight</label>
             <input id="ne-wt" className="wbc__big wbc__big--edit" type="number" min="0" step="1" inputMode="numeric"
-              value={form.weight || ''} disabled={locked} placeholder="0"
+              value={form.weight || ''} disabled={locked} placeholder="0" readOnly={!mayType}
+              title={mayType ? '' : 'Press Get Weight. Only the head-office admin can type a weight.'}
               onChange={(e) => setForm((f) => ({ ...f, weight: e.target.value === '' ? 0 : Number(e.target.value) }))} />
           </div>
           </fieldset>

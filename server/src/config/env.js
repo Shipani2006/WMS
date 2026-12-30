@@ -103,6 +103,8 @@ export const env = {
     // How often the sale orders are pulled. 0 turns the schedule off; the
     // Refresh endpoint still works.
     syncMinutes: Number(process.env.ZOHO_SYNC_MINUTES ?? 15),
+    // Sending bills to Books writes there, so it stays off until asked for.
+    postingEnabled: process.env.ZOHO_POSTING_ENABLED === 'true',
   },
 };
 

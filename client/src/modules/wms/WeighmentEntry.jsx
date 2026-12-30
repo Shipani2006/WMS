@@ -6,6 +6,7 @@ import { wmsService } from './wmsService';
 import { api, getErrorMessage } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useHistory } from './useHistory';
+import { newToken, TestMark, useStation } from './weighbridge';
 import './wms.css';
 
 const EMPTY = {
@@ -81,7 +82,7 @@ function AuthImg({ src, alt }) {
  * the box is empty, which is how the operator lines the lorry up; once the
  * weight is taken the captured still takes over and this stops.
  */
-function LiveCam({ bridge, camera, every = 1200 }) {
+function LiveCam({ bridge, station, camera, every = 1200 }) {
   const [url, setUrl] = useState('');
   const [down, setDown] = useState(false);
   useEffect(() => {
@@ -91,7 +92,7 @@ function LiveCam({ bridge, camera, every = 1200 }) {
     let timer;
     const pull = async () => {
       try {
-        const r = await api.get(`/wms/weighbridge/live/${camera}`, { params: { bridge }, responseType: 'blob' });
+        const r = await api.get(`/wms/weighbridge/live/${camera}`, { params: { bridge, station }, responseType: 'blob' });
         if (stopped) return;
         const next = URL.createObjectURL(r.data);
         if (current) URL.revokeObjectURL(current);
@@ -106,7 +107,7 @@ function LiveCam({ bridge, camera, every = 1200 }) {
     };
     pull();
     return () => { stopped = true; clearTimeout(timer); if (current) URL.revokeObjectURL(current); };
-  }, [bridge, camera, every]);
+  }, [bridge, station, camera, every]);
 
   if (down || !url) return null;
   return (
@@ -119,9 +120,6 @@ function LiveCam({ bridge, camera, every = 1200 }) {
 
 // Moisture / Rust is a weight in kg that is not paid for.
 const amount = (it) => Math.round(it.finalRate * Math.max(0, Number(it.materialWeight || 0) - Number(it.moisture || 0)) * 100) / 100;
-
-// crypto.randomUUID only exists on https and localhost; the office LAN opens this over plain http
-const newToken = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
 
 export default function WeighmentEntry() {
   const [opts, setOpts] = useState({ parties: [], materials: [], supervisors: [], bridges: [], locationTypes: [] });
@@ -147,6 +145,9 @@ export default function WeighmentEntry() {
   const [moistRow, setMoistRow] = useState(-1); // which row's Add Moisture/Rust popup is open
   const { user } = useAuth();
   const canCorrect = ['admin', 'head', 'supervisor'].includes(user?.role);
+  const mayType = user?.role === 'admin'; // the server holds the same rule
+  const { station, picker } = useStation();
+  const capturing = useRef(new Set()); // photos still on their way
 
   const entry = useRef(0); // changes whenever the entry or the leg changes, so a late answer is dropped
   const adding = useRef(false);
@@ -186,11 +187,11 @@ export default function WeighmentEntry() {
   useEffect(() => {
     let dropped = false;
     if (!form.weighbridge) { setCamCount(0); return undefined; }
-    wmsService.cameras(form.weighbridge)
+    wmsService.cameras(form.weighbridge, station)
       .then((r) => { if (!dropped) setCamCount(Number(r?.count) || 0); })
       .catch(() => { if (!dropped) setCamCount(0); });
     return () => { dropped = true; };
-  }, [form.weighbridge]);
+  }, [form.weighbridge, station]);
 
   const locked = Boolean(saved);
   // Details reads like the old software: a row for the Load weighing, a row per
@@ -242,7 +243,7 @@ export default function WeighmentEntry() {
       // it is what comes off the balance when the material is added.
       if (!gross) return fail('Get the Load weight first, so there is a gross to take the material off.');
       try {
-        const r = await wmsService.reading(form.weighbridge, balance > 0 ? balance : 0, 0, '', photoToken);
+        const r = await wmsService.reading(form.weighbridge, balance > 0 ? balance : 0, 0, '', photoToken, station);
         if (asked !== entry.current) return;
         setForm((f) => ({ ...f, weight: r.weight }));
         setFaked((t) => ({ ...t, Transaction: Boolean(r.simulated) }));
@@ -251,28 +252,38 @@ export default function WeighmentEntry() {
       }
       return;
     }
+    const leg = form.weighType;
+    // two requests together: the weight shows at once, the photos arrive after it
+    const photos = wmsService.capture(form.weighbridge, leg, photoToken, station);
+    photos.catch(() => {});
     try {
-      const r = await wmsService.reading(form.weighbridge, form.weighType === 'Empty' ? gross : 0, form.weighType === 'Load' ? tare : 0, form.weighType, photoToken);
+      const r = await wmsService.reading(form.weighbridge, leg === 'Empty' ? gross : 0, leg === 'Load' ? tare : 0, leg, photoToken, station);
       if (asked !== entry.current) return undefined;
-      setWeighedAt((t) => ({ ...t, [form.weighType]: new Date().toISOString() }));
+      setWeighedAt((t) => ({ ...t, [leg]: new Date().toISOString() }));
       // only the box: Add is what puts the weighing into Details, so a figure
-      // typed by hand and one read off the bridge travel the same road
+      // typed by the admin and one read off the bridge travel the same road
       setForm((f) => ({ ...f, weight: r.weight }));
       // A simulated weight must stay visible until the bill is saved. A message
       // here would not: the next action clears it, so it is gone by Finish.
-      setFaked((t) => ({ ...t, [form.weighType]: Boolean(r.simulated) }));
-
-      // Shots of this leg replace any earlier retake of the same leg.
-      const got = r.photos?.taken || [];
-      setShots((prev) => [...prev.filter((p) => p.leg !== form.weighType), ...got.map((p) => ({ ...p, leg: form.weighType }))]);
-      const failed = r.photos?.failed || [];
-      setCamNote(
-        got.length ? (failed.length ? `${got.length} photo(s) taken; camera ${failed.map((f) => f.camera).join(', ')} failed.` : '')
-          : `No photo was taken: ${r.photos?.reason || failed.map((f) => `camera ${f.camera} (${f.error})`).join('; ')}.`
-      );
+      setFaked((t) => ({ ...t, [leg]: Boolean(r.simulated) }));
     } catch (e) {
-      fail(getErrorMessage(e, 'Could not read the weighbridge.'));
+      return fail(getErrorMessage(e, 'Could not read the weighbridge.'));
     }
+    const shoot = photos.then((got) => {
+      if (asked !== entry.current) return;
+      // Shots of this leg replace any earlier retake of the same leg.
+      const taken = got?.taken || [];
+      const failed = got?.failed || [];
+      setShots((prev) => [...prev.filter((p) => p.leg !== leg), ...taken.map((p) => ({ ...p, leg, url: `${p.url}?v=${Date.now()}` }))]);
+      setCamNote(
+        taken.length ? (failed.length ? `${taken.length} photo(s) taken; camera ${failed.map((f) => f.camera).join(', ')} failed.` : '')
+          : `No photo was taken: ${got?.reason || failed.map((f) => `camera ${f.camera} (${f.error})`).join('; ')}.`
+      );
+    }).catch((e) => {
+      if (asked === entry.current) setCamNote(`No photo was taken: ${getErrorMessage(e, 'the cameras could not be reached')}.`);
+    }).finally(() => capturing.current.delete(shoot));
+    capturing.current.add(shoot);
+    return undefined;
   };
 
   const addItem = async () => {
@@ -357,6 +368,8 @@ export default function WeighmentEntry() {
     }
     setBusy(true);
     try {
+      // the photos still arriving belong on this bill
+      await Promise.all(capturing.current);
       const w = await wmsService.create({
         vehicleNumber: form.vehicleNumber, transactionType: form.transactionType, locationType: form.locationType,
         // a godown comes from the party master, a vendor from the partner master
@@ -440,6 +453,8 @@ export default function WeighmentEntry() {
     <div className="wbc">
       <h1 className="wbc__crumb">Weighment &gt; Weighment Entry&gt;</h1>
       {msg && <div className={`wbc__msg wbc__msg--${msg.type}`} role="status">{msg.text}</div>}
+      {picker}
+      <TestMark bill={saved} />
 
       <div className="wbc__grid">
         {/* ---------- Entry ---------- */}
@@ -522,7 +537,8 @@ export default function WeighmentEntry() {
             {/* Get Weight fills this from the bridge, and it can also be typed:
                 a bridge that will not read should not stop the entry */}
             <input id="wb-weight" className="wbc__big wbc__big--edit" type="number" min="0" step="0.01"
-              value={form.weight} disabled={locked}
+              value={form.weight} disabled={locked} readOnly={!mayType}
+              title={mayType ? '' : 'Press Get Weight. Only the head-office admin can type a weight.'}
               onChange={(e) => setForm((f) => ({ ...f, weight: e.target.value === '' ? 0 : Number(e.target.value) }))} />
           </div>
           </fieldset>
@@ -561,7 +577,7 @@ export default function WeighmentEntry() {
                     {shot
                       ? <AuthImg src={shot.url} alt={`${leg} camera ${n}`} />
                       : <>
-                          {camCount >= n && <LiveCam bridge={form.weighbridge} camera={n} />}
+                          {camCount >= n && <LiveCam bridge={form.weighbridge} station={station} camera={n} />}
                           <span className="wbc__cam-empty">
                             {busyHere ? 'adding…' : camCount >= n ? <>{leg} {n}</> : <>{leg} {n}<br />add photo</>}
                           </span>
@@ -615,7 +631,7 @@ export default function WeighmentEntry() {
               <tbody>
                 {history.map((h) => (
                   <tr key={h.id} className={saved?.id === h.id ? 'is-active' : ''} onClick={() => openRow(h)}>
-                    <td>{h.billNo}</td><td>{h.vehicleNumber}</td><td>{h.transactionType}</td><td>{fmtDate(h.createdAt)}</td><td>{h.partyName}</td>
+                    <td>{h.billNo}{h.isTest ? <b className="wbc__testtag">TEST</b> : null}</td><td>{h.vehicleNumber}</td><td>{h.transactionType}</td><td>{fmtDate(h.createdAt)}</td><td>{h.partyName}</td>
                   </tr>
                 ))}
                 {history.length === 0 && <tr><td colSpan={5} className="wbc__empty">{q ? 'No matching bill.' : 'No entries yet.'}</td></tr>}
@@ -713,6 +729,7 @@ export default function WeighmentEntry() {
       {printMode === 'invoice' && saved && (
         <div className="wms-print">
           <h2>{printMode === 'invoice' ? 'Invoice' : 'Weighment Slip'}</h2>
+          <TestMark bill={saved} />
           <p className="wms-print__sub">Weight Bridge Management &middot; Bhosari, Pune</p>
           <table className="wms-print__meta"><tbody>
             <tr><th>Bill No</th><td>{saved.billNo}</td><th>Date</th><td>{fmtDateTime(saved.createdAt)}</td></tr>

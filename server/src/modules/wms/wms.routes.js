@@ -10,6 +10,9 @@ import * as van from './van.service.js';
 import * as vanMaster from './van-master.service.js';
 import * as stock from './stock.service.js';
 import * as conversion from './conversion.service.js';
+import * as hub from './agent-hub.service.js';
+import * as bales from './bale.service.js';
+import * as weights from './weight-source.service.js';
 import { AppError } from '../../utils/AppError.js';
 
 const router = Router();
@@ -30,21 +33,40 @@ router.get('/options', asyncHandler(async (_req, res) =>
 router.get('/material-rate', asyncHandler(async (req, res) =>
   sendSuccess(res, { message: 'Material rate.', data: await service.materialRate(req.query, req) })));
 
+// the token becomes part of a file name, so only the 32 hex digits the screen makes are accepted
+const tokenOf = (x) => (/^[a-f0-9]{32}$/i.test(String(x || '')) ? String(x) : '');
+const legOf = (x) => (['Load', 'Empty'].includes(String(x)) ? String(x) : '');
+/** The scale the request means, or null. Camera boxes stay quiet while no PC is chosen. */
+const cameraTarget = async (req) => {
+  try {
+    return (await hub.pickScale(req.user, String(req.query.bridge || ''), String(req.query.station || ''))).target;
+  } catch (e) {
+    if (e instanceof AppError) return null;
+    throw e;
+  }
+};
+
+router.get('/weighbridge/stations', asyncHandler(async (req, res) =>
+  sendSuccess(res, { message: 'Weighbridge PCs.', data: await hub.stations(req.user) })));
+
+// The weight only: the photos are a request of their own, so a slow camera never delays it.
 router.get('/weighbridge/reading', asyncHandler(async (req, res) => {
-  const bridge = String(req.query.bridge || '');
-  const reading = await service.readWeighbridge(bridge, Number(req.query.below) || 0, Number(req.query.above) || 0);
-
-  // The lorry is on the bridge at exactly this moment, so this is when the
-  // photos must be taken. A camera that is down never blocks the weighing:
-  // captureLeg reports the failure instead of throwing.
-  const leg = ['Load', 'Empty'].includes(String(req.query.leg)) ? String(req.query.leg) : '';
-  // the token becomes part of a file name, so only the 32 hex digits the screen makes are accepted
-  const token = /^[a-f0-9]{32}$/i.test(String(req.query.token || '')) ? String(req.query.token) : '';
-  reading.photos = leg && token && !(await photos.isAttached(token))
-    ? await photos.captureLeg({ bridge, leg, token })
-    : { taken: [], failed: [], reason: 'no capture was requested' };
-
+  const reading = await service.readWeighbridge(String(req.query.bridge || ''), Number(req.query.below) || 0, Number(req.query.above) || 0,
+    { user: req.user, station: String(req.query.station || '') });
+  // kept, so that Finish can tell a weight that was read from one that was typed
+  await weights.recordReading(req.user, { ...reading, token: tokenOf(req.query.token), leg: legOf(req.query.leg) });
   return sendSuccess(res, { message: 'Weighbridge reading.', data: reading });
+}));
+
+router.post('/weighbridge/capture', asyncHandler(async (req, res) => {
+  const bridge = String(req.query.bridge || '');
+  if (!service.BRIDGES.includes(bridge)) throw new AppError('Select a weighbridge first.', 400);
+  const leg = legOf(req.query.leg);
+  const token = tokenOf(req.query.token);
+  if (!leg || !token) throw new AppError('A photo belongs to the Load or the Empty weighing.', 400);
+  if (await photos.isAttached(token)) throw new AppError('That bill is already saved; its photos cannot be changed.', 409);
+  const { target } = await hub.pickScale(req.user, bridge, String(req.query.station || ''));
+  return sendSuccess(res, { message: 'Photos.', data: await photos.captureLeg({ target, bridge, leg, token }) });
 }));
 
 router.get('/weighbridge/photo/:token/:leg/:camera', asyncHandler(async (req, res) => {
@@ -61,14 +83,14 @@ router.get('/weighbridge/photo/:token/:leg/:camera', asyncHandler(async (req, re
 
 /** What the cameras see right now, so the lorry can be lined up before weighing. */
 router.get('/weighbridge/live/:camera', asyncHandler(async (req, res) => {
-  const buf = await photos.liveFrame(String(req.query.bridge || ''), req.params.camera);
+  const buf = await photos.liveFrame(await cameraTarget(req), req.params.camera);
   res.set('content-type', buf.contentType);
   res.set('cache-control', 'no-store');
   return res.send(buf);
 }));
 
 router.get('/weighbridge/cameras', asyncHandler(async (req, res) =>
-  sendSuccess(res, { message: 'Cameras.', data: { count: await photos.cameraCount(String(req.query.bridge || '')) } })));
+  sendSuccess(res, { message: 'Cameras.', data: { count: await photos.cameraCount(await cameraTarget(req)) } })));
 
 /**
  * A photo chosen by hand, for a bridge with no camera yet or one that failed.
@@ -99,6 +121,13 @@ router.get('/weighments/:id/photos', asyncHandler(async (req, res) => {
   // ?inline=1 embeds the bytes, which is what the printed bill needs
   return sendSuccess(res, { message: 'Weighment photos.', data: await photos.photosOfWeighment(Number(req.params.id), { inline: req.query.inline === '1' }) });
 }));
+
+// ---- Bale QR scans ----
+router.get('/bales', asyncHandler(async (req, res) => sendSuccess(res, { message: 'Scanned bales.', data: await bales.listScans(req.query, req) })));
+router.post('/bales', asyncHandler(async (req, res) => sendSuccess(res, { status: 201, message: 'Bale added.', data: await bales.scanBale(req.body || {}, req) })));
+router.get('/bales/machines', asyncHandler(async (_req, res) => sendSuccess(res, { message: 'Bale machines.', data: await bales.listMachines() })));
+router.post('/bales/machines', authorize(ROLES.ADMIN), asyncHandler(async (req, res) =>
+  sendSuccess(res, { status: 201, message: 'Bale machine saved.', data: await bales.addMachine(req.body || {}, req) })));
 
 router.get('/weighments', asyncHandler(async (req, res) =>
   sendSuccess(res, { message: 'Weighments.', data: await service.listWeighments({ locationId: req.user.scopeLocation, q: String(req.query.q || ''), kind: ['sale', 'net', 'gross'].includes(req.query.kind) ? req.query.kind : '' }) })));

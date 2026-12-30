@@ -1,3 +1,5 @@
+import { TestMark } from './weighbridge';
+
 /** The printed weighment bill, laid out like the one the weighbridge desktop app prints. */
 const PLACES = { CH: 'Cheemasandra', MV: 'Madhavaram', KD: 'Kundrathur', PD: 'Puducherry', CO: 'Coimbatore', HA: 'Harlur', TJ: 'Thanjavur', DA: 'Dasanapura', WG: 'Wagholi', BH: 'Bhosari', HY: 'Hyderabad' };
 const pad = (n) => String(n).padStart(2, '0');
@@ -28,6 +30,7 @@ export default function WeighmentSlip({ bill }) {
         </div>
         <img src="/brand/claritas-logo-print.svg" alt="Claritas Recyclers" />
       </header>
+      <TestMark bill={bill} />
       <section className="wms-slip__facts">
         {rows.map((row, i) => row.map(([label, value], j) => (
           <p key={`${i}-${j}`}><b>{label && `${label}:`}</b><span>{value}</span></p>
