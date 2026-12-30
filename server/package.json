@@ -30,7 +30,8 @@
     "test:integration": "node --test tests/integration.test.js",
     "test:all": "node --test tests/",
     "test:suite": "node --test tests/suite/*.test.js",
-    "test:e2e": "node --test tests/unit.test.js tests/suite/*.test.js"
+    "test:e2e": "node --test tests/unit.test.js tests/suite/*.test.js",
+    "api:key": "node scripts/api-key.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

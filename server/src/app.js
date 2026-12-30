@@ -19,6 +19,7 @@ import healthRoutes from './modules/health/health.routes.js';
 import wmsRoutes from './modules/wms/wms.routes.js';
 import zohoRoutes from './modules/zoho/zoho.routes.js';
 import wmsTransRoutes from './modules/wms-trans/wms-trans.routes.js';
+import v1Routes from './modules/v1/v1.routes.js';
 
 const app = express();
 
@@ -42,6 +43,9 @@ app.use('/api/wms', wmsRoutes);
 app.use('/api/api-keys', apiKeyRoutes); // administrators: keys for other applications
 app.use('/api/external/v1', externalRoutes); // read-only, with an API key
 app.use('/api/zoho', zohoRoutes); // Zoho Books: sale orders pulled in on a schedule
+// The door another application of ours comes in by: API key, not a person's session.
+// Kept apart from /api/wms so our own screens can change without breaking theirs.
+app.use('/api/v1', v1Routes);
 
 // ---- The built app (production): `npm run build`, then this server also serves the pages --------
 const dist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../client/dist');
