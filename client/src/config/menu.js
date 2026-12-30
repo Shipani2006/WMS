@@ -24,6 +24,7 @@ import BaleTransactionReportPage from '../modules/wms-trans/pages/BaleTransactio
 import PartyWisePurchaseReportPage from '../modules/wms-trans/pages/PartyWisePurchaseReportPage';
 import DeleteBalePage from '../modules/wms-trans/pages/DeleteBalePage';
 import ActivityLogReportPage from '../modules/wms-trans/pages/ActivityLogReportPage';
+import RateActivityReportPage from '../modules/wms-trans/pages/RateActivityReportPage';
 import NetEntryMappingPage from '../modules/wms-trans/pages/NetEntryMappingPage';
 import BaleUserMappingPage from '../modules/wms-trans/pages/BaleUserMappingPage';
 import GroupItemMappingPage from '../modules/wms-trans/pages/GroupItemMappingPage';
@@ -71,7 +72,8 @@ export const MENU = [
   { key: 'report-partywise-purchase', section: 'trans', group: 'Reports', label: 'PartyWise Purchase Report', path: '/wms-trans/reports/partywise-purchase-report', roles: [ROLES.ADMIN, ROLES.HEAD, ROLES.SUPERVISOR], component: PartyWisePurchaseReportPage },
   { key: 'report-bale-transaction', section: 'trans', group: 'Reports', label: 'Bale Transaction Report', path: '/wms-trans/reports/bale-transaction-report', roles: EVERYONE, component: BaleTransactionReportPage },
   { key: 'report-delete-bale', section: 'trans', group: 'Reports', label: 'Delete Bale', path: '/wms-trans/reports/delete-bale', roles: [ROLES.ADMIN, ROLES.HEAD], component: DeleteBalePage },
-  { key: 'report-activity-log', section: 'trans', group: 'Reports', label: 'Activity Log Report', path: '/wms-trans/reports/activity-log-report', roles: EVERYONE, component: ActivityLogReportPage },
+  { key: 'report-activity-log', section: 'trans', group: 'Reports', label: 'Activity Report (Transactions)', path: '/wms-trans/reports/activity-log-report', roles: EVERYONE, component: ActivityLogReportPage },
+  { key: 'report-rate-activity', section: 'trans', group: 'Reports', label: 'Activity Report (Material Rate)', path: '/wms-trans/reports/material-rate-activity-report', roles: [ROLES.ADMIN, ROLES.HEAD, ROLES.SUPERVISOR], component: RateActivityReportPage },
   ...SHEET_MENU, // Print, Load Sheet, Van, Stock Available For Sale (WMS developer)
 // no WMS Trans page is for the godown person, whatever its own list says
 ].map((item) => (item.section === 'trans' ? { ...item, roles: item.roles.filter((r) => r !== ROLES.GODOWN) } : item));
@@ -86,9 +88,23 @@ export function getSectionPages(role, section) {
   return getMenuForRole(role).filter((item) => item.section === section);
 }
 
+/** Pages that sit one level further down, under a sub-heading of their group, as in the old WMS Trans menu. */
+const SUB_HEADINGS = {
+  'report-activity-log': 'Activity Log Report',
+  'report-rate-activity': 'Activity Log Report',
+  'van-detail-report': 'Reports',
+  'van-monthly-report': 'Reports',
+};
+
+/** Where a page hangs in the menu: "Print - Purchase" is Purchase under Print. */
+function placeOf(item) {
+  if (item.group.startsWith('Print - ')) return item.group.split(' - ');
+  return [item.group, SUB_HEADINGS[item.key]].filter(Boolean);
+}
+
 /**
  * The sub-menu of a sidebar tab: plain tabs and groups, in menu order.
- * [{ type: 'item', item } | { type: 'group', label, items: [item, ...] }]
+ * [{ type: 'item', item } | { type: 'group', label, children: [the same two shapes] }]
  */
 export function getSectionTree(role, section) {
   const tree = [];
@@ -97,12 +113,16 @@ export function getSectionTree(role, section) {
       tree.push({ type: 'item', item });
       continue;
     }
-    let group = tree.find((n) => n.type === 'group' && n.label === item.group);
-    if (!group) {
-      group = { type: 'group', label: item.group, items: [] };
-      tree.push(group);
+    let level = tree;
+    for (const label of placeOf(item)) {
+      let group = level.find((n) => n.type === 'group' && n.label === label);
+      if (!group) {
+        group = { type: 'group', label, children: [] };
+        level.push(group);
+      }
+      level = group.children;
     }
-    group.items.push(item);
+    level.push({ type: 'item', item });
   }
   return tree;
 }

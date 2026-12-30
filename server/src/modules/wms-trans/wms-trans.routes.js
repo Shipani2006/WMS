@@ -148,6 +148,8 @@ router.get('/reports/partywise/download', canSeePurchases, asyncHandler(async (r
   res.send(buffer);
 }));
 router.get('/reports/activity-log', asyncHandler(async (req, res) => sendSuccess(res, { data: await more.activityLog(req.query) })));
+router.get('/reports/rate-activity', canSeePurchases, asyncHandler(async (req, res) => sendSuccess(res, { data: await more.rateActivity(req.query) })));
+router.get('/reports/rate-activity/filters', canSeePurchases, asyncHandler(async (_req, res) => sendSuccess(res, { data: { materials: await more.rateActivityMaterials() } })));
 router.get('/delete-bale', canChange, asyncHandler(async (req, res) => sendSuccess(res, { data: await more.stockBales(req.query) })));
 router.get('/delete-bale/materials', canChange, asyncHandler(async (_req, res) => sendSuccess(res, { data: { items: await more.stockBaleMaterials() } })));
 router.delete('/delete-bale/:id', canChange, asyncHandler(async (req, res) => { await more.deleteBale(req, req.params.id); sendSuccess(res, { message: 'Bale deleted.' }); }));

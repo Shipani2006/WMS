@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PageHeader } from '../../../components/ui-kit';
 import { wmsService } from '../../wms/wmsService';
 import SheetTable from './SheetTable';
+import TableReportActions from '../../../components/report-actions/TableReportActions';
 import { fmt, fmtDate, monthStart, today } from './format';
 import '../../wms/wms.css';
 
@@ -15,6 +16,8 @@ function ReportShell({ title, subtitle, printTitle, load, columns, mapRows }) {
   const [rows, setRows] = useState(null);
   const [shown, setShown] = useState({ from, to, loc: 'All' });
   const [msg, setMsg] = useState(null);
+  const box = useRef(null);
+  const range = useRef({}); // the dates the rows on screen belong to
 
   useEffect(() => { wmsService.vanOptions().then((o) => setLocations(o.locations)).catch(() => {}); }, []);
 
@@ -23,6 +26,7 @@ function ReportShell({ title, subtitle, printTitle, load, columns, mapRows }) {
     setMsg(null);
     try {
       const data = await load({ from, to, locationId: loc });
+      range.current = { from, to };
       setRows(mapRows(data));
       setShown({ from, to, loc: loc === '0' ? 'All' : locations.find((l) => String(l.id) === loc)?.name || '' });
     } catch (err) {
@@ -47,7 +51,8 @@ function ReportShell({ title, subtitle, printTitle, load, columns, mapRows }) {
         <div className="wbc__btns"><button type="submit" className="wbc__btn wbc__btn--navy">Search</button></div>
       </form>
       {rows && (
-        <div className="wbc__panel">
+        <div className="wbc__panel" ref={box}>
+          <TableReportActions box={box} title={`${printTitle || title} - Branch ${shown.loc}`} dates={range.current} />
           <div className="wsx__title">Company Name : {COMPANY}</div>
           <div className="wsx__title">{printTitle || title}</div>
           <div>Branch Name : {shown.loc} &nbsp; From - {fmtDate(shown.from)} &nbsp; To - {fmtDate(shown.to)}</div>

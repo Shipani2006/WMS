@@ -25,6 +25,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 import { Alert, Loader } from '../ui-kit';
 import { api, getErrorMessage } from '../../services/api';
+import ReportActions from '../report-actions/ReportActions';
+import { figure, headingOf } from '../report-actions/report';
 import './DataTable.css';
 
 const PAGE_SIZES = [10, 25, 50, 100];
@@ -44,7 +46,7 @@ function pageButtons(page, pages) {
   return [...set].filter((n) => n >= 1 && n <= pages).sort((a, b) => a - b);
 }
 
-export default function DataTable({ endpoint, dataKey = 'items', columns, defaultPageSize = 10, emptyMessage = 'No records to show.', rowKey = 'id', params, serverSide = false }) {
+export default function DataTable({ endpoint, dataKey = 'items', columns, defaultPageSize = 10, emptyMessage = 'No records to show.', rowKey = 'id', params, serverSide = false, exportTitle, exportExcel = true }) {
   const [rows, setRows] = useState(null);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
@@ -106,6 +108,17 @@ export default function DataTable({ endpoint, dataKey = 'items', columns, defaul
     setPage(1);
   };
 
+  // Print / Excel / PDF take every row that matches the search, in the order on screen, not just the page shown
+  const report = () => {
+    const cols = columns.filter((c) => c.sortable !== false || c.text);
+    const cell = (c, row) => {
+      const shown = c.render ? c.render(row, { reload }) : null;
+      const text = typeof shown === 'string' || typeof shown === 'number' ? String(shown) : cellText(c, row);
+      return c.align === 'right' ? figure(text) : text;
+    };
+    return { heading: headingOf(exportTitle, params), head: cols.map((c) => c.header), rows: filtered.map((row) => cols.map((c) => cell(c, row))) };
+  };
+
   if (error && !rows) return <Alert tone="danger">{error}</Alert>;
   if (!rows) return <Loader label="Loading" />;
 
@@ -113,6 +126,7 @@ export default function DataTable({ endpoint, dataKey = 'items', columns, defaul
     <div className="data-table">
       {error && <Alert tone="danger">{error}</Alert>}
       {truncated && <Alert tone="info">Only the first {rows.length.toLocaleString('en-IN')} rows are shown. Choose fewer dates or one location to see the rest.</Alert>}
+      {exportTitle && !serverSide && <ReportActions name={exportTitle} getReport={report} excel={exportExcel} disabled={!filtered.length} />}
       <div className="data-table__bar">
         <label className="data-table__show">
           Show

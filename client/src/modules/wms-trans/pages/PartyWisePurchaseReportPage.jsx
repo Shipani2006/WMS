@@ -61,7 +61,7 @@ export default function PartyWisePurchaseReportPage() {
             <Button type="button" variant="ghost" onClick={() => { setForm(empty()); setParams(null); setError(''); }}>Clear</Button>
           </div>
         </form>
-        {params && <DataTable key={run} endpoint="/wms-trans/reports/partywise" dataKey="items" columns={columns} params={params} defaultPageSize={25} emptyMessage="No Records Found." />}
+        {params && <DataTable key={run} endpoint="/wms-trans/reports/partywise" dataKey="items" columns={columns} params={params} exportTitle="PartyWise Purchase Report" exportExcel={false} defaultPageSize={25} emptyMessage="No Records Found." />}
         {!params && (
           <EmptyState icon={SearchIcon} title="No report yet"
             description="Choose your dates and any other filters above, then run the report." />

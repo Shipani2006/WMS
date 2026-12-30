@@ -40,3 +40,6 @@
   .rfilter__actions { justify-content: stretch; }
   .rfilter__actions > * { flex: 1; }
 }
+
+/* the multi-choice boxes label themselves differently; match the other filters */
+.rfilter .wsx__ms > label { font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); letter-spacing: 0.03em; text-transform: uppercase; color: var(--color-text-muted); }

@@ -72,14 +72,14 @@ export default function DetailReportPage() {
     { key: 'emptyWeight', header: 'Empty', align: 'right', render: (r) => kg(r.emptyWeight), sortValue: (r) => r.emptyWeight },
     { key: 'netWeight', header: 'Net Weight', align: 'right', render: (r) => kg(r.netWeight), sortValue: (r) => r.netWeight },
     { key: 'status', header: 'Status' },
-    { key: 'legs', header: 'Legs', render: (r) => <Button size="sm" variant="ghost" onClick={() => setLegsFor(r.billNo)} aria-label={`Weighing legs of ${r.billNo}`}>Legs</Button> },
+    { key: 'legs', header: 'Legs', sortable: false, render: (r) => <Button size="sm" variant="ghost" onClick={() => setLegsFor(r.billNo)} aria-label={`Weighing legs of ${r.billNo}`}>Legs</Button> },
   ];
   return (
     <div style={{ display: 'grid', gap: 'var(--space-4)', gridTemplateColumns: 'minmax(0, 1fr)' }}>
       <PageHeader title="Detail" subtitle="Every bill of the chosen dates, one row each. Legs shows the weighings behind a bill." />
       <Card>
         <ReportFilters onSearch={(f) => { setRun((n) => n + 1); setParams(f); }} />
-        {params && <DataTable key={run} endpoint="/wms-trans/reports/bills" dataKey="items" columns={columns} params={params} defaultPageSize={25} emptyMessage="No bills found." />}
+        {params && <DataTable key={run} endpoint="/wms-trans/reports/bills" dataKey="items" columns={columns} params={params} exportTitle="Weighment Detail Report" defaultPageSize={25} emptyMessage="No bills found." />}
         {!params && (
           <EmptyState icon={SearchIcon} title="No report yet"
             description="Choose your dates and any other filters above, then run the report." />

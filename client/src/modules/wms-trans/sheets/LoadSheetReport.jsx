@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { PageHeader } from '../../../components/ui-kit';
 import { wmsService } from '../../wms/wmsService';
 import SheetTable from './SheetTable';
+import TableReportActions from '../../../components/report-actions/TableReportActions';
 import { today } from './format';
 import '../../wms/wms.css';
 
@@ -41,6 +42,7 @@ export default function LoadSheetReport() {
   const [rows, setRows] = useState(null);
   const [shown, setShown] = useState({ from: '', to: '' }); // the dates the rows belong to
   const [msg, setMsg] = useState(null);
+  const box = useRef(null);
 
   const search = async (e) => {
     e.preventDefault();
@@ -70,7 +72,8 @@ export default function LoadSheetReport() {
         <div className="wbc__btns"><button type="submit" className="wbc__btn wbc__btn--navy">Search</button></div>
       </form>
       {rows && (
-        <div className="wbc__panel">
+        <div className="wbc__panel" ref={box}>
+          <TableReportActions box={box} title="Load Sheet Report" dates={shown} />
           <div className="wsx__title">Load Sheet Report &middot; {fmtDate(shown.from)} to {fmtDate(shown.to)}</div>
           <SheetTable columns={COLUMNS} rows={rows} />
         </div>

@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { PageHeader } from '../../../components/ui-kit';
 import { wmsService } from '../../wms/wmsService';
 import { fmtDate, today } from './format';
 import MultiSelect from './MultiSelect';
+import TableReportActions from '../../../components/report-actions/TableReportActions';
 import '../../wms/wms.css';
 
 const COMPANY = 'CLARITAS RECYCLERS PRIVATE LIMITED';
@@ -44,6 +45,7 @@ export function LooseItemsReport() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
   const [errs, setErrs] = useState({});
+  const box = useRef(null);
 
   useEffect(() => { wmsService.stockOptions().then(setOpts).catch(() => setMsg({ type: 'error', text: 'Could not load the lists.' })); }, []);
 
@@ -112,7 +114,8 @@ export function LooseItemsReport() {
       </Filters>
 
       {rows && (
-        <div className="wbc__panel">
+        <div className="wbc__panel" ref={box}>
+          <TableReportActions box={box} title="Stock Available For Sale (LOOSE ITEMS)" dates={{ asOf: shownDate }} />
           <ReportHead title="STOCK AVAILABLE FOR SALE (LOOSE ITEMS)" asOf={shownDate} />
           <div className="wbc__tablewrap wsx__wrap">
             <table className="wbc__table">
@@ -148,6 +151,7 @@ export function BaleItemsReport() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
   const [errs, setErrs] = useState({});
+  const box = useRef(null);
 
   useEffect(() => { wmsService.stockOptions().then(setOpts).catch(() => setMsg({ type: 'error', text: 'Could not load the lists.' })); }, []);
 
@@ -199,7 +203,8 @@ export function BaleItemsReport() {
       </Filters>
 
       {rows && (
-        <div className="wbc__panel">
+        <div className="wbc__panel" ref={box}>
+          <TableReportActions box={box} title="Stock Available For Sale (BALE ITEMS)" dates={{ asOf: shownDate }} />
           <ReportHead title="STOCK AVAILABLE FOR SALE (BALE ITEMS)" asOf={shownDate} />
           <div className="wbc__tablewrap wsx__wrap">
             <table className="wbc__table">

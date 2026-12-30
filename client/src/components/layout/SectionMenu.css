@@ -169,3 +169,9 @@
   letter-spacing: 0.12em;
 }
 
+
+/* ---- A group inside a group (Print > Purchase, Van > Reports) ------------ */
+.section-menu__list--nested .section-menu__group { min-height: 34px; border-radius: 7px; font-size: 13px; font-weight: var(--font-weight-medium); }
+.section-menu__list--nested .section-menu__list--nested { margin: 3px 0 6px 16px; }
+/* long page names wrap instead of being cut off */
+.section-menu__list--nested .section-menu__lead > span { white-space: normal; }

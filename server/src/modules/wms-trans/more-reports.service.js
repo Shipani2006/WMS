@@ -149,3 +149,34 @@ export async function activityLog(q) {
        FROM ${ALL_ACTIVITY} JOIN wms_locations l ON l.id = a.location_id WHERE ${where.join(' AND ')} ORDER BY a.logged_at, a.bill_no, FIELD(a.material_type, 'Load', 'Empty', 'Transaction', 'Sub-Item', 'Finish'), a.id LIMIT ${MAX_ROWS + 1}`, args);
   return capped(rows, ['materialWeight']);
 }
+
+// ---------------- Activity Report (Material Rate): the rate of each material on a bill, and whether it was adjusted ----------------
+const RATE_CHANGED = '(i.rate_adjust > 0 AND i.rate_adjust <> i.rate)';
+const list = (v, n) => text(v, 4000).split('|').map((x) => x.trim()).filter(Boolean).slice(0, n);
+
+export async function rateActivity(q) {
+  const where = ['w.bill_no IS NOT NULL']; const args = [];
+  range(q, where, args, "DATE(CONVERT_TZ(w.created_at, '+00:00', '+05:30'))");
+  const locations = list(q.locationIds, 50).map(Number).filter((n) => Number.isInteger(n) && n > 0);
+  if (locations.length) { where.push(`${LOCATION_BY_PREFIX} IN (?)`); args.push(locations); }
+  if (q.vendorFilter === 'with') where.push(`w.party_name REGEXP '${CODE}'`);
+  if (q.vendorFilter === 'without') where.push(`COALESCE(w.party_name, '') NOT REGEXP '${CODE}'`);
+  const vendor = text(q.vendor, 80); if (vendor) { where.push('w.party_name LIKE ?'); args.push(like(vendor)); }
+  const materials = list(q.materials, 500); if (materials.length) { where.push('i.material_name IN (?)'); args.push(materials); }
+  const billNo = text(q.billNo, 40); if (billNo) { where.push('w.bill_no LIKE ?'); args.push(like(billNo)); }
+  if (q.rateFilter === 'changed') where.push(RATE_CHANGED);
+  if (q.rateFilter === 'unchanged') where.push(`NOT ${RATE_CHANGED}`);
+  const [rows] = await pool.query(
+    `SELECT i.id, w.bill_no AS billNo, DATE_FORMAT(CONVERT_TZ(w.created_at, '+00:00', '+05:30'), '%d-%m-%Y %h:%i %p') AS billedAt,
+            DATE_FORMAT(CONVERT_TZ(w.created_at, '+00:00', '+05:30'), '%Y%m%d%H%i') AS sortAt, l.name AS locationName,
+            w.transaction_type AS transactionType, COALESCE(w.party_name, '') AS vendorName, i.material_name AS materialName,
+            i.material_weight AS materialWeight, i.rate, i.rate_adjust AS rateAdjust, i.final_rate AS finalRate, IF(${RATE_CHANGED}, 'Changed', 'Unchanged') AS rateStatus,
+            COALESCE(NULLIF(w.supervisor_name, ''), (SELECT u.name FROM users u WHERE u.id = w.created_by), '') AS userName
+       FROM wms_weighment_items i JOIN wms_weighments w ON w.id = i.weighment_id JOIN wms_locations l ON l.id = ${LOCATION_BY_PREFIX}
+      WHERE ${where.join(' AND ')} ORDER BY w.created_at, w.bill_no, i.id LIMIT ${MAX_ROWS + 1}`, args);
+  return capped(rows, ['materialWeight', 'rate', 'rateAdjust', 'finalRate']);
+}
+export async function rateActivityMaterials() {
+  const [m] = await pool.query("SELECT DISTINCT material_name AS name FROM wms_weighment_items WHERE material_name <> '' ORDER BY material_name");
+  return m.map((r) => r.name);
+}

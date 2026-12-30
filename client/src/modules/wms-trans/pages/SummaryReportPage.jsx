@@ -1,8 +1,9 @@
 /** WMS Trans > Reports > Summary: bills grouped by date and bill type, with totals (like the old Weighment Summary). */
-import { Fragment, useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
 import { Search as SearchIcon } from 'lucide-react';
 import { Alert, Button, Card, EmptyState, Loader, PageHeader } from '../../../components/ui-kit';
 import ReportFilters from '../components/ReportFilters';
+import TableReportActions from '../../../components/report-actions/TableReportActions';
 import { groupBy, kg, sum, useBillReport } from '../components/useBillReport';
 import { blobErrorMessage, downloadFile } from '../services/mastersToolsService';
 
@@ -15,6 +16,7 @@ export default function SummaryReportPage() {
   const [shown, setShown] = useState(null); // the filters of the bills on screen: the Excel file has the same ones
   const [busy, setBusy] = useState(false);
   const [downloadError, setDownloadError] = useState('');
+  const box = useRef(null);
 
   async function download() {
     setBusy(true); setDownloadError('');
@@ -44,7 +46,8 @@ export default function SummaryReportPage() {
           <EmptyState title="No bills found" description="No bills match these filters. Try a wider date range or another location." />
         )}
         {items && items.length > 0 && (
-          <div style={{ overflowX: 'auto' }}>
+          <div style={{ overflowX: 'auto' }} ref={box}>
+            <TableReportActions box={box} title="Weighment Summary" dates={shown} excel={false} />
             <table className="grid-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead><tr><th style={th}>S.No</th><th style={th}>Bill No</th><th style={th}>Vehicle No</th><th style={th}>Vendor/Customer Name</th><th style={{ ...th, textAlign: 'right' }}>Load</th><th style={{ ...th, textAlign: 'right' }}>Empty</th><th style={{ ...th, textAlign: 'right' }}>Net Weight</th><th style={th}>Status</th></tr></thead>
               <tbody>

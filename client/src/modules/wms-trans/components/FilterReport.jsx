@@ -41,7 +41,7 @@ export default function FilterReport({ title, subtitle, endpoint, columns, filte
           <div className="rfilter__actions"><Button type="submit">Search</Button></div>
         </form>
         {params
-          ? <DataTable key={run} endpoint={endpoint} dataKey="items" columns={columns} params={params} defaultPageSize={25} emptyMessage="No records found for these filters." />
+          ? <DataTable key={run} endpoint={endpoint} dataKey="items" columns={columns} params={params} exportTitle={title} defaultPageSize={25} emptyMessage="No records found for these filters." />
           : (
             <EmptyState
               icon={SearchIcon}
