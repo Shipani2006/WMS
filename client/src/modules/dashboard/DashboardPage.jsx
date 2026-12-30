@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { AlertTriangle, ArrowDownRight, ArrowRight, ArrowUpRight, CheckCircle2, FileText, IndianRupee, Info, RefreshCw, Scale, Truck, Users } from 'lucide-react';
 import { Alert } from '../../components/ui-kit';
 import { useAuth } from '../../context/AuthContext';
+import { getErrorMessage } from '../../services/api';
 import { dashboardService } from './dashboardService';
 import './DashboardPage.css';
 
@@ -203,7 +204,7 @@ export default function DashboardPage() {
       setD(next); setError(''); setAt(new Date());
     } catch (e) {
       if (ctl.signal.aborted || e?.code === 'ERR_CANCELED' || e?.name === 'CanceledError') return;
-      setError(e?.response?.data?.message || 'Could not load the dashboard.');
+      setError(getErrorMessage(e, 'Could not load the dashboard.'));
     } finally {
       if (!ctl.signal.aborted) setBusy(false);
     }

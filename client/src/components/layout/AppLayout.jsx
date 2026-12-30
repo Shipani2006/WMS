@@ -4,6 +4,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
+import ConnectionBanner from './ConnectionBanner';
 import Sidebar from './Sidebar';
 import Topbar from './Topbar';
 import './AppLayout.css';
@@ -54,6 +55,10 @@ export default function AppLayout() {
       {drawerOpen && <div className="app-layout__overlay" onClick={closeDrawer} aria-hidden="true" />}
 
       <div className="app-layout__main">
+        {/* Above the top bar, since it speaks for the whole app, not the page.
+            app-layout is a row, so it belongs in this column and not beside
+            the sidebar. The weighbridge screen has no top bar and still gets it. */}
+        <ConnectionBanner />
         {!fullScreen && <Topbar onMenuClick={openDrawer} menuOpen={drawerOpen} />}
         <main id="main-content" className={`app-layout__content${fullScreen ? ' app-layout__content--full' : ''}`} tabIndex={-1}>
           <Outlet />

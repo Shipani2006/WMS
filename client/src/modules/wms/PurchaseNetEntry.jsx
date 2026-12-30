@@ -4,6 +4,7 @@ import { MoistureDialog, RateAdjustDialog, finalRateOf } from './RateMoistureDia
 import DispatchButton from './DispatchButton';
 import WeighmentSlip from './WeighmentSlip';
 import { wmsService } from './wmsService';
+import { getErrorMessage } from '../../services/api';
 import { PartnerPicker } from './WeighmentEntry';
 import { useHistory } from './useHistory';
 import { useAuth } from '../../context/AuthContext';
@@ -58,7 +59,7 @@ export default function PurchaseNetEntry() {
       setForm((f) => ({ ...f, weight: r.weight }));
       if (r.simulated) fail('No weighbridge is connected: this is a TEST weight, not a real reading.');
     } catch (e) {
-      fail(e.response?.data?.message || 'Could not read the weighbridge.');
+      fail(getErrorMessage(e, 'Could not read the weighbridge.'));
     }
   };
 
@@ -117,7 +118,7 @@ export default function PurchaseNetEntry() {
       setMsg({ type: 'ok', text: `Saved. Bill number ${w.billNo}. Press Confirm to confirm the bill.` });
       loadHistory();
     } catch (e) {
-      fail(e.response?.data?.message || 'Could not save the weighment.');
+      fail(getErrorMessage(e, 'Could not save the weighment.'));
     } finally {
       setBusy(false);
     }
@@ -132,7 +133,7 @@ export default function PurchaseNetEntry() {
       setMsg({ type: 'ok', text: `Bill ${w.billNo} confirmed.` });
       loadHistory();
     } catch (e) {
-      fail(e.response?.data?.message || 'Could not confirm the bill.');
+      fail(getErrorMessage(e, 'Could not confirm the bill.'));
     }
   };
 
@@ -172,7 +173,7 @@ export default function PurchaseNetEntry() {
       setMsg({ type: 'ok', text: `Bill ${row.billNo} deleted.` });
       loadHistory();
     } catch (err) {
-      fail(err.response?.data?.message || 'Could not delete the entry.');
+      fail(getErrorMessage(err, 'Could not delete the entry.'));
     }
   };
 

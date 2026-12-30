@@ -5,7 +5,7 @@ import { Alert, Button, Card, EmptyState, Loader, Modal, PageHeader } from '../.
 import ReportFilters from '../components/ReportFilters';
 import { kg } from '../components/useBillReport';
 import DataTable from '../../../components/data-table/DataTable';
-import { api } from '../../../services/api';
+import { api, getErrorMessage } from '../../../services/api';
 
 const th = { textAlign: 'left', padding: 'var(--space-2)', whiteSpace: 'nowrap' };
 const td = { padding: 'var(--space-1) var(--space-2)' };
@@ -17,7 +17,7 @@ function LegsDialog({ billNo, onClose }) {
     let live = true;
     api.get('/wms-trans/reports/bills/legs', { params: { billNo } })
       .then((r) => live && setState({ loading: false, error: '', data: r.data?.data ?? r.data }))
-      .catch((e) => live && setState({ loading: false, error: e?.response?.data?.message || 'Could not load the weighing legs.', data: null }));
+      .catch((e) => live && setState({ loading: false, error: getErrorMessage(e, 'Could not load the weighing legs.'), data: null }));
     return () => { live = false; };
   }, [billNo]);
   const { loading, error, data } = state;
