@@ -21,7 +21,7 @@
 .dash__head .btn-solid:hover { background: #eef4ff; border-color: #eef4ff; box-shadow: 0 6px 16px -8px rgba(0, 0, 0, 0.5); }
 .dash__head .btn-soft { background: rgba(0, 0, 0, 0.16); color: #fff; border: 1px solid rgba(255, 255, 255, 0.6); }
 .dash__head .btn-soft:hover { background: rgba(0, 0, 0, 0.28); }
-.dash__actions { display: flex; gap: var(--space-2); }
+.dash__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .btn-soft, .btn-solid { display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 var(--space-4); border-radius: var(--radius-md); font-size: var(--font-size-md); font-weight: 600; text-decoration: none; transition: background 0.15s, box-shadow 0.15s; }
 .btn-soft { background: var(--color-surface); color: var(--color-text); border: 1px solid var(--color-border); }
 .btn-soft:hover { background: var(--color-hover); text-decoration: none; }
@@ -159,3 +159,23 @@
 /* ---- Donut legend: the share, and the figure behind it ---- */
 .donut__legend span { display: flex; flex-direction: column; line-height: 1.25; }
 .donut__legend span small { font-size: 11.5px; color: var(--color-text-muted); }
+
+
+/* ---- Narrow screens -------------------------------------------------------
+   Refresh, Weighment and Reports come to 320px side by side, which is wider
+   than the header's content box on a phone, so the row pushed past its own
+   card. Here they share the width instead, and the header reads as a heading
+   with its buttons under it rather than a line that does not fit. */
+@media (max-width: 560px) {
+  .dash__head { padding: var(--space-5) var(--space-4); }
+  .dash__head h1 { font-size: var(--font-size-xl); }
+  .dash__actions { width: 100%; }
+  .dash__actions > * { flex: 1 1 auto; justify-content: center; min-height: 40px; }
+}
+
+/* A finger needs about 40px. The toggle above the chart and the panel links
+   were 28 and 20, which is a mouse's size, not a thumb's. */
+@media (pointer: coarse) {
+  .seg button, .panel__link { min-height: 40px; padding-inline: var(--space-3); }
+  .dash__actions > * { min-height: 42px; }
+}
