@@ -30,15 +30,15 @@ function printDoc(setPrintMode, mode) {
 }
 
 /** Type-ahead box: searches the Business Partner master as you type and only accepts a picked party. */
-export function PartnerPicker({ id, kind, text, disabled, onText, onPick }) {
+export function PartnerPicker({ id, kind, text, disabled, onText, onPick, locationId }) {
   const [list, setList] = useState([]);
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!open || disabled) return undefined;
     let stale = false;
-    const t = setTimeout(() => wmsService.partners(kind, text).then((rows) => { if (!stale) setList(rows); }).catch(() => { if (!stale) setList([]); }), 200);
+    const t = setTimeout(() => wmsService.partners(kind, text, locationId).then((rows) => { if (!stale) setList(rows); }).catch(() => { if (!stale) setList([]); }), 200);
     return () => { stale = true; clearTimeout(t); };
-  }, [text, kind, open, disabled]);
+  }, [text, kind, open, disabled, locationId]);
   // names that occur more than once get their GSTIN (or id) shown beside them
   const seen = new Set(); const twins = new Set();
   for (const p of list) { const k = p.name.toLowerCase(); (seen.has(k) ? twins : seen).add(k); }
@@ -126,7 +126,7 @@ export default function WeighmentEntry() {
   const { user } = useAuth();
   const canCorrect = ['admin', 'head', 'supervisor'].includes(user?.role);
   const mayType = user?.role === 'admin'; // the server holds the same rule
-  const { station, picker } = useStation();
+  const { station, picker, locationId } = useStation();
   const capturing = useRef(new Set()); // photos still on their way
 
   const entry = useRef(0); // changes whenever the entry or the leg changes, so a late answer is dropped
@@ -305,7 +305,7 @@ export default function WeighmentEntry() {
     const asked = entry.current;
     let rate = 0;
     try {
-      const r = await wmsService.materialRate(m.id, form.transactionType || 'Purchase', form.partnerId || 0);
+      const r = await wmsService.materialRate(m.id, form.transactionType || 'Purchase', form.partnerId || 0, locationId);
       rate = Number(r?.rate) || 0;
     } catch { /* no rate set for this material yet: it starts at 0 and can be adjusted */ }
     adding.current = false;
@@ -324,14 +324,14 @@ export default function WeighmentEntry() {
   useEffect(() => {
     if (saved || items.length === 0) return undefined;
     let dropped = false;
-    Promise.all(items.map((it) => wmsService.materialRate(it.materialId, form.transactionType || 'Purchase', form.partnerId || 0)
+    Promise.all(items.map((it) => wmsService.materialRate(it.materialId, form.transactionType || 'Purchase', form.partnerId || 0, locationId)
       .then((r) => Number(r?.rate) || 0).catch(() => null)))
       .then((rates) => {
         if (dropped) return;
         setItems((list) => list.map((it, i) => (rates[i] === null || rates[i] === undefined || rates[i] === Number(it.rate) ? it : { ...it, rate: rates[i], rateAdjust: 0 })));
       });
     return () => { dropped = true; };
-  }, [form.transactionType, form.partnerId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [form.transactionType, form.partnerId, locationId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const finish = async () => {
     setMsg(null);
@@ -341,10 +341,21 @@ export default function WeighmentEntry() {
     if (!form.partnerId && !form.partyId) return fail(`Select the ${partyKind === 'vendor' ? 'vendor' : 'customer'}.`);
     if (!gross || !tare) return fail('Get both the Load (gross) and Empty (tare) weights.');
     if (items.length === 0) return fail('Add at least one material.');
+    if (items.some((it) => /BALE$/.test(it.materialName) && !(Number(it.bales) > 0))) return fail('Enter the number of bales.');
+    // two weighings seldom agree to the kilo: one material is the whole net, and with several the last can be the rest
+    let lines = items;
     {
       const sum = Math.round(items.reduce((s, it) => s + Number(it.materialWeight || 0), 0) * 100) / 100;
       const net = Math.round(materialWeight * 100) / 100;
-      if (items.length > 1 && Math.abs(sum - net) > 0.01) return fail(`The material weights add up to ${sum} kg but the net weight is ${net} kg. Make them equal.`);
+      if (items.length === 1) lines = [{ ...items[0], materialWeight: net }];
+      else if (Math.abs(sum - net) > 0.01) {
+        const last = items[items.length - 1];
+        const rest = Math.round((net - (sum - Number(last.materialWeight || 0))) * 100) / 100;
+        const differ = `The material weights add up to ${sum} kg but the net weight is ${net} kg.`;
+        if (rest <= 0) return fail(`${differ} Make them equal.`);
+        if (!window.confirm(`${differ}\n\nRecord ${last.materialName} as the rest, ${rest} kg?`)) return undefined;
+        lines = [...items.slice(0, -1), { ...last, materialWeight: rest }];
+      }
     }
     setBusy(true);
     try {
@@ -357,7 +368,8 @@ export default function WeighmentEntry() {
         supervisorName: form.supervisorName, weighbridge: form.weighbridge,
         grossWeight: gross, tareWeight: tare, remarks: form.remarks, weighedAt: Object.values(weighedAt),
         photoToken,
-        items: items.map((it, i) => ({ ...it, grossWeight: grossBefore(i), ...(items.length === 1 && !it.weighed ? { materialWeight } : {}), rate: Number(it.rate) || 0, rateAdjust: Number(it.rateAdjust) || 0, moisture: Number(it.moisture) || 0 })),
+        locationId,
+        items: lines.map((it, i) => ({ ...it, grossWeight: grossBefore(i), rate: Number(it.rate) || 0, rateAdjust: Number(it.rateAdjust) || 0, moisture: Number(it.moisture) || 0 })),
       });
       setSaved(w);
       setItems(w.items);
@@ -479,7 +491,7 @@ export default function WeighmentEntry() {
           </div>
           <div className="wbc__row">
             <label htmlFor="wb-party">{partyKind === 'vendor' ? 'Vendor Name' : 'Customer Name'}</label>
-            <PartnerPicker id="wb-party" kind={partyKind} disabled={!form.transactionType || locked} text={form.partyName}
+            <PartnerPicker id="wb-party" locationId={locationId} kind={partyKind} disabled={!form.transactionType || locked} text={form.partyName}
               onText={(t) => setForm((f) => ({ ...f, partyName: t, partnerId: '', partyId: '' }))}
               onPick={(p) => setForm((f) => ({
                 ...f, partyName: p.name,
@@ -663,7 +675,7 @@ export default function WeighmentEntry() {
                 <tr key={it.id || i}>
                   {/* the column names the weighing, as the old software does:
                       a material row is the Transaction between Load and Empty */}
-                  <td>{i + 1 + legTop}</td><td>{it.weighed ? 'Transaction' : it.materialType}</td><td>{it.materialName}</td><td>{it.weighbridge}</td>
+                  <td>{i + 1 + legTop}</td><td>{it.weighed ? 'Transaction' : it.materialType}</td><td>{it.materialName}{/BALE$/.test(it.materialName) && (locked ? (it.bales ? ` (${it.bales} bales)` : '') : <input type="number" min="1" step="1" className="wbc__bales" placeholder="Bales" aria-label="Bales" value={it.bales ?? ''} onChange={(e) => setItems((l) => l.map((x, idx) => (idx === i ? { ...x, bales: e.target.value } : x)))} />)}</td><td>{it.weighbridge}</td>
                   <td>{fmt(grossBefore(i))}</td><td>{locked || it.weighed || items.length === 1 ? fmt(locked || it.weighed ? it.materialWeight : materialWeight) : <input type="number" min="0" step="0.01" value={it.materialWeight} aria-label="Material weight" onChange={(e) => setItems((l) => l.map((x, idx) => (idx === i ? { ...x, materialWeight: e.target.value } : x)))} />}</td>
                   <td className="wbc__num">{fmt(it.rate)}</td>
                   <td className="wbc__num">{fmt(it.rateAdjust)}</td>

@@ -34,8 +34,8 @@ export default function SaleOrderCreate() {
     if (!form.material) return fail('Select a material.');
     if (!(Number(form.qty) > 0)) return fail('Enter the quantity in kg.');
     if (items.some((i) => i.materialName === form.material)) return fail('That material is already on the order.');
-    setItems((l) => [...l, { materialName: form.material, qty: Number(form.qty) }]);
-    setForm((f) => ({ ...f, material: '', qty: '' }));
+    setItems((l) => [...l, { materialName: form.material, qty: Number(form.qty), rate: Number(form.rate) || 0 }]);
+    setForm((f) => ({ ...f, material: '', qty: '', rate: '' }));
   };
 
   const save = async () => {
@@ -89,6 +89,7 @@ export default function SaleOrderCreate() {
             </select>
           </div>
           <div className="wbc__row"><label htmlFor="nso-qty">Quantity (kg)</label><input id="nso-qty" type="number" min="0" step="0.01" value={form.qty} onChange={set('qty')} /></div>
+          <div className="wbc__row"><label htmlFor="nso-rate">Rate per kg</label><input id="nso-rate" type="number" min="0" step="0.01" placeholder="blank = Material Rate Update" value={form.rate || ''} onChange={set('rate')} /></div>
           <div className="wbc__btns">
             <button type="button" className="wbc__btn wbc__btn--blue" onClick={clear}>Clear</button>
             <button type="button" className="wbc__btn wbc__btn--blue" onClick={addItem}>Add</button>
@@ -100,13 +101,13 @@ export default function SaleOrderCreate() {
           <div className="wbc__legend">Materials on this order</div>
           <div className="wbc__tablewrap">
             <table className="wbc__table">
-              <thead><tr><th>Material</th><th>Qty</th><th>Delete</th></tr></thead>
+              <thead><tr><th>Material</th><th>Qty</th><th>Rate</th><th>Delete</th></tr></thead>
               <tbody>
                 {items.map((it) => (
-                  <tr key={it.materialName}><td>{it.materialName}</td><td>{fmt(it.qty)}</td>
+                  <tr key={it.materialName}><td>{it.materialName}</td><td>{fmt(it.qty)}</td><td>{it.rate ? fmt(it.rate) : ''}</td>
                     <td><button type="button" className="wbc__icon" aria-label="Delete row" onClick={() => setItems((l) => l.filter((x) => x !== it))}><Trash2 size={13} aria-hidden="true" /></button></td></tr>
                 ))}
-                {!items.length && <tr><td colSpan={3} className="wbc__empty">No materials added.</td></tr>}
+                {!items.length && <tr><td colSpan={4} className="wbc__empty">No materials added.</td></tr>}
               </tbody>
             </table>
           </div>

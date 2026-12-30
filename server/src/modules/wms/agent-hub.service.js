@@ -28,14 +28,14 @@ async function accept(req, socket) {
   const wsKey = req.headers['sec-websocket-key'];
   const key = String(req.headers['x-agent-key'] || '');
   if (!wsKey || !key) return refuse(401, 'Unauthorized');
-  const [[row]] = await pool.query('SELECT id, station, bridge FROM wms_weighbridge_agents WHERE key_hash = ? AND is_active = 1', [hashKey(key)]);
+  const [[row]] = await pool.query('SELECT id, station, bridge, key_hash AS keyHash FROM wms_weighbridge_agents WHERE key_hash = ? AND is_active = 1', [hashKey(key)]);
   if (!row) return refuse(401, 'Unauthorized');
 
   socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${acceptKey(wsKey)}\r\n\r\n`);
   socket.setNoDelay(true);
   const old = links.get(row.id);
   if (old) drop(row.id, old);
-  const link = { socket, pending: new Map(), alive: true };
+  const link = { socket, pending: new Map(), alive: true, keyHash: row.keyHash };
   links.set(row.id, link);
 
   const feed = reader((op, data) => {
@@ -64,14 +64,14 @@ async function accept(req, socket) {
 /** Ping every 10 seconds; an agent that went quiet, or whose key was switched off, is dropped. */
 async function heartbeat() {
   if (!links.size) return;
-  const [rows] = await pool.query('SELECT id FROM wms_weighbridge_agents WHERE is_active = 1 AND id IN (?)', [[...links.keys()]]);
-  const active = new Set(rows.map((r) => r.id));
+  const [rows] = await pool.query('SELECT id, key_hash AS keyHash FROM wms_weighbridge_agents WHERE is_active = 1 AND id IN (?)', [[...links.keys()]]);
+  const active = new Map(rows.map((r) => [r.id, r.keyHash]));
   for (const [id, link] of links) {
-    if (!active.has(id) || !link.alive) { drop(id, link); continue; }
+    if (active.get(id) !== link.keyHash || !link.alive) { drop(id, link); continue; }
     link.alive = false;
     link.socket.write(frame(OP.PING));
   }
-  await pool.query('UPDATE wms_weighbridge_agents SET last_seen_at = UTC_TIMESTAMP() WHERE id IN (?)', [[...active]]);
+  await pool.query('UPDATE wms_weighbridge_agents SET last_seen_at = UTC_TIMESTAMP() WHERE id IN (?)', [[...active.keys()]]);
 }
 
 export function attachAgentHub(server) {

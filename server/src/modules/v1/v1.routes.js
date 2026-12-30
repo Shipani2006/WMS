@@ -40,10 +40,24 @@ const router = express.Router();
  * first answer is kept against it and replayed on a retry. The same key with a
  * different body is a mistake in the caller, not a retry, so it is refused.
  */
-async function replayable(req, res, { endpoint, body, run, message }) {
+async function replayable(req, res, options) {
   const idem = String(req.get('Idempotency-Key') || '').trim();
   if (!idem) throw new AppError('Send an Idempotency-Key header, so a retry cannot record this twice.', 400);
   if (idem.length > 80) throw new AppError('Idempotency-Key is too long (most 80 characters).', 400);
+  // held until the answer is kept, so two copies sent together cannot both run
+  const lockName = `idem:${crypto.createHash('sha256').update(`${req.apiClient.id}:${idem}`).digest('hex').slice(0, 50)}`;
+  const conn = await pool.getConnection();
+  try {
+    const [[g]] = await conn.query('SELECT GET_LOCK(?, 30) AS ok', [lockName]);
+    if (!Number(g.ok)) throw new AppError('The same request is still being recorded. Try again shortly.', 503);
+    return await once(req, res, idem, options);
+  } finally {
+    await conn.query('SELECT RELEASE_LOCK(?)', [lockName]).catch(() => {});
+    conn.release();
+  }
+}
+
+async function once(req, res, idem, { endpoint, body, run, message }) {
   const reqHash = crypto.createHash('sha256').update(JSON.stringify(body)).digest('hex');
 
   const [[seen]] = await pool.query(

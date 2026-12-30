@@ -47,14 +47,13 @@ function BillPrint({ title, intro, outputs, label, type, kind, withPages }) {
     if (withPages && (n < 1 || n > 50)) return setMsg({ tone: 'danger', text: 'No of Pages must be between 1 and 50.' });
     setBusy(true);
     try {
-      const found = (await wmsService.list(q)).find((w) => w.billNo.toLowerCase() === q.toLowerCase());
-      if (!found) throw new Error(`${label} ${q} not found.`);
-      if (found.transactionType !== type) throw new Error(`${q} is a ${found.transactionType} bill, not a ${type} bill.`);
-      const bill = await wmsService.get(found.id);
+      const bill = await wmsService.billByNumber(q);
+      if (bill.transactionType !== type) throw new Error(`${q} is a ${bill.transactionType} bill, not a ${type} bill.`);
+      if (bill.imported && /invoice/.test(kind)) throw new Error(`${q} came from the old software, which sent no rates, so an invoice cannot be printed for it.`);
       // the image sheet carries the vehicle photos; the others do not, so only
       // that one pays for fetching them
-      if (kind === 'image-sorting' || kind === 'weighment') {
-        try { bill.photos = await wmsService.billPhotos(found.id, true); } catch { bill.photos = []; }
+      if (bill.id && (kind === 'image-sorting' || kind === 'weighment')) {
+        try { bill.photos = await wmsService.billPhotos(bill.id, true); } catch { bill.photos = []; }
       }
       await printSlip(setSlip, { bill, pages: n });
       setMsg({ tone: 'success', text: 'The print window is open. To keep a PDF, choose "Save as PDF" as the printer.' });

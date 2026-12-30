@@ -256,7 +256,8 @@ function cleanSheet(input, submit) {
     acceptedQty: v.number(zero(it.acceptedQty), 'Accepted quantity', { min: 0, max: 1_000_000 }),
   }));
   if (new Set(rows.map((r) => r.itemId)).size !== rows.length) throw new AppError('The same material is on the sheet twice. Keep one row per material.', 400);
-  for (const r of rows) if (r.godownQty > 0 && r.acceptedQty > r.godownQty + 0.001) throw new AppError('Accepted quantity cannot be more than the quantity received at the godown.', 400);
+  // a draft may be saved before the godown has weighed; a submitted sheet may not accept what never arrived
+  for (const r of rows) if ((submit || r.godownQty > 0) && r.acceptedQty > r.godownQty + 0.001) throw new AppError('Accepted quantity cannot be more than the quantity received at the godown.', 400);
   for (const r of rows) {
     if (!r.itemId) throw new AppError('Select the material in every row.', 400);
     if ([r.godownRate, r.vanRate, r.partyQty, r.godownQty, r.acceptedQty].some((x) => x < 0)) throw new AppError('Rates and quantities cannot be negative.', 400);

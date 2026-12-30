@@ -34,7 +34,7 @@ export default function PurchaseNetEntry() {
   const role = useAuth().user?.role;
   const canCorrect = ['admin', 'head', 'supervisor'].includes(role);
   const mayType = role === 'admin'; // the server holds the same rule
-  const { station, picker } = useStation();
+  const { station, picker, locationId } = useStation();
   const [token, setToken] = useState(newToken); // ties the readings of this entry to its bill
   const photos = usePhotos(token, station);
   const [printBill, setPrintBill] = useState(null); // the saved bill with its photos inside
@@ -99,24 +99,26 @@ export default function PurchaseNetEntry() {
   useEffect(() => {
     if (saved || items.length === 0) return undefined;
     let dropped = false;
-    Promise.all(items.map((it) => wmsService.materialRate(it.materialId, 'Purchase', form.partnerId || 0)
+    Promise.all(items.map((it) => wmsService.materialRate(it.materialId, 'Purchase', form.partnerId || 0, locationId)
       .then((r) => Number(r?.rate) || 0).catch(() => null)))
       .then((rates) => {
         if (dropped) return;
         setItems((list) => list.map((it, i) => (rates[i] === null || rates[i] === undefined || rates[i] === Number(it.rate) ? it : { ...it, rate: rates[i], rateAdjust: 0 })));
       });
     return () => { dropped = true; };
-  }, [form.partnerId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [form.partnerId, locationId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const finish = async () => {
     setMsg(null);
     if (!form.vehicleNumber.trim()) return fail('Enter the vehicle number.');
     if (!form.partnerId && !form.partyId) return fail('Select the vendor.');
     if (items.length === 0) return fail('Add at least one material.');
+    if (items.some((it) => /BALE$/.test(it.materialName) && !(Number(it.bales) > 0))) return fail('Enter the number of bales.');
     setBusy(true);
     try {
       await photos.wait(); // the photos still arriving belong on this bill
       const w = await wmsService.create({
+        locationId,
         entryKind: 'net', vehicleNumber: form.vehicleNumber, locationType: form.locationType,
         ...(form.partyId ? { partyId: Number(form.partyId) } : { partnerId: Number(form.partnerId) }),
         weighbridge: BRIDGE, photoToken: token, remarks: form.remarks, ewayBillNo: form.ewayBillNo, weighedAt: Object.values(weighedAt),
@@ -223,7 +225,7 @@ export default function PurchaseNetEntry() {
                 Partner list Weighment Entry uses. A Godown entry used to pick a
                 godown here, which put the godown's own name on the bill as the
                 party it was bought from. */}
-            <PartnerPicker id="ne-party" kind="vendor" disabled={locked} text={form.partyName}
+            <PartnerPicker id="ne-party" locationId={locationId} kind="vendor" disabled={locked} text={form.partyName}
               onText={(t) => setForm((f) => ({ ...f, partyName: t, partnerId: '', partyId: '' }))}
               onPick={(p) => setForm((f) => ({
                 ...f, partyName: p.name,
@@ -325,7 +327,7 @@ export default function PurchaseNetEntry() {
             <tbody>
               {items.map((it, i) => (
                 <tr key={it.id || i}>
-                  <td>{i + 1}</td><td>{it.materialType}</td><td>{it.materialName}</td><td>{it.weighbridge}</td><td>{fmt(it.materialWeight)}</td>
+                  <td>{i + 1}</td><td>{it.materialType}</td><td>{it.materialName}{/BALE$/.test(it.materialName) && (locked ? ` (${fmt(it.bales)} bales)` : <input type="number" min="1" step="1" className="wbc__bales" placeholder="Bales" aria-label="Bales" value={it.bales ?? ''} onChange={(e) => editItem(i, 'bales', e.target.value)} />)}</td><td>{it.weighbridge}</td><td>{fmt(it.materialWeight)}</td>
                   <td className="wbc__num">{fmt(it.rate)}</td>
                   <td className="wbc__num">{fmt(it.rateAdjust)}</td>
                   <td>{!locked && <button type="button" className="wbc__icon" aria-label="Edit rate" title="Edit rate" onClick={() => setRateRow(i)}><Pencil size={12} aria-hidden="true" /></button>}</td>

@@ -35,7 +35,9 @@ export function useStation() {
       </select>
     </div>
   ) : null;
-  return { station: chosen, picker };
+  // the godown the PC stands in: its bills and its vendors belong there, whoever is signed in
+  const locationId = (list.find((s) => s.station === chosen) || (names.length === 1 ? list[0] : null))?.locationId;
+  return { station: chosen, picker, locationId };
 }
 
 /**

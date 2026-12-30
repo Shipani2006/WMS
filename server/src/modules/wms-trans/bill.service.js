@@ -72,6 +72,8 @@ export async function revokeBills(req, ids) {
   const [rows] = await pool.query('SELECT id, bill_no AS billNo, status FROM wms_weighments WHERE id IN (?)', [list]);
   const confirmed = rows.filter((r) => r.status === 'confirmed');
   if (confirmed.length) {
+    const [posted] = await pool.query("SELECT bill_no AS billNo FROM wms_zoho_postings WHERE weighment_id IN (?) AND status IN ('posted', 'posting')", [confirmed.map((r) => r.id)]);
+    if (posted.length) throw new AppError(`Already in Zoho Books, so it cannot be revoked: ${posted.map((p) => p.billNo).join(', ')}. Cancel it in Zoho Books first.`, 409);
     await pool.query("UPDATE wms_weighments SET status = 'finished', confirmed_at = NULL WHERE id IN (?) AND status = 'confirmed'", [confirmed.map((r) => r.id)]);
     for (const b of confirmed) {
       await recordAudit({ req, module: 'wms-trans', action: 'updated', summary: `Revoked bill ${b.billNo} (confirmed -> finished)`, recordType: 'wms_weighments', recordId: b.id, recordLabel: b.billNo, oldValues: { status: 'confirmed' }, newValues: { status: 'finished' } });
@@ -98,6 +100,7 @@ export async function updateBillNo(req, id, body) {
       await pool.query('UPDATE wms_trans_activity SET bill_no = ? WHERE bill_no = ?', [billNo, before.billNo]);
     }
     else await pool.query('UPDATE wms_weighments SET bill_no = ? WHERE id = ?', [billNo, before.id]);
+    await pool.query('UPDATE wms_trans_bales SET invoice_no = ? WHERE invoice_no = ?', [billNo, before.billNo]);
   } catch (e) {
     if (e.code === 'ER_DUP_ENTRY') throw new AppError('Check the highlighted fields.', 409, { errors: { billNo: 'This bill no is already used' } });
     throw e;

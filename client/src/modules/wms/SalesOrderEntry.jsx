@@ -29,7 +29,7 @@ export default function SalesOrderEntry() {
   const [printing, setPrinting] = useState(false);
 
   const canCorrect = ['admin', 'head', 'supervisor'].includes(useAuth().user?.role);
-  const { station, picker } = useStation();
+  const { station, picker, locationId } = useStation();
   const [token, setToken] = useState(newToken); // ties the readings of this entry to its bill
   const photos = usePhotos(token, station);
   const [printBill, setPrintBill] = useState(null); // the saved bill with its photos inside
@@ -88,7 +88,7 @@ export default function SalesOrderEntry() {
     }
   };
 
-  const addItem = () => {
+  const addItem = async () => {
     setMsg(null);
     if (!order) return fail('Select the sale order first.');
     // a sale order line carries its own material id, so the material is found by its name
@@ -100,9 +100,14 @@ export default function SalesOrderEntry() {
     const used = items.reduce((s, it) => s + Number(it.materialWeight || 0), 0);
     const remaining = Math.round((materialWeight - used) * 100) / 100;
     if (items.length > 0 && remaining <= 0.01) return fail('The whole net weight is already given to the materials above. Reduce the Material Weight of a row, then add the next material.');
+    // an order without its own price takes the one in Material Rate Update
+    let rate = Number(line.rate) || 0;
+    if (!rate) {
+      try { rate = Number((await wmsService.materialRate(m.id, 'Sales', order.partnerId || 0, locationId))?.rate) || 0; } catch { /* none set */ }
+    }
     setItems((list) => [...list, {
       materialId: m.id, orderMaterialId: line.materialId, materialType: m.materialType, materialName: m.name, weighbridge: form.weighbridge,
-      grossWeight: gross, materialWeight: items.length === 0 ? materialWeight : remaining, rate: Number(line.rate) || 0, rateAdjust: 0, moisture: 0,
+      grossWeight: gross, materialWeight: items.length === 0 ? materialWeight : remaining, rate, rateAdjust: 0, moisture: 0,
     }]);
   };
 
@@ -124,6 +129,7 @@ export default function SalesOrderEntry() {
     try {
       await photos.wait(); // the photos still arriving belong on this bill
       const w = await wmsService.create({
+        locationId,
         saleOrderId: order.id, vehicleNumber: form.vehicleNumber, weighbridge: form.weighbridge, photoToken: token,
         grossWeight: gross, tareWeight: tare, remarks: form.remarks, ewayBillNo: form.ewayBillNo, weighedAt: Object.values(weighedAt),
         items: items.map((it) => ({ ...it, ...(items.length === 1 ? { materialWeight } : {}), moisture: Number(it.moisture) || 0 })),

@@ -20,7 +20,8 @@ export async function login(req, res) {
   if (username.length > 150 || password.length > 1000) throw new AppError('Username or password is wrong.', 401);
 
   const ip = req.ip || 'unknown';
-  const key = username.trim().toLowerCase();
+  // the database ignores accents and case when it looks a user up, so the lockout must too
+  const key = username.trim().normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
   const wait = lockedMinutes(ip, key);
   if (wait) {
     throw new AppError(`Too many wrong passwords. Try again in ${wait} minute${wait === 1 ? '' : 's'}.`, 429);

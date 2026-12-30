@@ -25,7 +25,7 @@ const canSeeMoney = authorize(ROLES.ADMIN, ROLES.HEAD, ROLES.SUPERVISOR);
 router.param('id', (_req, res, next, id) => (/^\d+$/.test(id) ? next() : res.status(404).json({ success: false, message: 'Record not found.' })));
 
 router.get('/partners', asyncHandler(async (req, res) =>
-  sendSuccess(res, { message: 'Parties.', data: await service.searchPartners({ kind: req.query.kind, q: req.query.q }, req) })));
+  sendSuccess(res, { message: 'Parties.', data: await service.searchPartners({ kind: req.query.kind, q: req.query.q, locationId: req.query.locationId }, req) })));
 router.get('/options', asyncHandler(async (_req, res) =>
   sendSuccess(res, { message: 'WMS options.', data: await service.getOptions() })));
 
@@ -131,6 +131,13 @@ router.post('/bales/machines', authorize(ROLES.ADMIN), asyncHandler(async (req, 
 
 router.get('/weighments', asyncHandler(async (req, res) =>
   sendSuccess(res, { message: 'Weighments.', data: await service.listWeighments({ locationId: req.user.scopeLocation, q: String(req.query.q || ''), kind: ['sale', 'net', 'gross'].includes(req.query.kind) ? req.query.kind : '' }) })));
+
+// for the print pages: also finds the bills brought over from the old software
+router.get('/weighments/by-number', asyncHandler(async (req, res) => {
+  const w = await service.billByNumber(req.query.billNo);
+  if (req.user.scopeLocation && !String(w.billNo).startsWith(`${service.LOCATION_CODES[req.user.scopeLocation]}/`)) return res.status(404).json({ success: false, message: 'Weighment not found.' });
+  return sendSuccess(res, { message: 'Weighment.', data: w });
+}));
 
 router.get('/weighments/:id', asyncHandler(async (req, res) => {
   const w = await service.getWeighment(Number(req.params.id));

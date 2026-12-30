@@ -59,7 +59,7 @@ export async function looseReport({ asOf, locationIds, groupIds, itemIds, db = p
   return rows;
 }
 
-export async function baleReport({ asOf, locationIds, materialNames } = {}) {
+export async function baleReport({ asOf, locationIds, materialNames, db = pool } = {}) {
   checkDate(asOf, 'As-on date');
   const date = isDate(asOf) ? asOf : istNow().toISOString().slice(0, 10);
   const where = ["e.kind = 'bale'", 'e.entry_date <= ?'];
@@ -68,7 +68,7 @@ export async function baleReport({ asOf, locationIds, materialNames } = {}) {
   const names = (Array.isArray(materialNames) ? materialNames : String(materialNames || '').split('|')).map((s) => s.trim()).filter((s) => BALE_MATERIALS.includes(s));
   if (loc.length) { where.push('e.location_id IN (?)'); args.push(loc); }
   if (names.length) { where.push('e.item_name IN (?)'); args.push(names); }
-  const [rows] = await pool.query(
+  const [rows] = await db.query(
     `SELECT l.name AS location, e.item_name AS materialName, SUM(e.bale_count) AS baleCount, ROUND(SUM(e.weight), 2) AS baleWeight
        FROM wms_stock_entries e JOIN wms_locations l ON l.id = e.location_id
       WHERE ${where.join(' AND ')}
@@ -78,4 +78,12 @@ export async function baleReport({ asOf, locationIds, materialNames } = {}) {
     args
   );
   return rows;
+}
+
+/** What the Stock Available screens show for one material at one location today: weight, and the bale count. */
+export async function stockOnHand(locationId, name, db = pool) {
+  const asOf = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+  const rows = await (BALE_MATERIALS.includes(name) ? baleReport : looseReport)({ asOf, locationIds: [locationId], db });
+  const mine = rows.filter((r) => String(r.materialName).trim().toLowerCase() === name.toLowerCase());
+  return { weight: mine.reduce((s, r) => s + Number(r.weight ?? r.baleWeight ?? 0), 0), bales: mine.reduce((s, r) => s + Number(r.baleCount || 0), 0) };
 }
