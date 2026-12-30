@@ -53,7 +53,7 @@ function BillPrint({ title, intro, outputs, label, type, kind, withPages }) {
       const bill = await wmsService.get(found.id);
       // the image sheet carries the vehicle photos; the others do not, so only
       // that one pays for fetching them
-      if (kind === 'image-sorting') {
+      if (kind === 'image-sorting' || kind === 'weighment') {
         try { bill.photos = await wmsService.billPhotos(found.id, true); } catch { bill.photos = []; }
       }
       await printSlip(setSlip, { bill, pages: n });

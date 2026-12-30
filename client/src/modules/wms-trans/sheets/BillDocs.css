@@ -28,7 +28,8 @@
   .bd-wslip td, .bd-wslip th { height: 6.4mm; vertical-align: middle; }
   .bd-wslip th { width: 41mm; }
   .bd-wslip td + td + td { width: 60mm; }
-  .bd-photos4 { height: 46mm; }
+  .bd-photos4 { height: 46mm; display: grid; grid-template-columns: repeat(4, 1fr); gap: 2mm; }
+  .bd-photos4 img { width: 100%; height: 100%; object-fit: contain; min-height: 0; }
 
   /* sales detail invoice */
   .bd-inv { display: grid; grid-template-columns: 1fr 62mm; margin-top: 2mm; padding: 2mm 0; border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; }

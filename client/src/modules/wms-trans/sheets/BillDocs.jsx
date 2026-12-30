@@ -1,5 +1,5 @@
 /** The six documents of the Print screens, laid out like the ones the old weighbridge software prints. */
-import { TestMark } from '../../wms/weighbridge';
+import { BillMarks } from '../../wms/weighbridge';
 import './BillDocs.css';
 
 const COMPANY = 'CLARITAS RECYCLERS PRIVATE LIMITED';
@@ -75,8 +75,12 @@ function SalesWeighment({ bill }) {
           {row('Net Weight', kg(bill.materialWeight))}
         </tbody></table>
       </div>
-      {/* camera photos go here; no camera is connected yet */}
-      <div className="bd-photos4" />
+      <div className="bd-photos4">
+        {['Load', 'Empty'].flatMap((leg) => [1, 2].map((n) => {
+          const src = bill.photos?.find((p) => p.leg === leg && p.camera === n)?.dataUrl;
+          return src ? <img key={`${leg}${n}`} src={src} alt={`${leg} camera ${n}`} /> : <span key={`${leg}${n}`} />;
+        }))}
+      </div>
     </div>
   );
 }
@@ -260,7 +264,7 @@ export default function BillDocument({ kind, bill, pages }) {
   const sale = bill.transactionType === 'Sales';
   return (
     <div className="bill-doc">
-      <TestMark bill={bill} />
+      <BillMarks bill={bill} />
       {kind === 'weighment' && sale && <SalesWeighment bill={bill} />}
       {kind === 'invoice' && sale && <SalesInvoice bill={bill} />}
       {kind === 'weighment' && !sale && <Receipt bill={bill} />}

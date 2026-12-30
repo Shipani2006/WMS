@@ -5,7 +5,7 @@ import WeighmentSlip from './WeighmentSlip';
 import { wmsService } from './wmsService';
 import { getErrorMessage } from '../../services/api';
 import { useHistory } from './useHistory';
-import { newToken, TestMark, useStation } from './weighbridge';
+import { BillMarks, newToken, PhotoBoxes, usePhotos, useStation, withPhotos } from './weighbridge';
 import { useAuth } from '../../context/AuthContext';
 import './wms.css';
 
@@ -31,6 +31,8 @@ export default function SalesOrderEntry() {
   const canCorrect = ['admin', 'head', 'supervisor'].includes(useAuth().user?.role);
   const { station, picker } = useStation();
   const [token, setToken] = useState(newToken); // ties the readings of this entry to its bill
+  const photos = usePhotos(token, station);
+  const [printBill, setPrintBill] = useState(null); // the saved bill with its photos inside
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const fail = (text) => setMsg({ type: 'error', text });
@@ -64,7 +66,7 @@ export default function SalesOrderEntry() {
   const locked = Boolean(saved);
   const confirmed = saved?.status === 'confirmed';
 
-  const clear = () => { setToken(newToken()); setWeighedAt({}); setForm(EMPTY); setGross(0); setTare(0); setItems([]); setSaved(null); setMsg(null); };
+  const clear = () => { photos.reset(); setToken(newToken()); setWeighedAt({}); setForm(EMPTY); setGross(0); setTare(0); setItems([]); setSaved(null); setMsg(null); };
 
   // The read-only leg is what the rest of the screen works from.
   useEffect(() => { setForm((f) => (f.weighType === nextLeg ? f : { ...f, weighType: nextLeg })); }, [nextLeg]);
@@ -74,6 +76,7 @@ export default function SalesOrderEntry() {
     if (!form.weighbridge) return fail('Select a weighbridge.');
     if (!form.weighType) return fail('Select Load or Empty first.');
     if (gross && tare) return fail('Both weights are already taken. Press Clear to weigh again.');
+    photos.take(form.weighbridge, form.weighType);
     try {
       const r = await wmsService.reading(form.weighbridge, form.weighType === 'Empty' ? gross : 0, form.weighType === 'Load' ? tare : 0, form.weighType, token, station);
       setWeighedAt((t) => ({ ...t, [form.weighType]: new Date().toISOString() }));
@@ -119,6 +122,7 @@ export default function SalesOrderEntry() {
     if (items.some((it) => /BALE$/.test(it.materialName) && !(Number(it.bales) > 0))) return fail('Enter the number of bales.');
     setBusy(true);
     try {
+      await photos.wait(); // the photos still arriving belong on this bill
       const w = await wmsService.create({
         saleOrderId: order.id, vehicleNumber: form.vehicleNumber, weighbridge: form.weighbridge, photoToken: token,
         grossWeight: gross, tareWeight: tare, remarks: form.remarks, ewayBillNo: form.ewayBillNo, weighedAt: Object.values(weighedAt),
@@ -149,21 +153,24 @@ export default function SalesOrderEntry() {
     }
   };
 
-  const print = () => {
+  const print = async () => {
     if (!saved) return fail('Finish the weighment first.');
+    setPrintBill(await withPhotos(saved));
     setPrinting(true);
     document.body.classList.add('wms-printing');
     setTimeout(() => {
       window.print();
       document.body.classList.remove('wms-printing');
       setPrinting(false);
-    }, 50);
+    }, 250);
+    return undefined;
   };
 
   const openRow = async (row) => {
     if (!saved && (gross || tare || items.length) && !window.confirm('The current entry is not saved. Discard it?')) return;
     try {
       const w = await wmsService.get(row.id);
+      photos.open(w.id);
       setSaved(w);
       setItems(w.items);
       setGross(Number(w.grossWeight));
@@ -194,7 +201,7 @@ export default function SalesOrderEntry() {
       <h1 className="wbc__crumb">Weighment &gt; Sales Order To Sales&gt;</h1>
       {msg && <div className={`wbc__msg wbc__msg--${msg.type}`} role="status">{msg.text}</div>}
       {picker}
-      <TestMark bill={saved} />
+      <BillMarks bill={saved} />
 
       <div className="wbc__grid wbc__grid--so">
         {/* ---------- Entry ---------- */}
@@ -259,6 +266,8 @@ export default function SalesOrderEntry() {
             <div className="wbc__row"><label>Gross Weight</label><output className="wbc__big">{fmt(gross)}</output></div>
             <div className="wbc__row"><label>Tar Weight</label><output className="wbc__big">{tare ? fmt(tare) : ''}</output></div>
           </div>
+          <PhotoBoxes shots={photos.shots} />
+          {photos.note && !saved && <p className="wbc__camnote">{photos.note}</p>}
           <div className="wbc__btns">
             <button type="button" className="wbc__btn wbc__btn--blue" data-key="F7" onClick={print}>Weighment Print</button>
             {canCorrect && <button type="button" className="wbc__btn wbc__btn--blue" data-key="Ctrl+G" disabled={!saved || confirmed} onClick={confirmBill}>Confirm</button>}
@@ -336,7 +345,7 @@ export default function SalesOrderEntry() {
         </div>
       </div>
 
-      {printing && saved && <WeighmentSlip bill={saved} />}
+      {printing && saved && <WeighmentSlip bill={printBill || saved} />}
     </div>
   );
 }

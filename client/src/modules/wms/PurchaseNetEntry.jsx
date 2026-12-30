@@ -7,7 +7,7 @@ import { wmsService } from './wmsService';
 import { getErrorMessage } from '../../services/api';
 import { PartnerPicker } from './WeighmentEntry';
 import { useHistory } from './useHistory';
-import { newToken, TestMark, useStation } from './weighbridge';
+import { BillMarks, newToken, PhotoBoxes, usePhotos, useStation, withPhotos } from './weighbridge';
 import { useAuth } from '../../context/AuthContext';
 import './wms.css';
 
@@ -36,6 +36,8 @@ export default function PurchaseNetEntry() {
   const mayType = role === 'admin'; // the server holds the same rule
   const { station, picker } = useStation();
   const [token, setToken] = useState(newToken); // ties the readings of this entry to its bill
+  const photos = usePhotos(token, station);
+  const [printBill, setPrintBill] = useState(null); // the saved bill with its photos inside
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const adding = useRef(false); // one Add at a time: a double press must not add the row twice
@@ -54,10 +56,11 @@ export default function PurchaseNetEntry() {
   const locked = Boolean(saved);
   const confirmed = saved?.status === 'confirmed';
 
-  const clear = () => { setToken(newToken()); setWeighedAt({}); setForm(EMPTY); setItems([]); setSaved(null); setMsg(null); };
+  const clear = () => { photos.reset(); setToken(newToken()); setWeighedAt({}); setForm(EMPTY); setItems([]); setSaved(null); setMsg(null); };
 
   const getWeight = async () => {
     setMsg(null);
+    photos.take(BRIDGE, 'Load');
     try {
       const r = await wmsService.reading(BRIDGE, 0, 0, '', token, station);
       setWeighedAt((t) => ({ ...t, Load: new Date().toISOString() }));
@@ -112,6 +115,7 @@ export default function PurchaseNetEntry() {
     if (items.length === 0) return fail('Add at least one material.');
     setBusy(true);
     try {
+      await photos.wait(); // the photos still arriving belong on this bill
       const w = await wmsService.create({
         entryKind: 'net', vehicleNumber: form.vehicleNumber, locationType: form.locationType,
         ...(form.partyId ? { partyId: Number(form.partyId) } : { partnerId: Number(form.partnerId) }),
@@ -145,21 +149,24 @@ export default function PurchaseNetEntry() {
   // Moisture / Rust is a weight deducted from the material, not a percentage:
   // it is entered as Type + Weight on the Add Moisture/Rust popup.
   const amount = (it) => Math.round(it.finalRate * Math.max(0, Number(it.materialWeight || 0) - Number(it.moisture || 0)) * 100) / 100;
-  const print = (mode) => () => {
+  const print = (mode) => async () => {
     if (!saved) return fail('Finish the weighment first.');
+    setPrintBill(await withPhotos(saved));
     setPrinting(mode);
     document.body.classList.add('wms-printing');
     setTimeout(() => {
       window.print();
       document.body.classList.remove('wms-printing');
       setPrinting('');
-    }, 50);
+    }, 250);
+    return undefined;
   };
 
   const openRow = async (row) => {
     if (!saved && items.length && !window.confirm('The current entry is not saved. Discard it?')) return;
     try {
       const w = await wmsService.get(row.id);
+      photos.open(w.id);
       setSaved(w);
       setItems(w.items);
       setForm({ ...EMPTY, vehicleNumber: w.vehicleNumber, locationType: w.locationType, partyId: w.partyId || '', partnerId: w.partnerId || '', partyName: w.partyName || '', ewayBillNo: w.ewayBillNo || '', remarks: w.remarks || '' });
@@ -187,7 +194,7 @@ export default function PurchaseNetEntry() {
       <h1 className="wbc__crumb">Weighment &gt; Purchase (Net Entry)&gt;</h1>
       {msg && <div className={`wbc__msg wbc__msg--${msg.type}`} role="status">{msg.text}</div>}
       {picker}
-      <TestMark bill={saved} />
+      <BillMarks bill={saved} />
 
       <div className="wbc__grid">
         {/* ---------- Entry ---------- */}
@@ -268,10 +275,9 @@ export default function PurchaseNetEntry() {
               <DispatchButton bill={saved} ewayBillNo={form.ewayBillNo} onError={fail} onSaved={(w) => { setSaved(w); setMsg({ type: 'ok', text: `Eway bill and dispatch saved for ${w.billNo}.` }); }} />
               <div className="wbc__row"><label>Material Weight</label><output className="wbc__big">{fmt(saved ? saved.materialWeight : shownWeight)}</output></div>
             </div>
-            <div className="wbc__cams" aria-label="Vehicle cameras">
-              {[1, 2, 3, 4].map((n) => <div key={n} className="wbc__cam" />)}
-            </div>
+            <PhotoBoxes shots={photos.shots} />
           </div>
+          {photos.note && !saved && <p className="wbc__camnote">{photos.note}</p>}
           <div className="wbc__btns">
             <button type="button" className="wbc__btn wbc__btn--blue" data-key="F7" onClick={print('weighment')}>Weighment Print</button>
             <button type="button" className="wbc__btn wbc__btn--blue" data-key="F8" onClick={print('invoice')}>Invoice Print</button>
@@ -356,7 +362,7 @@ export default function PurchaseNetEntry() {
           }} />
       )}
 
-      {printing === 'weighment' && saved && <WeighmentSlip bill={saved} />}
+      {printing === 'weighment' && saved && <WeighmentSlip bill={printBill || saved} />}
 
       {printing === 'invoice' && saved && (
         <div className="wms-print">

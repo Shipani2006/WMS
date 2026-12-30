@@ -6,7 +6,7 @@ import { wmsService } from './wmsService';
 import { api, getErrorMessage } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useHistory } from './useHistory';
-import { newToken, TestMark, useStation } from './weighbridge';
+import { AuthImg, BillMarks, newToken, useStation, withPhotos } from './weighbridge';
 import './wms.css';
 
 const EMPTY = {
@@ -26,7 +26,7 @@ function printDoc(setPrintMode, mode) {
     window.print();
     document.body.classList.remove('wms-printing');
     setPrintMode(null);
-  }, 50);
+  }, 250); // long enough for the embedded photos to be drawn
 }
 
 /** Type-ahead box: searches the Business Partner master as you type and only accepts a picked party. */
@@ -54,27 +54,6 @@ export function PartnerPicker({ id, kind, text, disabled, onText, onPick }) {
       )}
     </div>
   );
-}
-
-/**
- * A photo from the API. The route is behind the login and an <img> tag cannot
- * send the token, so the bytes are fetched by the API client and handed over
- * as a blob. The object URL is released when the box goes away.
- */
-function AuthImg({ src, alt }) {
-  const [url, setUrl] = useState('');
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    let dropped = false;
-    let made = '';
-    setUrl(''); setFailed(false);
-    api.get(src, { responseType: 'blob' })
-      .then((r) => { if (dropped) return; made = URL.createObjectURL(r.data); setUrl(made); })
-      .catch(() => { if (!dropped) setFailed(true); });
-    return () => { dropped = true; if (made) URL.revokeObjectURL(made); };
-  }, [src]);
-  if (failed) return <span className="wbc__cam-empty">no photo</span>;
-  return url ? <img src={url} alt={alt} /> : <span className="wbc__cam-empty">…</span>;
 }
 
 /**
@@ -141,6 +120,7 @@ export default function WeighmentEntry() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
   const [printMode, setPrintMode] = useState(null);
+  const [printBill, setPrintBill] = useState(null); // the saved bill with its photos inside
   const [rateRow, setRateRow] = useState(-1); // which row's Rate Adjust popup is open
   const [moistRow, setMoistRow] = useState(-1); // which row's Add Moisture/Rust popup is open
   const { user } = useAuth();
@@ -414,7 +394,11 @@ export default function WeighmentEntry() {
     }
   };
 
-  const printIf = (mode) => () => (saved ? printDoc(setPrintMode, mode) : fail('Open or finish a weighment first.'));
+  const printIf = (mode) => async () => {
+    if (!saved) return fail('Open or finish a weighment first.');
+    setPrintBill(await withPhotos(saved));
+    return printDoc(setPrintMode, mode);
+  };
   // The Sub Items and Print cells carry the old software's symbols rather than
   // sitting empty. Sub Items has no screen behind it yet, so it says so instead
   // of pretending to work.
@@ -434,6 +418,8 @@ export default function WeighmentEntry() {
       entry.current += 1;
       // nothing of the entry that was on screen belongs to this bill
       setShots([]); setCamNote(''); setFaked({}); setWeighedAt({}); setPhotoToken(newToken());
+      const asked = entry.current;
+      wmsService.billPhotos(w.id).then((got) => { if (asked === entry.current) setShots(got); }).catch(() => {});
       setSaved(w);
       setItems(w.items);
       setGross(Number(w.grossWeight));
@@ -454,7 +440,7 @@ export default function WeighmentEntry() {
       <h1 className="wbc__crumb">Weighment &gt; Weighment Entry&gt;</h1>
       {msg && <div className={`wbc__msg wbc__msg--${msg.type}`} role="status">{msg.text}</div>}
       {picker}
-      <TestMark bill={saved} />
+      <BillMarks bill={saved} />
 
       <div className="wbc__grid">
         {/* ---------- Entry ---------- */}
@@ -724,12 +710,12 @@ export default function WeighmentEntry() {
           }} />
       )}
 
-      {printMode === 'weighment' && saved && <WeighmentSlip bill={saved} />}
+      {printMode === 'weighment' && saved && <WeighmentSlip bill={printBill || saved} />}
 
       {printMode === 'invoice' && saved && (
         <div className="wms-print">
           <h2>{printMode === 'invoice' ? 'Invoice' : 'Weighment Slip'}</h2>
-          <TestMark bill={saved} />
+          <BillMarks bill={saved} />
           <p className="wms-print__sub">Weight Bridge Management &middot; Bhosari, Pune</p>
           <table className="wms-print__meta"><tbody>
             <tr><th>Bill No</th><td>{saved.billNo}</td><th>Date</th><td>{fmtDateTime(saved.createdAt)}</td></tr>
