@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Download, FileText, Info, Search } from 'lucide-react';
 import { Alert, PageHeader } from '../../../components/ui-kit';
 import { wmsService } from '../../wms/wmsService';
+import { getErrorMessage } from '../../../services/api';
 import BillDocument from './BillDocs';
 import { num, printSlip } from './format';
 import './BillPrint.css';
@@ -58,7 +59,7 @@ function BillPrint({ title, intro, outputs, label, type, kind, withPages }) {
       await printSlip(setSlip, { bill, pages: n });
       setMsg({ tone: 'success', text: 'The print window is open. To keep a PDF, choose "Save as PDF" as the printer.' });
     } catch (err) {
-      setMsg({ tone: 'danger', text: err.response?.data?.message || err.message || 'Could not prepare the document.' });
+      setMsg({ tone: 'danger', text: getErrorMessage(err, 'Could not prepare the document.') });
     } finally {
       setBusy(false);
     }

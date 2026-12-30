@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { wmsService } from './wmsService';
+import { getErrorMessage } from '../../services/api';
 import { PartnerPicker } from './WeighmentEntry';
 import { today } from '../wms-trans/components/dates';
 import './wms.css';
@@ -48,7 +49,7 @@ export default function SaleOrderCreate() {
       setMsg({ type: 'ok', text: `Saved. Sale order ${so.orderNo}.` });
       load();
     } catch (e) {
-      fail(e.response?.data?.message || 'Could not save the sale order.');
+      fail(getErrorMessage(e, 'Could not save the sale order.'));
     } finally {
       setBusy(false);
     }
@@ -61,7 +62,7 @@ export default function SaleOrderCreate() {
       setMsg({ type: 'ok', text: `Sale order ${o.orderNo} deleted.` });
       load();
     } catch (e) {
-      fail(e.response?.data?.message || 'Could not delete the sale order.');
+      fail(getErrorMessage(e, 'Could not delete the sale order.'));
     }
   };
 

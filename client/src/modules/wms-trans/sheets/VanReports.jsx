@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { PageHeader } from '../../../components/ui-kit';
 import { wmsService } from '../../wms/wmsService';
+import { getErrorMessage } from '../../../services/api';
 import SheetTable from './SheetTable';
 import TableReportActions from '../../../components/report-actions/TableReportActions';
 import { fmt, fmtDate, monthStart, today } from './format';
@@ -30,7 +31,7 @@ function ReportShell({ title, subtitle, printTitle, load, columns, mapRows }) {
       setRows(mapRows(data));
       setShown({ from, to, loc: loc === '0' ? 'All' : locations.find((l) => String(l.id) === loc)?.name || '' });
     } catch (err) {
-      setMsg({ type: 'error', text: err.response?.data?.message || 'Could not load the report.' });
+      setMsg({ type: 'error', text: getErrorMessage(err, 'Could not load the report.') });
     }
   };
 

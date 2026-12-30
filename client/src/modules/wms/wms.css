@@ -481,6 +481,40 @@ h1.wbc__crumb { margin: 0 0 6px; }
   .deskapp.deskapp .wbc__grid, .deskapp.deskapp .wbc__billgrid { grid-template-columns: minmax(0, 1fr); }
   .deskapp.deskapp .wbc__row { grid-template-columns: 92px minmax(0, 1fr); }
   .deskapp .wbc__tablewrap { overflow-x: auto; }
+
+  /* The home screen stops being a full-bleed backdrop. The drawing is 900x340,
+     and stretching that box down a tall narrow screen left the scene a thin
+     strip at the bottom under an empty sky. Here it is simply a picture with
+     the button under it, which is what the flex column already does. */
+  /* It still fills what is left of the screen, but by centring the picture in
+     that space rather than stretching it, so there is no grey void under it. */
+  .deskapp .wms-home { position: static; justify-content: center; min-height: calc(100dvh - 190px);
+    padding: 18px 12px 24px; overflow: visible; }
+  .deskapp .wms-home .wscene { position: static; width: 100%; height: auto; border: 1px solid #c4cfdd; }
+  .deskapp .wms-home .wbc__btn { position: static; transform: none; width: min(320px, 100%); }
+}
+
+/* ---- Touch ----------------------------------------------------------------
+   These screens copy a desktop program meant for a mouse, so the controls are
+   21 to 28px tall. A finger needs about 40. This raises them where the pointer
+   is coarse - a phone or a tablet - and leaves the mouse layout exactly as it
+   was, so nothing moves on the weighbridge PC. */
+@media (pointer: coarse) {
+  .deskapp.deskapp .wbc input:not([type=checkbox]):not([type=radio]),
+  .deskapp.deskapp .wbc select { height: 40px; font-size: 15px; }
+  .deskapp.deskapp .wbc textarea { font-size: 15px; }
+  .deskapp.deskapp .wbc__btn { height: 42px; padding: 0 20px; font-size: 14px; }
+  .deskapp.deskapp .wbc__btn--sm { height: 38px; font-size: 13px; }
+  .deskapp.deskapp .wbc__table td input { height: 36px !important; }
+  .wbc__link, .wbc__icon { min-height: 40px; min-width: 40px; padding: 0 10px; }
+  /* 16px is the smallest a field can be before the phone zooms the page in on
+     focus, which then leaves the form scrolled sideways. */
+  .deskapp.deskapp .wbc input, .deskapp.deskapp .wbc select { font-size: 16px; }
+  .deskapp.deskapp .wbc__row { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  /* The label sat in a column to the left of its field, so it was aligned
+     right against it. Stacked above the field, right is the wrong edge. */
+  .deskapp.deskapp .wbc__row label,
+  .deskapp.deskapp .wbc__remarks label { text-align: left; font-size: 12.5px; font-weight: 600; color: #555; }
 }
 
 /* ---- The weighment bill (WeighmentSlip.jsx) ---- */

@@ -3,6 +3,7 @@ import { Trash2 } from 'lucide-react';
 import DispatchButton from './DispatchButton';
 import WeighmentSlip from './WeighmentSlip';
 import { wmsService } from './wmsService';
+import { getErrorMessage } from '../../services/api';
 import { useHistory } from './useHistory';
 import { useAuth } from '../../context/AuthContext';
 import './wms.css';
@@ -76,7 +77,7 @@ export default function SalesOrderEntry() {
       if (form.weighType === 'Load') setGross(r.weight); else setTare(r.weight);
       if (r.simulated) fail('No weighbridge is connected: this is a TEST weight, not a real reading.');
     } catch (e) {
-      fail(e.response?.data?.message || 'Could not read the weighbridge.');
+      fail(getErrorMessage(e, 'Could not read the weighbridge.'));
     }
   };
 
@@ -125,7 +126,7 @@ export default function SalesOrderEntry() {
       loadHistory();
       loadOrders();
     } catch (e) {
-      fail(e.response?.data?.message || 'Could not save the weighment.');
+      fail(getErrorMessage(e, 'Could not save the weighment.'));
     } finally {
       setBusy(false);
     }
@@ -140,7 +141,7 @@ export default function SalesOrderEntry() {
       setMsg({ type: 'ok', text: `Bill ${w.billNo} confirmed.` });
       loadHistory();
     } catch (e) {
-      fail(e.response?.data?.message || 'Could not confirm the bill.');
+      fail(getErrorMessage(e, 'Could not confirm the bill.'));
     }
   };
 
@@ -180,7 +181,7 @@ export default function SalesOrderEntry() {
       loadHistory();
       loadOrders();
     } catch (err) {
-      fail(err.response?.data?.message || 'Could not delete the entry.');
+      fail(getErrorMessage(err, 'Could not delete the entry.'));
     }
   };
 

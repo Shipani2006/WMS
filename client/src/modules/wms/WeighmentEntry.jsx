@@ -3,7 +3,7 @@ import { Layers, Pencil, Plus, Printer, Trash2 } from 'lucide-react';
 import { MoistureDialog, RateAdjustDialog, finalRateOf } from './RateMoistureDialogs';
 import WeighmentSlip from './WeighmentSlip';
 import { wmsService } from './wmsService';
-import { api } from '../../services/api';
+import { api, getErrorMessage } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useHistory } from './useHistory';
 import './wms.css';
@@ -224,7 +224,7 @@ export default function WeighmentEntry() {
       setShots((prev) => [...prev.filter((x) => !(x.leg === leg && x.camera === camera)), { ...p, leg, url }]);
       setCamNote('');
     } catch (e) {
-      fail(e.response?.data?.message || 'Could not add that photo.');
+      fail(getErrorMessage(e, 'Could not add that photo.'));
     } finally {
       setUploading('');
     }
@@ -247,7 +247,7 @@ export default function WeighmentEntry() {
         setForm((f) => ({ ...f, weight: r.weight }));
         setFaked((t) => ({ ...t, Transaction: Boolean(r.simulated) }));
       } catch (e) {
-        fail(e.response?.data?.message || 'Could not read the weighbridge.');
+        fail(getErrorMessage(e, 'Could not read the weighbridge.'));
       }
       return;
     }
@@ -271,7 +271,7 @@ export default function WeighmentEntry() {
           : `No photo was taken: ${r.photos?.reason || failed.map((f) => `camera ${f.camera} (${f.error})`).join('; ')}.`
       );
     } catch (e) {
-      fail(e.response?.data?.message || 'Could not read the weighbridge.');
+      fail(getErrorMessage(e, 'Could not read the weighbridge.'));
     }
   };
 
@@ -371,7 +371,7 @@ export default function WeighmentEntry() {
       setMsg({ type: 'ok', text: `Saved. Bill number ${w.billNo}.` });
       loadHistory();
     } catch (e) {
-      fail(e.response?.data?.message || 'Could not save the weighment.');
+      fail(getErrorMessage(e, 'Could not save the weighment.'));
     } finally {
       setBusy(false);
     }
@@ -384,7 +384,7 @@ export default function WeighmentEntry() {
       setMsg({ type: 'ok', text: `Bill ${w.billNo} confirmed.` });
       loadHistory();
     } catch (e) {
-      fail(e.response?.data?.message || 'Could not confirm the bill.');
+      fail(getErrorMessage(e, 'Could not confirm the bill.'));
     }
   };
 
@@ -397,7 +397,7 @@ export default function WeighmentEntry() {
       setMsg({ type: 'ok', text: `Bill ${no} deleted.` });
       loadHistory();
     } catch (e) {
-      fail(e.response?.data?.message || 'Could not delete the bill.');
+      fail(getErrorMessage(e, 'Could not delete the bill.'));
     }
   };
 

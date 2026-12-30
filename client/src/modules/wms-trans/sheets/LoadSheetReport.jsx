@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { PageHeader } from '../../../components/ui-kit';
 import { wmsService } from '../../wms/wmsService';
+import { getErrorMessage } from '../../../services/api';
 import SheetTable from './SheetTable';
 import TableReportActions from '../../../components/report-actions/TableReportActions';
 import { today } from './format';
@@ -52,7 +53,7 @@ export default function LoadSheetReport() {
       setShown({ from, to });
       setRows(data.map((r, i) => ({ ...r, sno: i + 1, loadDate: fmtDate(r.loadDate), balPayDate: fmtDate(r.balPayDate) })));
     } catch (err) {
-      setMsg({ type: 'error', text: err.response?.data?.message || 'Could not load the report.' });
+      setMsg({ type: 'error', text: getErrorMessage(err, 'Could not load the report.') });
     }
   };
 

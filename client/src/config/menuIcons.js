@@ -17,6 +17,7 @@ export const GROUP_ICONS = {
   Purchase: Printer,
   Sales: Printer,
   'Activity Log Report': BarChart3,
+  Report: BarChart3, // the Report heading inside Van
   'Print - Purchase': Printer,
   'Print - Sales': Printer,
   'Load Sheet': ClipboardList,

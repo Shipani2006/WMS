@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { wmsService } from './wmsService';
+import { getErrorMessage } from '../../services/api';
 import './wms.css';
 
 const fmt = (n) => Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
@@ -71,14 +72,14 @@ export default function ConversionEntry() {
       setRows([]);
       loadHistory();
     } catch (e) {
-      fail(e.response?.data?.message || 'Could not convert.');
+      fail(getErrorMessage(e, 'Could not convert.'));
     } finally {
       setBusy(false);
     }
   };
   const remove = async (h) => {
     if (!window.confirm(`Delete conversion bill ${h.billNo}? Its stock movement is reversed.`)) return;
-    try { await wmsService.deleteConversion(h.id); setMsg({ type: 'ok', text: `${h.billNo} deleted.` }); loadHistory(); } catch (e) { fail(e.response?.data?.message || 'Could not delete.'); }
+    try { await wmsService.deleteConversion(h.id); setMsg({ type: 'ok', text: `${h.billNo} deleted.` }); loadHistory(); } catch (e) { fail(getErrorMessage(e, 'Could not delete.')); }
   };
 
   return (

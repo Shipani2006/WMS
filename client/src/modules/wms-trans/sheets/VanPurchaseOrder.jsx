@@ -2,6 +2,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { PageHeader } from '../../../components/ui-kit';
 import { wmsService } from '../../wms/wmsService';
+import { getErrorMessage } from '../../../services/api';
 import SheetTable from './SheetTable';
 import { fmt, fmtDate, monthStart, printSlip, today } from './format';
 import '../../wms/wms.css';
@@ -31,7 +32,7 @@ export default function VanPurchaseOrder() {
   const [busy, setBusy] = useState(false);
   const [slip, setSlip] = useState(null);
 
-  const fail = (e, text) => setMsg({ type: 'error', text: e?.response?.data?.message || text });
+  const fail = (e, text) => setMsg({ type: 'error', text: getErrorMessage(e, text) });
   const search = useCallback(
     () => wmsService.vanOrders({ from, to, locationId: loc }).then(setRows).catch((e) => fail(e, 'Could not load the orders.')),
     [from, to, loc]

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { PageHeader } from '../../../components/ui-kit';
 import { wmsService } from '../../wms/wmsService';
+import { getErrorMessage } from '../../../services/api';
 import SheetTable from './SheetTable';
 import { monthStart, today } from './format';
 import '../../wms/wms.css';
@@ -40,7 +41,7 @@ export default function LoadSheetEntry() {
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
 
-  const fail = (e, text) => setMsg({ type: 'error', text: e?.response?.data?.message || text });
+  const fail = (e, text) => setMsg({ type: 'error', text: getErrorMessage(e, text) });
   const search = useCallback(() => wmsService.loadSheets({ from, to }).then(setRows).catch((e) => fail(e, 'Could not load the load sheets.')), [from, to]);
   useEffect(() => { search(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 

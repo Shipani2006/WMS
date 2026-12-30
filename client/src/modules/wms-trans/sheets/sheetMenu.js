@@ -14,7 +14,8 @@ import { PurchaseImageSortingBill, PurchaseBlankSortingBill, PurchaseWeighmentSl
 
 const EVERYONE = Object.values(ROLES);
 const MONEY = [ROLES.ADMIN, ROLES.HEAD, ROLES.SUPERVISOR]; // profit / loss pages: not for the entry-only godown role
-const page = (key, group, label, path, component, roles = EVERYONE) => ({ key, section: 'trans', group, label, path: `/wms-trans/${path}`, roles, component });
+const page = (key, group, label, path, component, roles = EVERYONE, subgroup = undefined) =>
+  ({ key, section: 'trans', group, subgroup, label, path: `/wms-trans/${path}`, roles, component });
 
 export const SHEET_MENU = [
   page('print-purchase-image-sorting', 'Print - Purchase', 'Image Sorting Bill', 'print/purchase/image-sorting-bill', PurchaseImageSortingBill),
@@ -28,8 +29,9 @@ export const SHEET_MENU = [
   page('van-master', 'Van', 'Van Master', 'van/master', VanMaster, MONEY),
   page('van-purchase-order', 'Van', 'Van Purchase Order', 'van/purchase-order', VanPurchaseOrder),
   page('van-sheet-entry', 'Van', 'Van Sheet Entry', 'van/sheet-entry', VanSheetEntry, MONEY),
-  page('van-detail-report', 'Van', 'Detail Report', 'van/detail-report', VanDetailReport, MONEY),
-  page('van-monthly-report', 'Van', 'Monthly Summary Report', 'van/monthly-summary-report', VanMonthlyReport, MONEY),
+  // Van's two reports sit behind a Reports heading of their own, named as in the old software
+  page('van-detail-report', 'Van', 'Detail Report', 'van/detail-report', VanDetailReport, MONEY, 'Reports'),
+  page('van-monthly-report', 'Van', 'Monthly Summary Report', 'van/monthly-summary-report', VanMonthlyReport, MONEY, 'Reports'),
   page('loose-items-report', 'Stock Available For Sale', 'Loose Items Report', 'stock-available-for-sale/loose-items', LooseItemsReport),
   page('bale-items-report', 'Stock Available For Sale', 'Bale Items Report', 'stock-available-for-sale/bale-items', BaleItemsReport),
 ];

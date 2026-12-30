@@ -3,7 +3,8 @@
  * The sidebar and the routes are both built from this file, so adding a page means adding
  * ONE entry to MENU (plus its page component).
  *
- * Fields: key, section ('dashboard' | 'wms' | 'trans'), group (optional sidebar heading), label, path, roles, component.
+ * Fields: key, section ('dashboard' | 'wms' | 'trans'), group (optional sidebar heading),
+ * subgroup (optional heading inside that group), label, path, roles, component.
  */
 import { LayoutDashboard, Truck, Warehouse } from 'lucide-react';
 import { ROLES } from './roles';
@@ -72,8 +73,8 @@ export const MENU = [
   { key: 'report-partywise-purchase', section: 'trans', group: 'Reports', label: 'PartyWise Purchase Report', path: '/wms-trans/reports/partywise-purchase-report', roles: [ROLES.ADMIN, ROLES.HEAD, ROLES.SUPERVISOR], component: PartyWisePurchaseReportPage },
   { key: 'report-bale-transaction', section: 'trans', group: 'Reports', label: 'Bale Transaction Report', path: '/wms-trans/reports/bale-transaction-report', roles: EVERYONE, component: BaleTransactionReportPage },
   { key: 'report-delete-bale', section: 'trans', group: 'Reports', label: 'Delete Bale', path: '/wms-trans/reports/delete-bale', roles: [ROLES.ADMIN, ROLES.HEAD], component: DeleteBalePage },
-  { key: 'report-activity-log', section: 'trans', group: 'Reports', label: 'Activity Report (Transactions)', path: '/wms-trans/reports/activity-log-report', roles: EVERYONE, component: ActivityLogReportPage },
-  { key: 'report-rate-activity', section: 'trans', group: 'Reports', label: 'Activity Report (Material Rate)', path: '/wms-trans/reports/material-rate-activity-report', roles: [ROLES.ADMIN, ROLES.HEAD, ROLES.SUPERVISOR], component: RateActivityReportPage },
+  { key: 'report-activity-log', section: 'trans', group: 'Reports', subgroup: 'Activity Log Report', label: 'Activity Report (Transactions)', path: '/wms-trans/reports/activity-log-report', roles: EVERYONE, component: ActivityLogReportPage },
+  { key: 'report-rate-activity', section: 'trans', group: 'Reports', subgroup: 'Activity Log Report', label: 'Activity Report (Material Rate)', path: '/wms-trans/reports/material-rate-activity-report', roles: [ROLES.ADMIN, ROLES.HEAD, ROLES.SUPERVISOR], component: RateActivityReportPage },
   ...SHEET_MENU, // Print, Load Sheet, Van, Stock Available For Sale (WMS developer)
 // no WMS Trans page is for the godown person, whatever its own list says
 ].map((item) => (item.section === 'trans' ? { ...item, roles: item.roles.filter((r) => r !== ROLES.GODOWN) } : item));
@@ -88,23 +89,9 @@ export function getSectionPages(role, section) {
   return getMenuForRole(role).filter((item) => item.section === section);
 }
 
-/** Pages that sit one level further down, under a sub-heading of their group, as in the old WMS Trans menu. */
-const SUB_HEADINGS = {
-  'report-activity-log': 'Activity Log Report',
-  'report-rate-activity': 'Activity Log Report',
-  'van-detail-report': 'Reports',
-  'van-monthly-report': 'Reports',
-};
-
-/** Where a page hangs in the menu: "Print - Purchase" is Purchase under Print. */
-function placeOf(item) {
-  if (item.group.startsWith('Print - ')) return item.group.split(' - ');
-  return [item.group, SUB_HEADINGS[item.key]].filter(Boolean);
-}
-
 /**
  * The sub-menu of a sidebar tab: plain tabs and groups, in menu order.
- * [{ type: 'item', item } | { type: 'group', label, children: [the same two shapes] }]
+ * [{ type: 'item', item } | { type: 'group', label, pages, children: [item | { type: 'subgroup', label, items }] }]
  */
 export function getSectionTree(role, section) {
   const tree = [];
@@ -113,16 +100,32 @@ export function getSectionTree(role, section) {
       tree.push({ type: 'item', item });
       continue;
     }
-    let level = tree;
-    for (const label of placeOf(item)) {
-      let group = level.find((n) => n.type === 'group' && n.label === label);
-      if (!group) {
-        group = { type: 'group', label, children: [] };
-        level.push(group);
-      }
-      level = group.children;
+    // "Print - Purchase" is Purchase under Print, as in the old WMS Trans menu
+    const [heading, printSide] = item.group.startsWith('Print - ') ? item.group.split(' - ') : [item.group];
+    const subgroup = printSide || item.subgroup;
+    let group = tree.find((n) => n.type === 'group' && n.label === heading);
+    if (!group) {
+      // `children` is what the sidebar draws - a mix of pages and subgroups.
+      // `pages` stays flat, so asking whether the page you are on lives in this
+      // group never has to walk the nesting.
+      group = { type: 'group', label: heading, children: [], pages: [] };
+      tree.push(group);
     }
-    level.push({ type: 'item', item });
+    group.pages.push(item);
+
+    // A second level. Without it a group like Van lists five pages side by side
+    // and the two reports read as ordinary screens; `subgroup` folds them away
+    // behind one more heading, so Van shows Report and opens it when asked.
+    if (!subgroup) {
+      group.children.push({ type: 'item', item });
+      continue;
+    }
+    let sub = group.children.find((n) => n.type === 'subgroup' && n.label === subgroup);
+    if (!sub) {
+      sub = { type: 'subgroup', label: subgroup, items: [] };
+      group.children.push(sub);
+    }
+    sub.items.push(item);
   }
   return tree;
 }

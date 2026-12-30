@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { PageHeader } from '../../../components/ui-kit';
 import { wmsService } from '../../wms/wmsService';
+import { getErrorMessage } from '../../../services/api';
 import { fmtDate, today } from './format';
 import MultiSelect from './MultiSelect';
 import TableReportActions from '../../../components/report-actions/TableReportActions';
@@ -71,7 +72,7 @@ export function LooseItemsReport() {
       setRows(data);
       setShownDate(asOf);
     } catch (e) {
-      setMsg({ type: 'error', text: e.response?.data?.message || 'Could not load the report.' });
+      setMsg({ type: 'error', text: getErrorMessage(e, 'Could not load the report.') });
     } finally {
       setBusy(false);
     }
@@ -169,7 +170,7 @@ export function BaleItemsReport() {
       setRows(data);
       setShownDate(asOf);
     } catch (e) {
-      setMsg({ type: 'error', text: e.response?.data?.message || 'Could not load the report.' });
+      setMsg({ type: 'error', text: getErrorMessage(e, 'Could not load the report.') });
     } finally {
       setBusy(false);
     }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pencil, Trash2 } from 'lucide-react';
 import { Button, PageHeader } from '../../../components/ui-kit';
 import { wmsService } from '../../wms/wmsService';
+import { getErrorMessage } from '../../../services/api';
 import '../../wms/wms.css';
 
 /**
@@ -39,7 +40,7 @@ export default function VanMaster() {
       clear();
       load();
     } catch (e) {
-      fail(e.response?.data?.data?.errors?.vehicleNumber || e.response?.data?.message || 'Could not save the van.');
+      fail(e.response?.data?.data?.errors?.vehicleNumber || getErrorMessage(e, 'Could not save the van.'));
     } finally {
       setBusy(false);
     }
@@ -51,7 +52,7 @@ export default function VanMaster() {
       await wmsService.updateVan(v.id, { vehicleNumber: v.vehicleNumber, isActive: !v.isActive });
       load();
     } catch (e) {
-      fail(e.response?.data?.message || 'Could not change the van.');
+      fail(getErrorMessage(e, 'Could not change the van.'));
     }
   };
 
@@ -64,7 +65,7 @@ export default function VanMaster() {
       if (editing?.id === v.id) clear();
       load();
     } catch (e) {
-      fail(e.response?.data?.message || 'Could not remove the van.');
+      fail(getErrorMessage(e, 'Could not remove the van.'));
     }
   };
 

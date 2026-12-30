@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, ArrowDownRight, ArrowDownToLine, ArrowRight, ArrowUpFromLine, ArrowUpRight, Boxes, FileText, Scale } from 'lucide-react';
 import { Alert, Loader } from '../../components/ui-kit';
+import { getErrorMessage } from '../../services/api';
 import { dashboardService } from './dashboardService';
 import './DashboardPage.css';
 
@@ -171,7 +172,7 @@ export default function DashboardPage() {
     setBusy(true); setError('');
     dashboardService.get(Object.fromEntries(Object.entries(filter).filter(([, v]) => v)))
       .then((data) => { if (current) setD(data); })
-      .catch((e) => { if (current) setError(e?.response?.data?.message || 'Could not load the dashboard.'); })
+      .catch((e) => { if (current) setError(getErrorMessage(e, 'Could not load the dashboard.')); })
       .finally(() => { if (current) setBusy(false); });
     return () => { current = false; };
   }, [filter]);

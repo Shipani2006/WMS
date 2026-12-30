@@ -127,7 +127,7 @@ const SHEET_SRC = readFileSync(
   new URL('../../../client/src/modules/wms-trans/sheets/sheetMenu.js', import.meta.url), 'utf8');
 
 const SHEET_MENU = [...SHEET_SRC.matchAll(
-  /page\('([^']+)',\s*'([^']+)',\s*'([^']+)',\s*'([^']+)'(?:,\s*\w+)?(?:,\s*(\w+))?\)/g)]
+  /page\('([^']+)',\s*'([^']+)',\s*'([^']+)',\s*'([^']+)'(?:,\s*\w+)?(?:,\s*(\w+))?(?:,\s*'[^']*')?\)/g)]
   .map(([, key, group, label, path, roles]) => ({ key, group, label, path: `/wms-trans/${path}`, roles: roles || 'EVERYONE' }));
 
 test('the sheet menu was parsed', () => {

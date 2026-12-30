@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { PageHeader } from '../../../components/ui-kit';
 import { wmsService } from '../../wms/wmsService';
+import { getErrorMessage } from '../../../services/api';
 import SheetTable from './SheetTable';
 import { fmt, fmtDate, monthStart, num, printSlip, today } from './format';
 import { acceptedQty, kmExpenses } from './vanMath';
@@ -51,7 +52,7 @@ export default function VanSheetEntry() {
   const [busy, setBusy] = useState(false);
   const [slip, setSlip] = useState(null);
 
-  const fail = (e, text) => setMsg({ type: 'error', text: e?.response?.data?.message || text });
+  const fail = (e, text) => setMsg({ type: 'error', text: getErrorMessage(e, text) });
   const search = useCallback(
     () => wmsService.vanSheets({ from, to, locationId: loc }).then(setRows).catch((e) => fail(e, 'Could not load the van sheets.')),
     [from, to, loc]
