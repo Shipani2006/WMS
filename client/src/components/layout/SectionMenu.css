@@ -169,3 +169,28 @@
   letter-spacing: 0.12em;
 }
 
+
+/* ---- A heading inside a group (Van > Report) ------------------------------ */
+
+/* It sits among that group's pages, so it is lighter and smaller than a group
+   heading of its own - a signpost between the pages, not another group. */
+.section-menu__group--sub {
+  min-height: 34px;
+  padding: 0 var(--space-2);
+  color: #c3cbdd;
+  font-size: 13px;
+  font-weight: var(--font-weight-medium);
+}
+.section-menu__group--sub .section-menu__icon { width: 15px; height: 15px; opacity: 0.75; }
+.section-menu__group--sub:hover { background: rgba(255, 255, 255, 0.06); color: #f3f6ff; }
+.section-menu__group--sub:hover .section-menu__icon { opacity: 1; }
+
+/* Its own pages step in once more, against a fainter line, so three levels
+   still read at a glance. The step is small on purpose: the sidebar is narrow
+   and a name like Monthly Summary Report pays for every pixel of indent. */
+.section-menu__list--deep {
+  margin: 2px 0 6px 8px;
+  padding-left: 7px;
+  border-left-color: rgba(255, 255, 255, 0.1);
+}
+.section-menu__list--deep .section-menu__link { padding-right: var(--space-1); }

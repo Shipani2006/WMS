@@ -3,7 +3,8 @@
  * The sidebar and the routes are both built from this file, so adding a page means adding
  * ONE entry to MENU (plus its page component).
  *
- * Fields: key, section ('dashboard' | 'wms' | 'trans'), group (optional sidebar heading), label, path, roles, component.
+ * Fields: key, section ('dashboard' | 'wms' | 'trans'), group (optional sidebar heading),
+ * subgroup (optional heading inside that group), label, path, roles, component.
  */
 import { LayoutDashboard, Truck, Warehouse } from 'lucide-react';
 import { ROLES } from './roles';
@@ -97,10 +98,27 @@ export function getSectionTree(role, section) {
     }
     let group = tree.find((n) => n.type === 'group' && n.label === item.group);
     if (!group) {
-      group = { type: 'group', label: item.group, items: [] };
+      // `children` is what the sidebar draws - a mix of pages and subgroups.
+      // `pages` stays flat, so asking whether the page you are on lives in this
+      // group never has to walk the nesting.
+      group = { type: 'group', label: item.group, children: [], pages: [] };
       tree.push(group);
     }
-    group.items.push(item);
+    group.pages.push(item);
+
+    // A second level. Without it a group like Van lists five pages side by side
+    // and the two reports read as ordinary screens; `subgroup` folds them away
+    // behind one more heading, so Van shows Report and opens it when asked.
+    if (!item.subgroup) {
+      group.children.push({ type: 'item', item });
+      continue;
+    }
+    let sub = group.children.find((n) => n.type === 'subgroup' && n.label === item.subgroup);
+    if (!sub) {
+      sub = { type: 'subgroup', label: item.subgroup, items: [] };
+      group.children.push(sub);
+    }
+    sub.items.push(item);
   }
   return tree;
 }
