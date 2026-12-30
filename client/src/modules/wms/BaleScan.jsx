@@ -11,6 +11,7 @@ const fmt = (n) => Number(n || 0).toLocaleString('en-IN', { maximumFractionDigit
 export default function BaleScan() {
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
+  const canCorrect = ['admin', 'head', 'supervisor'].includes(user?.role);
   const [locationId, setLocationId] = useState(user?.role === 'godown' ? '' : '10');
   const [rows, setRows] = useState([]);
   const [machines, setMachines] = useState([]);
@@ -38,6 +39,18 @@ export default function BaleScan() {
     }
     setCode('');
     box.current?.focus();
+  };
+
+  // a sticker scanned by mistake can never be scanned again, so it has to be removable
+  const remove = async (r) => {
+    if (!window.confirm(`Remove bale ${r.baleNo} of ${r.qrDate} ${r.qrTime}? It can then be scanned again.`)) return;
+    try {
+      await wmsService.removeBaleScan(r.id);
+      setMsg({ type: 'ok', text: `Bale ${r.baleNo} removed.` });
+      load();
+    } catch (err) {
+      fail(err, 'Could not remove that bale.');
+    }
   };
 
   const addMachine = async (e) => {
@@ -83,10 +96,10 @@ export default function BaleScan() {
         <div className="wbc__legend">Scanned bales ({rows.length})</div>
         <div className="wbc__tablewrap">
           <table className="wbc__table">
-            <thead><tr><th>Bale No</th><th>Material ID</th><th>Weight</th><th>Machine</th><th>QR Date</th><th>Scanned By</th></tr></thead>
+            <thead><tr><th>Bale No</th><th>Material ID</th><th>Weight</th><th>Machine</th><th>QR Date</th><th>Scanned By</th>{canCorrect && <th aria-label="Remove" />}</tr></thead>
             <tbody>
-              {rows.map((r) => <tr key={r.id}><td>{r.baleNo}</td><td>{r.materialId}</td><td className="wbc__num">{fmt(r.weight)}</td><td>{r.machineCode}</td><td>{r.qrDate} {r.qrTime}</td><td>{r.scannedBy}</td></tr>)}
-              {rows.length === 0 && <tr><td colSpan={6} className="wbc__empty">No bales scanned yet.</td></tr>}
+              {rows.map((r) => <tr key={r.id}><td>{r.baleNo}</td><td>{r.materialId}</td><td className="wbc__num">{fmt(r.weight)}</td><td>{r.machineCode}</td><td>{r.qrDate} {r.qrTime}</td><td>{r.scannedBy}</td>{canCorrect && <td><button type="button" className="wbc__link" onClick={() => remove(r)}>Remove</button></td>}</tr>)}
+              {rows.length === 0 && <tr><td colSpan={canCorrect ? 7 : 6} className="wbc__empty">No bales scanned yet.</td></tr>}
             </tbody>
           </table>
         </div>

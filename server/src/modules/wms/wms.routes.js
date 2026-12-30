@@ -128,6 +128,8 @@ router.post('/bales', asyncHandler(async (req, res) => sendSuccess(res, { status
 router.get('/bales/machines', asyncHandler(async (_req, res) => sendSuccess(res, { message: 'Bale machines.', data: await bales.listMachines() })));
 router.post('/bales/machines', authorize(ROLES.ADMIN), asyncHandler(async (req, res) =>
   sendSuccess(res, { status: 201, message: 'Bale machine saved.', data: await bales.addMachine(req.body || {}, req) })));
+router.delete('/bales/:id', canCorrect, asyncHandler(async (req, res) =>
+  sendSuccess(res, { message: 'Bale scan removed.', data: await bales.removeScan(req.params.id, req) })));
 
 router.get('/weighments', asyncHandler(async (req, res) =>
   sendSuccess(res, { message: 'Weighments.', data: await service.listWeighments({ locationId: req.user.scopeLocation, q: String(req.query.q || ''), kind: ['sale', 'net', 'gross'].includes(req.query.kind) ? req.query.kind : '' }) })));

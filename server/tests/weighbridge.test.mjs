@@ -179,7 +179,11 @@ try {
   t('deleting a sale gives its quantity back', (await balance())?.balance === 300);
 
   // ---- N1: bale QR -----------------------------------------------------------------
-  const code = (no, machine = 'ATMVM02') => `${no.padEnd(5)}${'101'.padEnd(5)}${'452.50'.padEnd(8)}${machine}30-12-202610:15`;
+  // the sticker's material must be one of the Item Master materials, named "<code>-<NAME>"
+  const [[anItem]] = await pool.query("SELECT name FROM wms_items WHERE name LIKE '%-%' ORDER BY id LIMIT 1");
+  const matId = String(anItem.name).split('-')[0];
+  const code = (no, machine = 'ATMVM02', mat = matId, when = '30-12-202610:15', wt = '452.50') =>
+    `${no.padEnd(5)}${mat.padEnd(5)}${wt.padEnd(8)}${machine}${when}`;
   t('an unknown machine is refused', (await call('POST', '/wms/bales', { code: code('1'), locationId: 2 }, admin)).s === 400);
   await call('POST', '/wms/bales/machines', { machineCode: 'ATMVM02', locationId: 2 }, admin);
   const scanned = await call('POST', '/wms/bales', { code: code('1') }, loc);
@@ -187,6 +191,19 @@ try {
   t('the same bale is refused', (await call('POST', '/wms/bales', { code: code('1') }, loc)).s === 409);
   t('a bale of another godown is refused', (await call('POST', '/wms/bales', { code: code('2'), locationId: 10 }, admin)).s === 409);
   t('a short code is refused', (await call('POST', '/wms/bales', { code: '123' }, loc)).s === 400);
+  t('an impossible date is refused', (await call('POST', '/wms/bales', { code: code('3', 'ATMVM02', matId, '31-02-202610:15') }, loc)).s === 400);
+  t('an impossible time is refused', (await call('POST', '/wms/bales', { code: code('4', 'ATMVM02', matId, '30-12-202699:99') }, loc)).s === 400);
+  t('a bale dated ahead is refused', (await call('POST', '/wms/bales', { code: code('5', 'ATMVM02', matId, '30-12-209910:15') }, loc)).s === 400);
+  t('a material not in the master is refused', (await call('POST', '/wms/bales', { code: code('6', 'ATMVM02', 'ZZZZZ') }, loc)).s === 400);
+  t('a weight of 1e5 is refused, not read as 100000', (await call('POST', '/wms/bales', { code: code('7', 'ATMVM02', matId, '30-12-202610:15', '1e5') }, loc)).s === 400);
+  t('a weight of 0x10 is refused, not read as 16', (await call('POST', '/wms/bales', { code: code('8', 'ATMVM02', matId, '30-12-202610:15', '0x10') }, loc)).s === 400);
+  // a sticker scanned by mistake can be removed, and only then scanned again
+  const toUndo = await call('POST', '/wms/bales', { code: code('9') }, loc);
+  t('a bale is scanned before the undo', toUndo.s === 201, `${toUndo.s} ${toUndo.m}`);
+  t('a godown person cannot undo a scan', (await call('DELETE', `/wms/bales/${toUndo.d?.id}`, undefined, loc)).s === 403);
+  t('a scan can be undone', (await call('DELETE', `/wms/bales/${toUndo.d?.id}`, undefined, admin)).s === 200);
+  t('the sticker can be scanned again after the undo', (await call('POST', '/wms/bales', { code: code('9') }, loc)).s === 201);
+  t('undoing a scan that is not there is a 404', (await call('DELETE', '/wms/bales/999999', undefined, admin)).s === 404);
 
   // ---- N2: Zoho Books --------------------------------------------------------------
   const id = real.d?.id;

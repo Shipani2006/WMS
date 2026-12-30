@@ -21,6 +21,7 @@ export const wmsService = {
   capture: (bridge, leg, token, station = '') => api.post('/wms/weighbridge/capture', {}, { params: { bridge, leg, token, station } }).then(unwrap),
   baleScans: (params = {}) => api.get('/wms/bales', { params }).then(unwrap),
   scanBale: (code, locationId) => api.post('/wms/bales', { code, locationId }).then(unwrap),
+  removeBaleScan: (id) => api.delete(`/wms/bales/${id}`).then(unwrap),
   baleMachines: () => api.get('/wms/bales/machines').then(unwrap),
   addBaleMachine: (machineCode, locationId) => api.post('/wms/bales/machines', { machineCode, locationId }).then(unwrap),
   // A picture chosen by hand. Sent as the raw body: one file, so there is
