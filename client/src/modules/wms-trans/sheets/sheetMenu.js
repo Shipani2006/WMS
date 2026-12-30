@@ -30,9 +30,11 @@ export const SHEET_MENU = [
   page('van-purchase-order', 'Van', 'Van Purchase Order', 'van/purchase-order', VanPurchaseOrder),
   page('van-sheet-entry', 'Van', 'Van Sheet Entry', 'van/sheet-entry', VanSheetEntry, MONEY),
   // Van's two reports sit behind a Report heading of their own, so Van reads as
-  // the three things you do (master, order, sheet) and one place you look.
-  page('van-detail-report', 'Van', 'Detail Report', 'van/detail-report', VanDetailReport, MONEY, 'Report'),
-  page('van-monthly-report', 'Van', 'Monthly Summary Report', 'van/monthly-summary-report', VanMonthlyReport, MONEY, 'Report'),
+  // the three things you do (master, order, sheet) and one place you look. The
+  // heading already says Report, so the names here do not repeat it - and the
+  // short ones fit the sidebar, which the full names did not.
+  page('van-detail-report', 'Van', 'Detail', 'van/detail-report', VanDetailReport, MONEY, 'Report'),
+  page('van-monthly-report', 'Van', 'Monthly Summary', 'van/monthly-summary-report', VanMonthlyReport, MONEY, 'Report'),
   page('loose-items-report', 'Stock Available For Sale', 'Loose Items Report', 'stock-available-for-sale/loose-items', LooseItemsReport),
   page('bale-items-report', 'Stock Available For Sale', 'Bale Items Report', 'stock-available-for-sale/bale-items', BaleItemsReport),
 ];
