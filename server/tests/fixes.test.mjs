@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import 'dotenv/config'; // run from the server folder with the API on 5100: npm run test:fixes
 // Regression checks for the bugs found in the senior-tester pass (docs/QA_BUG_REPORT.md).
 import bcrypt from 'bcryptjs';
@@ -84,7 +85,10 @@ try {
   const okNo = ok.d?.billNo || '';
   // a godown person cannot type a weight: it is read off the bridge first (simulated in a test run)
   const gdToken = await login('fix_godown', 'NewPass#2026x');
-  const photoToken = 'e'.repeat(32);
+  // A fresh token each run. The first weight reading against a token fixes whose it
+  // is for good, so a fixed one belongs to the fix_godown user of the FIRST run and
+  // every later run is refused with "Photo not found".
+  const photoToken = randomUUID().replace(/-/g, '');
   const read = async (leg, q) => (await call('GET', `/wms/weighbridge/reading?bridge=Weighment%20One&leg=${leg}&token=${photoToken}&${q}`, null, gdToken)).d?.weight;
   const grossWeight = await read('Load', 'above=0');
   const gw = await post({ vehicleNumber: 'FIX 01 AA 0009', grossWeight, tareWeight: await read('Empty', `below=${grossWeight}`), photoToken, items: [{ materialId: mat.id, materialName: mat.name, rate: 10 }] }, gdToken);
