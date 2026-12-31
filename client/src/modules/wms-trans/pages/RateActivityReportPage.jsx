@@ -25,11 +25,12 @@ const columns = [
   { key: 'userName', header: 'User Name' },
   { key: 'billedAt', header: 'Date & Time', sortValue: (r) => r.sortAt },
 ];
-const empty = () => ({ from: daysAgo(3), to: today(), locations: [], vendorFilter: '', vendor: '', materials: [], billNo: '', rateFilter: '' });
+const empty = () => ({ from: daysAgo(3), to: today(), locations: [], vendorFilter: '', vendors: [], materials: [], billNo: '', rateFilter: '' });
 
 export default function RateActivityReportPage() {
   const [locations, setLocations] = useState([]);
   const [materials, setMaterials] = useState([]);
+  const [vendors, setVendors] = useState([]);
   const [form, setForm] = useState(empty);
   const [run, setRun] = useState(0);
   const [params, setParams] = useState(null);
@@ -39,14 +40,15 @@ export default function RateActivityReportPage() {
   useEffect(() => {
     mastersToolsService.locations().then(setLocations).catch(() => {});
     api.get('/wms-trans/reports/rate-activity/filters').then((r) => setMaterials(r.data.data.materials)).catch(() => {});
+    api.get('/wms-trans/reports/vendors').then((r) => setVendors(r.data.data.items.map((v) => ({ value: v, label: v })))).catch(() => {});
   }, []);
 
   function submit(e) {
     e.preventDefault();
-    const { locations: locs, materials: mats, ...rest } = form;
+    const { locations: locs, materials: mats, vendors: picks, ...rest } = form;
     // nothing ticked and everything ticked both mean "no filter"
     const picked = (list, total) => (list.length && list.length < total ? list.join('|') : '');
-    const all = { ...rest, locationIds: picked(locs, locations.length), materials: picked(mats, materials.length) };
+    const all = { ...rest, locationIds: picked(locs, locations.length), materials: picked(mats, materials.length), vendors: picks.join('|') };
     setRun((v) => v + 1);
     setParams(Object.fromEntries(Object.entries(all).filter(([, v]) => v)));
   }
@@ -61,7 +63,7 @@ export default function RateActivityReportPage() {
             <Input label="To Date" type="date" value={form.to} onChange={set('to')} />
             <MultiSelect id="ra-loc" label="Location" options={locations.map((l) => ({ value: String(l.id), label: l.name }))} value={form.locations} onChange={(v) => put('locations', v)} />
             <Select label="Vendor Filter" value={form.vendorFilter} onChange={set('vendorFilter')} placeholder="All" clearable options={[{ value: 'with', label: 'Vendor by Code/Name' }, { value: 'without', label: 'Without Vendor Code' }]} />
-            <Input label="Vendor" value={form.vendor} onChange={set('vendor')} placeholder="Part of the vendor name or code" autoComplete="off" />
+            <MultiSelect id="ra-vendor" label="Vendor" options={vendors} value={form.vendors} onChange={(v) => put('vendors', v)} limit={100} allBox={false} />
             <MultiSelect id="ra-mat" label="Material Name" options={materials.map((m) => ({ value: m, label: m }))} value={form.materials} onChange={(v) => put('materials', v)} />
             <Input label="Bill No" value={form.billNo} onChange={set('billNo')} placeholder="Bill No" autoComplete="off" />
             <Select label="Rate Filter" value={form.rateFilter} onChange={set('rateFilter')} placeholder="All" clearable options={[{ value: 'changed', label: 'Changed' }, { value: 'unchanged', label: 'Unchanged' }]} />

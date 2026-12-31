@@ -146,6 +146,7 @@ router.get('/reports/stock/materials', asyncHandler(async (_req, res) => sendSuc
 router.get('/reports/bale-conversions', asyncHandler(async (req, res) => sendSuccess(res, { data: await baleReport.baleConversions(req.query) })));
 router.get('/reports/bales/filters', asyncHandler(async (_req, res) => sendSuccess(res, { data: await baleReport.baleFilters() })));
 router.get('/reports/bales', asyncHandler(async (req, res) => sendSuccess(res, { data: await baleReport.baleTransactions(req.query) })));
+router.get('/reports/vendors', canSeePurchases, asyncHandler(async (_req, res) => sendSuccess(res, { data: { items: await more.reportVendors() } })));
 router.get('/reports/partywise', canSeePurchases, asyncHandler(async (req, res) => sendSuccess(res, { data: await more.partywise(req.query) })));
 router.get('/reports/partywise/filters', canSeePurchases, asyncHandler(async (_req, res) => sendSuccess(res, { data: await more.partywiseFilters() })));
 router.get('/reports/partywise/download', canSeePurchases, asyncHandler(async (req, res) => {

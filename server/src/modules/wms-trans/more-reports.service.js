@@ -57,6 +57,18 @@ const num = (rows, keys) => rows.map((r) => { const o = { ...r }; for (const k o
 /** At most MAX_ROWS rows; `truncated` says that more matched, so the screen can ask for fewer dates. */
 const capped = (rows, keys) => ({ items: num(rows.slice(0, MAX_ROWS), keys), truncated: rows.length > MAX_ROWS });
 
+// ---------------- the Vendor box of PartyWise Purchase and Activity (Material Rate) ----------------
+/** Vendor names to tick: the business partners, plus any vendor that is only on a bill. */
+export async function reportVendors() {
+  const [rows] = await pool.query(
+    `SELECT name FROM (
+       SELECT party_name AS name FROM wms_business_partners WHERE party_type = 'Vendor'
+       UNION SELECT vendor_name FROM wms_trans_partywise
+       UNION SELECT party_name FROM wms_weighments WHERE transaction_type = 'Purchase'
+     ) v WHERE name IS NOT NULL AND name <> '' ORDER BY name`);
+  return rows.map((r) => r.name);
+}
+
 // ---------------- PartyWise Purchase ----------------
 export async function partywise(q) {
   const where = []; const args = [];
@@ -65,6 +77,7 @@ export async function partywise(q) {
   if (q.vendorFilter === 'with') where.push(`p.vendor_name REGEXP '${CODE}'`);
   if (q.vendorFilter === 'without') where.push(`p.vendor_name NOT REGEXP '${CODE}'`);
   const vendor = text(q.vendor, 80); if (vendor) { where.push('p.vendor_name LIKE ?'); args.push(like(vendor)); }
+  const vendors = list(q.vendors, 500); if (vendors.length) { where.push('p.vendor_name IN (?)'); args.push(vendors); }
   const group = text(q.group, 80); if (group) { where.push('p.material_group = ?'); args.push(group); }
   const material = text(q.material, 120); if (material) { where.push('p.material_name = ?'); args.push(material); }
   const [rows] = await pool.query(
@@ -162,6 +175,7 @@ export async function rateActivity(q) {
   if (q.vendorFilter === 'with') where.push(`w.party_name REGEXP '${CODE}'`);
   if (q.vendorFilter === 'without') where.push(`COALESCE(w.party_name, '') NOT REGEXP '${CODE}'`);
   const vendor = text(q.vendor, 80); if (vendor) { where.push('w.party_name LIKE ?'); args.push(like(vendor)); }
+  const vendors = list(q.vendors, 500); if (vendors.length) { where.push('w.party_name IN (?)'); args.push(vendors); }
   const materials = list(q.materials, 500); if (materials.length) { where.push('i.material_name IN (?)'); args.push(materials); }
   const billNo = text(q.billNo, 40); if (billNo) { where.push('w.bill_no LIKE ?'); args.push(like(billNo)); }
   if (q.rateFilter === 'changed') where.push(RATE_CHANGED);
