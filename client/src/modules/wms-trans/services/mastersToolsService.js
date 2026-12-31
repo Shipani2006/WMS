@@ -12,10 +12,13 @@ export const mastersToolsService = {
   async partners(params) { return (await api.get('/wms-trans/material-rates/partners', { params })).data.data.items; },
   async rates(params) { return (await api.get('/wms-trans/material-rates', { params })).data.data.items; },
   async saveRates(payload) { return (await api.put('/wms-trans/material-rates', payload)).data.data; },
+  async uploadRates(params, file) {
+    return (await api.post('/wms-trans/material-rates/upload', file, { params, headers: { 'Content-Type': 'application/octet-stream' } })).data.data;
+  },
   async copyRates(payload) { return (await api.post('/wms-trans/material-rates/copy', payload)).data.data; },
 
   async revokeBills(ids) { return (await api.post(`${BILLS_ENDPOINT}/revoke`, { ids })).data.data; },
-  async updateBillNo(id, billNo) { return (await api.put(`${BILLS_ENDPOINT}/${id}/bill-no`, { billNo })).data.data.item; },
+  async updateBillNo(id, payload) { return (await api.put(`${BILLS_ENDPOINT}/${id}/bill-no`, payload)).data.data.item; },
 };
 
 export const reportService = {

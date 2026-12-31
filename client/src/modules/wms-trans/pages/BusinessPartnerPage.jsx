@@ -70,9 +70,9 @@ export default function BusinessPartnerPage() {
         </Card>
       </div>
       <div>
-        <PageHeader title="View Details" />
+        <PageHeader title="View Details" subtitle="Vendors" />
         <Card>
-          <DataTable serverSide endpoint={PARTIES_ENDPOINT} dataKey="items" columns={columns} params={{ v: version }} />
+          <DataTable serverSide endpoint={PARTIES_ENDPOINT} dataKey="items" columns={columns} params={{ v: version, type: 'Vendor' }} />
         </Card>
       </div>
     </div>

@@ -8,7 +8,7 @@
  *   Masters > Group Item Mapping  GET/POST/PUT/DELETE /api/wms-trans/group-items, GET /api/wms-trans/items
  *   Setting > User Master         GET/POST/PUT/DELETE /api/wms-trans/user-master, GET /api/wms-trans/locations
  */
-import { Router } from 'express';
+import express, { Router } from 'express';
 import { LOCATION_CODES } from '../wms/wms.service.js';
 import { ROLES } from '../../config/roles.js';
 import { authenticate, authorize } from '../../middleware/auth.js';
@@ -120,6 +120,13 @@ router.post('/refresh', canChange, asyncHandler(async (req, res) => sendSuccess(
 
 router.get('/material-rates/partners', canChange, asyncHandler(async (req, res) => sendSuccess(res, { data: { items: await materialRate.lookupPartners(req.query) } })));
 router.get('/material-rates', canChange, asyncHandler(async (req, res) => sendSuccess(res, { data: { items: await materialRate.getRates(req.query) } })));
+router.get('/material-rates/file', canChange, asyncHandler(async (req, res) => {
+  const { buffer, name } = await materialRate.ratesFile(req.query);
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
+  res.send(Buffer.from(buffer));
+}));
+router.post('/material-rates/upload', canChange, express.raw({ type: 'application/octet-stream', limit: '2mb' }), asyncHandler(async (req, res) => sendSuccess(res, { message: 'Rates uploaded.', data: await materialRate.uploadRates(req, req.query, req.body) })));
 router.put('/material-rates', canChange, asyncHandler(async (req, res) => sendSuccess(res, { message: 'Rates saved.', data: await materialRate.saveRates(req, req.body) })));
 router.post('/material-rates/copy', canChange, asyncHandler(async (req, res) => sendSuccess(res, { message: 'Rates copied.', data: await materialRate.copyRates(req, req.body) })));
 

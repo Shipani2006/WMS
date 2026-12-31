@@ -11,6 +11,12 @@ export const partyToForm = (r) => ({
   ...EMPTY_PARTY, ...Object.fromEntries(Object.keys(EMPTY_PARTY).map((k) => [k, r[k] ?? ''])), locationId: r.locationId ? String(r.locationId) : '',
 });
 
+// the old form's own spellings of the locations (its table and other screens use the full names)
+const FORM_NAMES = {
+  'Cheemasandra-bangalore': 'Cheemasandra', Madhavaram: 'Manjambakkam', Puducherry: 'Pondicherry', 'Harlur-bangalore': 'Harlur',
+  'Dasanapura-bangalore': 'Dasanapura', 'Wagholi- pune': 'Wagholi', 'Bhosari- pune': 'Bhosari',
+};
+
 const grid = { display: 'grid', gap: 'var(--space-4)', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))' };
 
 export default function PartyFields({ form, setForm, errors, locations, partyTypes }) {
@@ -24,7 +30,7 @@ export default function PartyFields({ form, setForm, errors, locations, partyTyp
           options={partyTypes.map((t) => ({ value: t, label: t }))} />
         {text('contactNo', 'Contact No')}
         <Select label="Location" value={form.locationId} onChange={set('locationId')} error={errors.locationId}
-          options={[{ value: '', label: 'Select' }, ...locations.map((l) => ({ value: String(l.id), label: l.name }))]} />
+          options={[{ value: '', label: 'Select' }, ...locations.map((l) => ({ value: String(l.id), label: FORM_NAMES[l.name] || l.name }))]} />
         {text('address', 'Address')}
         {text('gstin', 'GSTIN')}
         {text('panNo', 'Pan No')}

@@ -2,12 +2,13 @@
  * Loads the materials (items) and their groups from the old Group Item Mapping screen.
  *   npm run db:seed:group-items
  * Safe to run again. Needs the groups from `npm run db:seed:groups`.
- * NOTE: 71 of the old 81 rows are here (rows 71-80 of the old list were not captured): add the rest below.
+ * UNMAPPED are the materials the old screen offers in its Item Name box without a group.
  */
 import { pool } from '../src/config/db.js';
 
 const MAP = {
-  'LOCAL BOX': ['1011-HEAVY MIXED BOX', '1012-THICK CORE', '1013-MOISTURE'],
+  'LOCAL BOX': ['1001-LOCAL BOX', '1002-SPECIAL BOX', '1003-BOX CUTTING', '1004-SECOND BOX', '1005-ONE SIDE BOX', '1006-CORE', '1007-L CORE',
+    '1008-WHITE CORE', '1009-BALED BOX', '1010-COLOUR CORE', '1011-HEAVY MIXED BOX', '1012-THICK CORE', '1013-MOISTURE'],
   'WHITE RECORD': ['2001-WHITE RECORD', '2002-UNSORTED TEXTBOOK', '2003-PURE TEXTBOOK', '2004-BOOK CUTTING', '2005-WHITE RECORD GR II',
     '2006-WHITE RECORD UNSORTED GR- II', '2007-WHITE RECORD UNSORTED GR- I', '2008-PURE WHITE', '2009-SILICON PAPER', '2010-CUP CUTTINGS', '2011-COLOUR CUP CUTTINGS'],
   'OLD NEWS PAPER': ['3001-OLD NEWS PAPER', '3003-ONP BUNDLE', '3004-ONP ENGLISH BUNDLE', '3005-ONP GRADE II', '3006-HIGH MAGAZINE MIXED ONP',
@@ -25,6 +26,15 @@ const MAP = {
   'STAINLESS STELL': ['SS01-STAINLESS STEEL(SS-202) SCRAP', 'SS02-STAINLESS STEEL(SS-304) SCRAP'],
 };
 
+const UNMAPPED = ['1100-LOCAL BOX BALE', '1200-CORE BALE', '1300-HM BALE', '1400-MOISTURE BALE', '1500-CB BALE', '1600-ONE SIDE BOX BALE',
+  '2100-TW BALE', '2200-PW BALE', '2300-NW BALE', '2400-UW BALE', '2500-TEXTBOOK BALE', '3100-OLD NEWSPAPER BALE', '3200-MAGAZINE BALE',
+  '4100-NOTE BOOK BALE', '5100-COLOUR RECORD /SIZE BALE', '6100-SACK KRAFT BALE', '7100-RAFFIA BALE', '7200-MLP BALE', '8009- LOW VALUE PLASTIC (LVP)',
+  '8100-NO 1 JELLY BALE', '8200-SCAN BOARD BALE', '8300-DUPLEX BALE', 'ASHOK LEYLAND BADA DOST I4TNDD', 'BALE WIRE', 'BALER MACHINE', 'BELT CONVEYORS',
+  'BLACK GALAXY(GRANITE)', 'BULL PARTS & ACCESSORIES', 'CAMERA & ACCESSORIES', 'CBE-RECOVERED STOCK', 'COMPUTER & ACCESSORIES', 'CONCRETE RADIAL LOADER',
+  'CYLINDER', 'ELECTRICAL ITEMS', 'FORKLIFT', 'FURNITURES', 'GENERATOR', 'HYD-RECOVERED STOCK', 'IRON & STEEL', 'KDR-RECOVERED STOCK', 'KITCHEN EQUIPMENTS',
+  'Labour Cost', 'LADDER', 'MVM-RECOVERED STOCK', 'PAPER CUTTING MACHINE', 'PDY-RECOVERED STOCK', 'SQUARE TUBE', 'STEEL GRAY(GRANITE)', 'TRACTOR',
+  'WEIGHBRIDGE', 'WEIGHMENT STONE'];
+
 try {
   const [groups] = await pool.query('SELECT id, name FROM wms_groups');
   const gid = Object.fromEntries(groups.map((g) => [g.name, g.id]));
@@ -38,6 +48,7 @@ try {
       links += (await pool.query('INSERT IGNORE INTO wms_group_items (group_id, item_id) VALUES (?,?)', [gid[group], item.id]))[0].affectedRows;
     }
   }
+  for (const name of UNMAPPED) items += (await pool.query('INSERT IGNORE INTO wms_items (name) VALUES (?)', [name]))[0].affectedRows;
   console.log(`[seed-group-items] ${total} mappings: ${items} item(s) and ${links} mapping(s) added.`);
 } catch (e) {
   console.error(`[seed-group-items] Failed: ${e.message}`); process.exitCode = 1;

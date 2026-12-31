@@ -7,6 +7,7 @@ import { pool } from '../../config/db.js';
 import { env } from '../../config/env.js';
 import { AppError } from '../../utils/AppError.js';
 import { comparePassword } from '../../utils/passwordPool.js';
+import { encrypt } from '../../utils/secretBox.js';
 
 // Same message for "unknown user" and "wrong password" so usernames can't be guessed.
 const INVALID_CREDENTIALS = 'Username or password is wrong.';
@@ -93,7 +94,7 @@ export async function changePassword(userId, current, next) {
     : await pool.query('SELECT password_hash FROM users WHERE id = ?', [id]);
   if (!row || !(await comparePassword(current, row.password_hash))) throw new AppError('Your current password is wrong.', 400);
   const hash = await bcrypt.hash(next, 10);
-  if (isWms) await pool.query('UPDATE wms_users SET password_hash = ?, password_enc = NULL, token_version = token_version + 1 WHERE id = ?', [hash, id]);
+  if (isWms) await pool.query('UPDATE wms_users SET password_hash = ?, password_enc = ?, token_version = token_version + 1 WHERE id = ?', [hash, encrypt(next), id]);
   else await pool.query('UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ?', [hash, id]);
 }
 

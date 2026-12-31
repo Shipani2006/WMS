@@ -7,7 +7,7 @@ import BillSearch, { toParams } from '../components/BillSearch';
 import { BILLS_ENDPOINT, mastersToolsService } from '../services/mastersToolsService';
 
 export default function UpdateBillStatusPage() {
-  const [params, setParams] = useState({});
+  const [params, setParams] = useState(null); // nothing is listed until Search
   const [run, setRun] = useState(0);
   const [version, setVersion] = useState(0);
   const [selected, setSelected] = useState(() => new Set());
@@ -43,15 +43,15 @@ export default function UpdateBillStatusPage() {
 
   return (
     <div style={{ display: 'grid', gap: 'var(--space-4)', gridTemplateColumns: 'minmax(0, 1fr)' }}>
-      <PageHeader title="Update Bill Status" subtitle="Revoke confirmed bills so they are open (finished) again. The latest 1,000 bills are listed; use the filters to find older ones." />
+      <PageHeader title="Update Bill Status" subtitle="Revoke confirmed bills so they are open (finished) again" />
       <Card>
         <BillSearch onSearch={(f) => { setRun((n) => n + 1); setParams(toParams(f)); setSelected(new Set()); setMessage(''); }} />
         {error && <Alert tone="danger">{error}</Alert>}
         {message && <Alert tone="success">{message}</Alert>}
-        <div style={{ marginBottom: 'var(--space-3)' }}>
+        {params && <div style={{ marginBottom: 'var(--space-3)' }}>
           <Button variant="danger" disabled={!selected.size} onClick={() => setConfirm(true)}>Revoke Selected{selected.size ? ` (${selected.size})` : ''}</Button>
-        </div>
-        <DataTable key={run} endpoint={BILLS_ENDPOINT} dataKey="items" columns={columns} params={{ ...params, v: version }} />
+        </div>}
+        {params && <DataTable key={run} endpoint={BILLS_ENDPOINT} dataKey="items" columns={columns} params={{ ...params, v: version }} />}
       </Card>
       {confirm && (
         <Modal title="Revoke bills" size="sm" onClose={busy ? undefined : () => setConfirm(false)}

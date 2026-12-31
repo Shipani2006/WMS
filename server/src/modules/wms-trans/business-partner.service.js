@@ -24,15 +24,18 @@ const text = (v, max) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ').
 const orNull = (v) => v || null;
 const fieldError = (errors, status = 400) => new AppError('Check the highlighted fields.', status, { errors });
 
-export async function listParties({ page, pageSize, search, sort, dir }) {
+export async function listParties({ page, pageSize, search, sort, dir, type }) {
   const size = [10, 25, 50, 100].includes(Number(pageSize)) ? Number(pageSize) : 10;
   const offset = (Math.min(1_000_000, Math.max(1, Math.trunc(Number(page)) || 1)) - 1) * size;
   const q = text(search || '', 100);
-  const where = q
-    ? 'WHERE (p.party_name LIKE ? OR p.party_type LIKE ? OR l.name LIKE ? OR p.contact_no LIKE ? OR p.customer_name LIKE ? OR p.account_no LIKE ?)'
-    : '';
-  const args = q ? Array(6).fill(`%${q.replace(/[\\%_]/g, '\\$&')}%`) : [];
-  const order = `${SORTS[sort] || 'p.id'} ${dir === 'desc' ? 'DESC' : 'ASC'}, p.id`;
+  const only = ['Vendor', 'Customer'].includes(type) ? type : '';
+  const conditions = [
+    ...(only ? ['p.party_type = ?'] : []),
+    ...(q ? ['(p.party_name LIKE ? OR p.party_type LIKE ? OR l.name LIKE ? OR p.contact_no LIKE ? OR p.customer_name LIKE ? OR p.account_no LIKE ?)'] : []),
+  ];
+  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+  const args = [...(only ? [only] : []), ...(q ? Array(6).fill(`%${q.replace(/[\\%_]/g, '\\$&')}%`) : [])];
+  const order = `${SORTS[sort] || 'p.party_name'} ${dir === 'desc' ? 'DESC' : 'ASC'}, p.id`;
 
   const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total FROM wms_business_partners p LEFT JOIN wms_locations l ON l.id = p.location_id ${where}`, args);
   const [rows] = await pool.query(`${SELECT} ${where} ORDER BY ${order} LIMIT ? OFFSET ?`, [...args, size, offset]);
