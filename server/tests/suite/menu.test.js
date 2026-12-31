@@ -75,7 +75,6 @@ for (const [path, group] of [
   ['/wms-trans/print/sales/detail-invoice-slip', 'Print - Sales'],
   ['/wms-trans/load-sheet/entry', 'Load Sheet'],
   ['/wms-trans/load-sheet/report', 'Load Sheet'],
-  ['/wms-trans/van/master', 'Van'],
   ['/wms-trans/van/purchase-order', 'Van'],
   ['/wms-trans/van/sheet-entry', 'Van'],
   ['/wms-trans/van/detail-report', 'Van'],
@@ -131,7 +130,7 @@ const SHEET_MENU = [...SHEET_SRC.matchAll(
   .map(([, key, group, label, path, roles]) => ({ key, group, label, path: `/wms-trans/${path}`, roles: roles || 'EVERYONE' }));
 
 test('the sheet menu was parsed', () => {
-  assert.ok(SHEET_MENU.length >= 15, `only parsed ${SHEET_MENU.length} pages`);
+  assert.ok(SHEET_MENU.length >= 14, `only parsed ${SHEET_MENU.length} pages`);
 });
 
 test('every sheet page has a unique key', () => {

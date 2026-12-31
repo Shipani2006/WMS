@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { PageHeader } from '../../../components/ui-kit';
 import { wmsService } from '../../wms/wmsService';
 import { getErrorMessage } from '../../../services/api';
@@ -15,8 +15,6 @@ const BLANK = {
   loadCharge: '0', secondWeighment: '0', lorryBal: '0', balPayDate: '', lorryBalPaid: false,
   accountName: '', accountNumber: '', ifscCode: '', vehNo: '', vendorCode: '',
 };
-
-const blank = () => ({ ...BLANK, loadDate: today() }); // dated when the form is opened or cleared
 
 /** Same arithmetic as the server and the old system, shown live while typing. */
 function calc(f) {
@@ -35,7 +33,7 @@ function Field({ label, id, children }) {
 export default function LoadSheetEntry() {
   const [from, setFrom] = useState(monthStart());
   const [to, setTo] = useState(today());
-  const [rows, setRows] = useState([]);
+  const [rows, setRows] = useState(null); // nothing is listed until Search
   const [form, setForm] = useState(null); // null = list, else the form values
   const [editId, setEditId] = useState(null);
   const [msg, setMsg] = useState(null);
@@ -43,12 +41,10 @@ export default function LoadSheetEntry() {
 
   const fail = (e, text) => setMsg({ type: 'error', text: getErrorMessage(e, text) });
   const search = useCallback(() => wmsService.loadSheets({ from, to }).then(setRows).catch((e) => fail(e, 'Could not load the load sheets.')), [from, to]);
-  useEffect(() => { search(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
   const c = useMemo(() => (form ? calc(form) : null), [form]);
 
-  const openNew = () => { setEditId(null); setForm(blank()); setMsg(null); };
   const openEdit = (r) => {
     setEditId(r.id);
     setForm({ ...BLANK, ...Object.fromEntries(Object.keys(BLANK).map((k) => [k, r[k] ?? BLANK[k]])), lorryBalPaid: Boolean(r.lorryBalPaid), balPayDate: r.balPayDate || '' });
@@ -61,9 +57,9 @@ export default function LoadSheetEntry() {
     setBusy(true);
     try {
       const payload = { ...form };
-      if (editId) await wmsService.updateLoadSheet(editId, payload); else await wmsService.addLoadSheet(payload);
+      await wmsService.updateLoadSheet(editId, payload);
       setForm(null);
-      setMsg({ type: 'ok', text: editId ? 'Load sheet updated.' : 'Load sheet saved.' });
+      setMsg({ type: 'ok', text: 'Load sheet updated.' });
       search();
     } catch (err) {
       fail(err, 'Could not save the load sheet.');
@@ -73,7 +69,7 @@ export default function LoadSheetEntry() {
   };
 
   const remove = async () => {
-    if (!editId || !window.confirm(`Delete load sheet ${form.invNo}?`)) return;
+    if (!window.confirm(`Delete load sheet ${form.invNo}?`)) return;
     try {
       await wmsService.deleteLoadSheet(editId);
       setForm(null);
@@ -106,16 +102,15 @@ export default function LoadSheetEntry() {
             <Field label="To Date" id="ls-to"><input id="ls-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
             <div className="wbc__btns">
               <button type="button" className="wbc__btn wbc__btn--navy" onClick={search}>Search</button>
-              <button type="button" className="wbc__btn wbc__btn--green" onClick={openNew}>Add New</button>
             </div>
           </div>
-          <div className="wbc__panel"><SheetTable columns={columns} rows={rows} /></div>
+          {rows && <div className="wbc__panel"><SheetTable columns={columns} rows={rows} /></div>}
         </>
       )}
 
       {form && (
         <form className="wbc__panel" onSubmit={submit}>
-          <div className="wbc__legend">{editId ? 'Edit Load Sheet' : 'New Load Sheet'}</div>
+          <div className="wbc__legend">Edit Load Sheet</div>
           <div className="wsx__grid">
             <Field label="Inv No" id="f-inv"><input id="f-inv" value={form.invNo} onChange={set('invNo')} maxLength={40} required /></Field>
             <Field label="Load Date" id="f-date"><input id="f-date" type="date" value={form.loadDate} onChange={set('loadDate')} required /></Field>
@@ -145,7 +140,7 @@ export default function LoadSheetEntry() {
           <div className="wbc__btns">
             <button type="submit" className="wbc__btn wbc__btn--green" disabled={busy}>{busy ? 'Saving…' : 'Submit'}</button>
             <button type="button" className="wbc__btn wbc__btn--blue" onClick={() => setForm(null)}>Back</button>
-            {editId && <button type="button" className="wbc__btn wbc__btn--red" onClick={remove}>Delete</button>}
+            <button type="button" className="wbc__btn wbc__btn--red" onClick={remove}>Delete</button>
           </div>
         </form>
       )}
