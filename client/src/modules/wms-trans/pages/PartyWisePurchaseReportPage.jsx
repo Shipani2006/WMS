@@ -6,6 +6,8 @@ import { Alert, Button, Card, EmptyState, Input, PageHeader, Select } from '../.
 import DataTable from '../../../components/data-table/DataTable';
 import { api } from '../../../services/api';
 import { blobErrorMessage, downloadFile, mastersToolsService } from '../services/mastersToolsService';
+import MultiSelect from '../sheets/MultiSelect';
+import '../../wms/wms.css';
 
 const q = (n) => Number(n).toLocaleString('en-IN');
 const columns = [
@@ -17,10 +19,11 @@ const columns = [
   { key: 'moisture', header: 'Moisture', align: 'right', render: (r) => q(r.moisture), sortValue: (r) => r.moisture },
   { key: 'total', header: 'Total(Q+M)', align: 'right', render: (r) => q(r.total), sortValue: (r) => r.total },
 ];
-const empty = () => ({ from: daysAgo(6), to: today(), locationId: '', vendorFilter: '', vendor: '', group: '', material: '' });
+const empty = () => ({ from: daysAgo(6), to: today(), locationId: '', vendorFilter: '', vendors: [], group: '', material: '' });
 
 export default function PartyWisePurchaseReportPage() {
   const [locations, setLocations] = useState([]);
+  const [vendors, setVendors] = useState([]);
   const [lists, setLists] = useState({ groups: [], materials: [] });
   const [form, setForm] = useState(empty);
   const [run, setRun] = useState(0);
@@ -28,10 +31,11 @@ export default function PartyWisePurchaseReportPage() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
-  const clean = () => Object.fromEntries(Object.entries(form).filter(([, v]) => v));
+  const clean = () => Object.fromEntries(Object.entries({ ...form, vendors: form.vendors.join('|') }).filter(([, v]) => v));
 
   useEffect(() => {
     mastersToolsService.locations().then(setLocations).catch(() => {});
+    api.get('/wms-trans/reports/vendors').then((r) => setVendors(r.data.data.items.map((v) => ({ value: v, label: v })))).catch(() => {});
     api.get('/wms-trans/reports/partywise/filters').then((r) => setLists(r.data.data)).catch(() => {});
   }, []);
 
@@ -51,7 +55,7 @@ export default function PartyWisePurchaseReportPage() {
             <Input label="To Date" type="date" value={form.to} onChange={set('to')} />
             <Select label="Location" value={form.locationId} onChange={set('locationId')} placeholder="All" clearable options={locations.map((l) => ({ value: String(l.id), label: l.name }))} />
             <Select label="Vendor Filter" value={form.vendorFilter} onChange={set('vendorFilter')} placeholder="All" clearable options={[{ value: 'with', label: 'Vendor by Code/Name' }, { value: 'without', label: 'Without Vendor Code' }]} />
-            <Input label="Vendor" value={form.vendor} onChange={set('vendor')} placeholder="Part of the vendor name or code" autoComplete="off" />
+            <MultiSelect id="pw-vendor" label="Vendor" options={vendors} value={form.vendors} onChange={(v) => setForm((f) => ({ ...f, vendors: v }))} limit={100} allBox={false} />
             <Select label="Group Name" value={form.group} onChange={set('group')} placeholder="All" clearable options={lists.groups.map((g) => ({ value: g, label: g }))} />
             <Select label="Material Name" value={form.material} onChange={set('material')} placeholder="All" clearable options={lists.materials.map((m) => ({ value: m, label: m }))} />
           </div>

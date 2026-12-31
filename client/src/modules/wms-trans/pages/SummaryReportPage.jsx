@@ -1,7 +1,7 @@
 /** WMS Trans > Reports > Summary: bills grouped by date and bill type, with totals (like the old Weighment Summary). */
 import { Fragment, useRef, useState } from 'react';
 import { Search as SearchIcon } from 'lucide-react';
-import { Alert, Button, Card, EmptyState, Loader, PageHeader } from '../../../components/ui-kit';
+import { Alert, Card, EmptyState, Loader, PageHeader } from '../../../components/ui-kit';
 import ReportFilters from '../components/ReportFilters';
 import TableReportActions from '../../../components/report-actions/TableReportActions';
 import { groupBy, kg, sum, useBillReport } from '../components/useBillReport';
@@ -13,15 +13,15 @@ const num = { ...td, textAlign: 'right' };
 
 export default function SummaryReportPage() {
   const { items, truncated, loading, error, search } = useBillReport();
-  const [shown, setShown] = useState(null); // the filters of the bills on screen: the Excel file has the same ones
+  const [shown, setShown] = useState(null); // the filters of the bills on screen
   const [busy, setBusy] = useState(false);
   const [downloadError, setDownloadError] = useState('');
   const box = useRef(null);
 
-  async function download() {
+  async function download(params) {
     setBusy(true); setDownloadError('');
     try {
-      await downloadFile('/wms-trans/reports/summary/download', shown);
+      await downloadFile('/wms-trans/reports/summary/download', params);
     } catch (e) {
       setDownloadError(await blobErrorMessage(e, "Couldn't download the report."));
     } finally {
@@ -32,9 +32,8 @@ export default function SummaryReportPage() {
     <div style={{ display: 'grid', gap: 'var(--space-4)', gridTemplateColumns: 'minmax(0, 1fr)' }}>
       <PageHeader title="Summary" subtitle="Weighment summary: bills by date and type, with totals" />
       <Card>
-        <ReportFilters onSearch={(params) => { setShown(params); setDownloadError(''); search(params); }} loading={loading} />
+        <ReportFilters onSearch={(params) => { setShown(params); setDownloadError(''); search(params); }} loading={loading} onDownload={download} downloading={busy} />
         {downloadError && <Alert tone="danger">{downloadError}</Alert>}
-        {items && items.length > 0 && <div style={{ marginBottom: 'var(--space-3)' }}><Button variant="secondary" onClick={download} loading={busy}>Download Excel</Button></div>}
         {error && <Alert tone="danger">{error}</Alert>}
         {truncated && <Alert tone="warning">Too many bills to show. Narrow the dates or location.</Alert>}
         {loading && !items && <Loader />}
