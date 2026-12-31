@@ -38,25 +38,6 @@ const emptyTime = (bill) => (bill.transactionType === 'Sales' ? inTime(bill) : b
  * shifting the other one across. The time is printed under each picture: on a
  * bill used as evidence, a photo with no time says little.
  */
-function PhotoBand({ title, leg, photos }) {
-  const of = (n) => photos.find((p) => p.leg === leg && p.camera === n);
-  return (
-    <div>
-      <p>{title}</p>
-      <div className="bd-grid bd-cells">
-        {[1, 2].map((n) => {
-          const p = of(n);
-          return (
-            <span key={n}>
-              {p?.dataUrl && <img src={p.dataUrl} alt="" />}
-              {p?.takenAt && <em>{slipStamp(p.takenAt)}</em>}
-            </span>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
 
 /* ---- Sales > Weighment Slip (landscape) ---- */
 function SalesWeighment({ bill }) {
@@ -165,25 +146,22 @@ function SortingHead({ bill, blank, photos = [] }) {
         <span>Net Weight</span><span>{blank ? '' : kg(bill.materialWeight)}</span>
         <span>Empty Weight</span><span>{blank ? '' : kg(bill.tareWeight)}</span>
       </div>
-      {/* The blank sheet carries the two load photos on the same six columns as the
-          weights above, as the old software prints it. The cells print even when
-          there is no photo: it is a form, and an empty box is part of the form. */}
-      {blank && (
-        <div className="bd-grid bd-sphotos">
-          {[1, 2].map((n) => {
-            const shot = photos.find((x) => x.leg === 'Load' && x.camera === n);
-            return <span key={n}>{shot?.dataUrl && <img src={shot.dataUrl} alt="" />}</span>;
-          })}
-          <span /><span /><span /><span />
-        </div>
-      )}
-      {/* photo bands, on the image sheet only; a cell with no photo prints empty */}
-      {!blank && (
-        <div className="bd-pbands">
-          <PhotoBand title="LOAD PHOTOS" leg="Load" photos={photos} />
-          <PhotoBand title="EMPTY PHOTOS" leg="Empty" photos={photos} />
-        </div>
-      )}
+      {/* The photo row, on the same six columns as the weights above, so the lines
+          run straight down. The blank sheet shows the two load shots; the image
+          sheet adds the two empty shots at the right, as the old software prints
+          it. Cells print whether or not there is a photo. */}
+      <div className="bd-grid bd-sphotos">
+        {[['Load', 1], ['Load', 2], null, null, ['Empty', 1], ['Empty', 2]].map((cell, i) => {
+          const shot = cell && !(blank && cell[0] === 'Empty')
+            ? photos.find((x) => x.leg === cell[0] && x.camera === cell[1]) : null;
+          return (
+            <span key={i}>
+              {shot?.dataUrl && <img src={shot.dataUrl} alt="" />}
+              {shot?.takenAt && <em>{slipStamp(shot.takenAt)}</em>}
+            </span>
+          );
+        })}
+      </div>
     </>
   );
 }

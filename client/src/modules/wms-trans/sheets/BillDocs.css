@@ -88,10 +88,6 @@
   .bd-cells span + span { border-left: 1.5px solid #000; }
   /* a band broken across two sheets would put a lorry's head on one page and
      its tail on the next, so keep each whole */
-  .bd-pbands { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1.5px solid #000; break-inside: avoid; }
-  .bd-pbands > div + div { border-left: 1.5px solid #000; }
-  .bd-pbands p { text-align: center; font-weight: bold; padding: 1mm; border-bottom: 1.5px solid #000; }
-  .bd-pbands .bd-cells { padding: 1.5mm; column-gap: 1.5mm; }
   .bd-sband { text-align: center; font-weight: bold; padding: 1.5mm; border-bottom: 1.5px solid #000; }
   .bd-sitems { flex: 1; padding: 4mm 2mm 0; }
   .bd-sitem { break-inside: avoid; }
