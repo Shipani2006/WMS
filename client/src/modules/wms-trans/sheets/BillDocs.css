@@ -59,7 +59,9 @@
   .bd-sfacts > div + div p { grid-template-columns: 39mm 1fr; }
   .bd-grid { display: grid; grid-template-columns: 1.06fr 1.2fr 1fr 1.06fr 1.13fr 1.06fr; border-bottom: 1.5px solid #000; }
   .bd-grid span + span { border-left: 1.5px solid #000; }
-  .bd-weights span { height: 9.5mm; padding: 2mm; }
+  /* the three labels are fixed words and sit on one line on the printed sheet,
+     so they are never broken across two */
+  .bd-weights span { height: 9.5mm; padding: 2mm; white-space: nowrap; }
   /* The blank sheet's photo row: the same six columns as the weights, so the
      lines run straight down the page. The two pictures sit at the left and the
      rest of the row is empty, as the old software prints it. */

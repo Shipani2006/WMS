@@ -115,30 +115,28 @@ function SortingHead({ bill, blank, photos = [] }) {
   const colon = blank ? ':' : '';
   return (
     <>
-      <header className={blank ? 'bd-shead bd-shead--blank' : 'bd-shead'}>
-        {/* the blank sheet carries no logo: the company name takes the full width
-            on one line, as the sorting bill is printed */}
-        {!blank && <img className="bd-slogo" src="/brand/claritas-logo-print.svg" alt="" />}
+      {/* Both sheets carry the same head, as the old software prints them: no logo,
+          the company name across the full width, SORTING BILL under it. */}
+      <header className="bd-shead bd-shead--blank">
         <h1>{COMPANY}</h1>
-        {/* the two sheets carry different titles, as the old software prints them */}
-        <h2>{blank ? 'SORTING BILL' : 'System Generated Material Sorting Bill'}</h2>
+        <h2>SORTING BILL</h2>
       </header>
       <div className="bd-sfacts">
         <div>
           {fact(`Date${colon}`, dotDate(new Date(bill.createdAt)))}
           {fact('Vendor Name/Code:', bill.partyName)}
           {fact('Vehicle No:', bill.vehicleNumber)}
-          {blank ? fact('In Time:', time(inTime(bill))) : fact('Purchase Mode:', bill.locationType)}
+          {fact('In Time:', time(inTime(bill)))}
           {fact('Godown:', place(bill))}
           {fact(`Bill No${colon}`, bill.billNo)}
         </div>
         <div>
-          {!blank && fact('Login', bill.createdBy)}
-          {fact(blank ? 'Supervisor Name:' : 'Grd . Supervisor Name:', bill.supervisorName)}
+          {fact('Supervisor Name:', bill.supervisorName)}
           {/* the weighment has no driver of its own: only a van order records one */}
           {fact('Driver Name:', '')}
-          {blank ? fact('Out Time:', '') : fact('In Time:', time(inTime(bill)))}
-          {blank ? fact('Purchase Mode:', bill.locationType) : fact('Out Time:', time(bill.outTime))}
+          {/* the blank sheet is printed before the lorry leaves, so it has no out time */}
+          {fact('Out Time:', blank ? '' : time(bill.outTime))}
+          {fact('Purchase Mode:', bill.locationType)}
         </div>
       </div>
       <div className="bd-grid bd-weights">
@@ -173,19 +171,17 @@ function ImageSorting({ bill }) {
     <div className="bd bd--framed">
       <div className="bd-frame">
         <SortingHead bill={bill} photos={bill.photos || []} />
-        <p className="bd-sband">TRANSACTION DETAILS</p>
+        {/* no band over the materials, and plain 1, 2, 3 against them, as the
+            old software prints the sheet */}
         <div className="bd-sitems">
           {bill.items.map((it, i) => (
             <div key={it.id} className="bd-sitem">
-              <p><span>{i ? `1.${i}` : '1'}</span><span>{it.materialName}</span><span>{kg(it.materialWeight)}</span></p>
+              <p><span>{i + 1}</span><span>{it.materialName}</span><span>{kg(it.materialWeight)}</span></p>
               <div className="bd-grid bd-cells"><span /><span /></div>
             </div>
           ))}
         </div>
-        <footer className="bd-sign">
-          <span>WMS Username ({bill.weighbridge || ''}):</span>
-          <span>Submitted By:&nbsp; {String(bill.createdBy || '').toUpperCase()}</span>
-        </footer>
+        <Signatures second="Head Supervisor Signature" />
       </div>
     </div>
   );
@@ -202,7 +198,11 @@ function BlankSorting({ bill, pages }) {
           <table className="bd-ruled">
             <thead><tr><th>Sno</th><th>Particulars</th><th>Weight in KGS</th><th>Remarks</th></tr></thead>
             <tbody>
-              {Array.from({ length: last ? 12 : 14 }, (_, i) => <tr key={i}><td>{p * 14 + i + 1}</td><td /><td /><td /></tr>)}
+              {/* Row counts taken from the printed sheets: PD/GP/2627/07889 on one page
+                  runs 1 to 13 then Total, HY/GP/2627/02811 over two runs 1 to 14 then
+                  15 to 26 then Total. So a single sheet carries one row more than the
+                  last sheet of a set, which has to make room for nothing else. */}
+              {Array.from({ length: last ? (pages === 1 ? 13 : 12) : 14 }, (_, i) => <tr key={i}><td>{p * 14 + i + 1}</td><td /><td /><td /></tr>)}
               {last && <tr><td /><td>Total</td><td /><td /></tr>}
             </tbody>
           </table>
