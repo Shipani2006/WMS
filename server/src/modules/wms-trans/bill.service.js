@@ -90,6 +90,12 @@ export async function updateBillNo(req, id, body) {
   // same shape as every bill: LOCATION/TYPE/FINANCIAL YEAR/NUMBER, e.g. BH/GP/2627/00012
   if (!/^[A-Z]{2}\/[A-Z]{2,4}\/\d{4}\/\d{1,8}$/.test(billNo)) throw new AppError('Check the highlighted fields.', 400, { errors: { billNo: 'Bill no looks like BH/GP/2627/00012' } });
   if (billNo === before.billNo) return before;
+  if (before.status === 'confirmed') throw new AppError('A confirmed bill cannot be renumbered. Revoke it first.', 409);
+  const [, oldType, oldYear] = String(before.billNo).split('/');
+  const [, newType, newYear] = billNo.split('/');
+  if (oldYear && (newType !== oldType || newYear !== oldYear)) {
+    throw new AppError('Check the highlighted fields.', 400, { errors: { billNo: `Keep the type and year: only the number after ${String(before.billNo).split('/').slice(0, 3).join('/')}/ can change` } });
+  }
   // the number stays in its own location's series, so a bill cannot move to another location
   if (billNo.split('/')[0] !== String(before.billNo).split('/')[0]) throw new AppError('Check the highlighted fields.', 400, { errors: { billNo: `Bill no must start with ${String(before.billNo).split('/')[0]}/ (this bill's location)` } });
   try {

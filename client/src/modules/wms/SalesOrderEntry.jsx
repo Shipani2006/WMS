@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useRef, useCallback, useEffect, useMemo, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import DispatchButton from './DispatchButton';
 import WeighmentSlip from './WeighmentSlip';
@@ -66,19 +66,22 @@ export default function SalesOrderEntry() {
   const locked = Boolean(saved);
   const confirmed = saved?.status === 'confirmed';
 
-  const clear = () => { photos.reset(); setToken(newToken()); setWeighedAt({}); setForm(EMPTY); setGross(0); setTare(0); setItems([]); setSaved(null); setMsg(null); };
+  const run = useRef(0); // changes whenever the entry does, so a late scale reading is dropped
+  const clear = () => { run.current += 1; photos.reset(); setToken(newToken()); setWeighedAt({}); setForm(EMPTY); setGross(0); setTare(0); setItems([]); setSaved(null); setMsg(null); };
 
   // The read-only leg is what the rest of the screen works from.
   useEffect(() => { setForm((f) => (f.weighType === nextLeg ? f : { ...f, weighType: nextLeg })); }, [nextLeg]);
 
   const getWeight = async () => {
     setMsg(null);
+    const asked = run.current;
     if (!form.weighbridge) return fail('Select a weighbridge.');
     if (!form.weighType) return fail('Select Load or Empty first.');
     if (gross && tare) return fail('Both weights are already taken. Press Clear to weigh again.');
     photos.take(form.weighbridge, form.weighType);
     try {
       const r = await wmsService.reading(form.weighbridge, form.weighType === 'Empty' ? gross : 0, form.weighType === 'Load' ? tare : 0, form.weighType, token, station);
+      if (asked !== run.current) return undefined;
       setWeighedAt((t) => ({ ...t, [form.weighType]: new Date().toISOString() }));
       setForm((f) => ({ ...f, weight: r.weight }));
       if (form.weighType === 'Load') setGross(r.weight); else setTare(r.weight);
@@ -176,6 +179,7 @@ export default function SalesOrderEntry() {
     if (!saved && (gross || tare || items.length) && !window.confirm('The current entry is not saved. Discard it?')) return;
     try {
       const w = await wmsService.get(row.id);
+      run.current += 1;
       photos.open(w.id);
       setSaved(w);
       setItems(w.items);
@@ -220,8 +224,10 @@ export default function SalesOrderEntry() {
               // Picking the order fills the screen from what Zoho Books carries on it;
               // anything Books leaves blank keeps what the operator already chose.
               const picked = orders.find((o) => String(o.id) === String(e.target.value));
+              if (items.length || gross || tare) { run.current += 1; photos.reset(); setToken(newToken()); setWeighedAt({}); setItems([]); setGross(0); setTare(0); setMsg(null); }
               setForm((f) => ({
                 ...f,
+                weight: 0,
                 saleOrderId: e.target.value,
                 vehicleNumber: picked?.vehicleNo || f.vehicleNumber,
                 weighType: picked?.weighType || f.weighType,

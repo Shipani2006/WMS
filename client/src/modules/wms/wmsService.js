@@ -12,6 +12,7 @@ const removeChecked = (url) => api.delete(url).then(unwrap).catch((e) => {
 export const wmsService = {
   options: () => api.get('/wms/options').then(unwrap),
   partners: (kind, q, locationId) => api.get('/wms/partners', { params: { kind, q, locationId } }).then(unwrap),
+  deleteBaleScan: (id) => api.delete(`/wms/bales/${id}`).then(unwrap),
   billByNumber: (billNo) => api.get('/wms/weighments/by-number', { params: { billNo } }).then(unwrap),
   // inline=1 embeds the bytes, so the print has them without a second fetch
   billPhotos: (id, inline = false) =>

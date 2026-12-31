@@ -6,7 +6,7 @@ import { wmsService } from './wmsService';
 import { api, getErrorMessage } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useHistory } from './useHistory';
-import { AuthImg, BillMarks, newToken, useStation, withPhotos } from './weighbridge';
+import { AuthImg, placeOf, BillMarks, newToken, useStation, withPhotos } from './weighbridge';
 import './wms.css';
 
 const EMPTY = {
@@ -233,6 +233,7 @@ export default function WeighmentEntry() {
       return;
     }
     const leg = form.weighType;
+    if ((leg === 'Load' && gross) || (leg === 'Empty' && tare)) return fail(`The ${leg} weighing is already in Details. Clear the entry to weigh it again.`);
     // two requests together: the weight shows at once, the photos arrive after it
     const photos = wmsService.capture(form.weighbridge, leg, photoToken, station);
     photos.catch(() => {});
@@ -328,7 +329,7 @@ export default function WeighmentEntry() {
       .then((r) => Number(r?.rate) || 0).catch(() => null)))
       .then((rates) => {
         if (dropped) return;
-        setItems((list) => list.map((it, i) => (rates[i] === null || rates[i] === undefined || rates[i] === Number(it.rate) ? it : { ...it, rate: rates[i], rateAdjust: 0 })));
+        setItems((list) => list.map((it, i) => (rates[i] === null || rates[i] === undefined || rates[i] === Number(it.rate) ? it : { ...it, rate: rates[i] })));
       });
     return () => { dropped = true; };
   }, [form.transactionType, form.partnerId, locationId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -728,7 +729,7 @@ export default function WeighmentEntry() {
         <div className="wms-print">
           <h2>{printMode === 'invoice' ? 'Invoice' : 'Weighment Slip'}</h2>
           <BillMarks bill={saved} />
-          <p className="wms-print__sub">Weight Bridge Management &middot; Bhosari, Pune</p>
+          <p className="wms-print__sub">Weight Bridge Management &middot; {placeOf(saved.billNo)}</p>
           <table className="wms-print__meta"><tbody>
             <tr><th>Bill No</th><td>{saved.billNo}</td><th>Date</th><td>{fmtDateTime(saved.createdAt)}</td></tr>
             <tr><th>Vehicle</th><td>{saved.vehicleNumber}</td><th>Type</th><td>{saved.transactionType} ({saved.direction}) - {saved.locationType}</td></tr>

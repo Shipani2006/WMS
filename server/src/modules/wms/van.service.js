@@ -70,7 +70,7 @@ export async function getOrder(id) {
 /** A box left empty on the screen arrives as '' and counts as 0. */
 const zero = (x) => (x === '' || x === null || x === undefined ? 0 : x);
 
-async function cleanOrder(input) {
+async function cleanOrder(input, keptVendorId = 0) {
   const locationId = n(input.locationId);
   const vendorId = n(input.vendorId);
   const vehicle = txt(input.vehicleNumber, 40);
@@ -80,8 +80,9 @@ async function cleanOrder(input) {
   if (!vendorId) throw new AppError('Select the vendor.', 400);
   const [[loc]] = await pool.query('SELECT id, name FROM wms_locations WHERE id = ?', [locationId]);
   if (!loc) throw new AppError('Unknown godown.', 400);
-  const [[ven]] = await pool.query("SELECT id FROM wms_business_partners WHERE id = ? AND party_type = 'Vendor'", [vendorId]);
+  const [[ven]] = await pool.query("SELECT id, status FROM wms_business_partners WHERE id = ? AND party_type = 'Vendor'", [vendorId]);
   if (!ven) throw new AppError('Unknown vendor.', 400);
+  if (ven.status !== 'Active' && vendorId !== keptVendorId) throw new AppError('This vendor is inactive. Choose another.', 400);
   const types = (Array.isArray(input.materialTypes) ? input.materialTypes : String(input.materialTypes || '').split(','))
     .map((t) => String(t).trim()).filter((t) => MATERIAL_TYPES.includes(t));
   const estimatedQty = v.number(zero(input.estimatedQty), 'Estimated quantity', { min: 0, max: 1_000_000 });
@@ -128,11 +129,12 @@ export async function createOrder(input, req) {
 export async function updateOrder(id, input, req) {
   const cur = await getOrder(id);
   if (cur.status !== 'open') throw new AppError('A closed order cannot be edited. Revoke its van sheet first.', 409);
-  const d = await cleanOrder(input);
-  await pool.query(
-    `UPDATE wms_van_orders SET location_id=?, vehicle_number=?, driver_name=?, telecaller_name=?, loadman_count=?, loadman_names=?, partner_id=?, vendor_id=NULL, material_types=?, estimated_qty=?, vendor_location=?, kilometer_approx=? WHERE id=?`,
+  const d = await cleanOrder(input, Number(cur.partnerId ?? cur.vendorId) || 0);
+  const [done] = await pool.query(
+    `UPDATE wms_van_orders SET location_id=?, vehicle_number=?, driver_name=?, telecaller_name=?, loadman_count=?, loadman_names=?, partner_id=?, vendor_id=NULL, material_types=?, estimated_qty=?, vendor_location=?, kilometer_approx=? WHERE id=? AND status='open'`,
     [d.locationId, d.vehicle, d.driverName, d.telecallerName, d.loadmanCount, d.loadmanNames, d.vendorId, d.materialTypes, d.estimatedQty, d.vendorLocation, d.kilometerApprox, id]
   );
+  if (!done.affectedRows) throw new AppError('This order was just billed. Refresh the page.', 409);
   await recordAudit({ req, module: 'wms', action: 'van_order_updated', summary: `Van purchase order ${cur.poNo} updated`, recordType: 'wms_van_orders', recordId: id, recordLabel: cur.poNo });
   return getOrder(id);
 }
@@ -140,7 +142,8 @@ export async function updateOrder(id, input, req) {
 export async function deleteOrder(id, req) {
   const cur = await getOrder(id);
   if (cur.status !== 'open') throw new AppError('A closed order cannot be deleted. Revoke its van sheet first.', 409);
-  await pool.query('DELETE FROM wms_van_orders WHERE id = ?', [id]);
+  const [gone] = await pool.query("DELETE FROM wms_van_orders WHERE id = ? AND status = 'open'", [id]);
+  if (!gone.affectedRows) throw new AppError('This order was just billed. Refresh the page.', 409);
   await recordAudit({ req, module: 'wms', action: 'van_order_deleted', summary: `Van purchase order ${cur.poNo} deleted`, recordType: 'wms_van_orders', recordId: id, recordLabel: cur.poNo });
   return { id };
 }
@@ -248,7 +251,7 @@ function cleanSheet(input, submit) {
   };
   for (const k of EXPENSE_KEYS) sheet[k] = v.number(zero(input[k]), k, { min: 0, max: 100_000_000 });
   sheet.incentives = v.number(zero(input.incentives), 'Incentives', { min: 0, max: 100_000_000 }); // income, kept out of the expense total
-  if (sheet.odometerEnd < sheet.odometerStart) throw new AppError('Odometer end reading cannot be less than the start reading.', 400);
+  if ((submit || sheet.odometerEnd > 0) && sheet.odometerEnd < sheet.odometerStart) throw new AppError('Odometer end reading cannot be less than the start reading.', 400);
   for (const k of [...EXPENSE_KEYS, 'incentives', 'deduction', 'gstAmount']) if (sheet[k] < 0) throw new AppError('Amounts cannot be negative.', 400);
   const rows = items.map((it) => ({
     itemId: n(it.itemId), godownRate: v.number(zero(it.godownRate), 'Godown rate', { min: 0, max: 1_000_000 }), vanRate: v.number(zero(it.vanRate), 'Van rate', { min: 0, max: 1_000_000 }),

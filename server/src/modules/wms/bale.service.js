@@ -20,6 +20,12 @@ export function parseBaleCode(code) {
   if (!bale.baleNo || !bale.materialId || !bale.machineCode) throw new AppError('That bale code is incomplete.', 400);
   if (!Number.isFinite(bale.weight) || bale.weight <= 0 || bale.weight > 100_000) throw new AppError('The weight in that bale code is not valid.', 400);
   if (!/^\d{2}[-/.]\d{2}[-/.]\d{4}$/.test(bale.qrDate) || !/^\d{2}:\d{2}$/.test(bale.qrTime)) throw new AppError('The date or time in that bale code is not valid.', 400);
+  const [dd, mm, yyyy] = bale.qrDate.split(/[-/.]/).map(Number);
+  const day = new Date(Date.UTC(yyyy, mm - 1, dd));
+  const [hh, min] = bale.qrTime.split(':').map(Number);
+  if (day.getUTCDate() !== dd || day.getUTCMonth() !== mm - 1 || yyyy < 2000 || yyyy > 2100 || hh > 23 || min > 59) {
+    throw new AppError('The date or time in that bale code is not valid.', 400);
+  }
   return bale;
 }
 
@@ -66,4 +72,13 @@ export async function addMachine({ machineCode, locationId }, req) {
   await pool.query('INSERT INTO wms_bale_machines (machine_code, location_id) VALUES (?, ?) ON DUPLICATE KEY UPDATE location_id = VALUES(location_id)', [code, loc]);
   await recordAudit({ req, module: 'wms', action: 'bale_machine_saved', summary: `Bale machine ${code} set to godown ${LOCATION_CODES[loc]}`, recordType: 'wms_bale_machines', recordLabel: code });
   return { machineCode: code, locationId: loc };
+}
+
+/** Take back a wrong scan. A godown person only at their own godown. */
+export async function deleteScan(id, req) {
+  const [[scan]] = await pool.query('SELECT id, bale_no AS baleNo, location_id AS locationId FROM wms_bale_scans WHERE id = ?', [id]);
+  if (!scan || (req.user.scopeLocation && scan.locationId !== req.user.scopeLocation)) throw new AppError('Scanned bale not found.', 404);
+  await pool.query('DELETE FROM wms_bale_scans WHERE id = ?', [id]);
+  await recordAudit({ req, module: 'wms', action: 'bale_scan_deleted', summary: `Scanned bale ${scan.baleNo} removed`, recordType: 'wms_bale_scans', recordId: id, recordLabel: scan.baleNo });
+  return { id };
 }

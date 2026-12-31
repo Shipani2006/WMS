@@ -7,7 +7,7 @@ import { wmsService } from './wmsService';
 import { getErrorMessage } from '../../services/api';
 import { PartnerPicker } from './WeighmentEntry';
 import { useHistory } from './useHistory';
-import { BillMarks, newToken, PhotoBoxes, usePhotos, useStation, withPhotos } from './weighbridge';
+import { BillMarks, placeOf, newToken, PhotoBoxes, usePhotos, useStation, withPhotos } from './weighbridge';
 import { useAuth } from '../../context/AuthContext';
 import './wms.css';
 
@@ -56,13 +56,16 @@ export default function PurchaseNetEntry() {
   const locked = Boolean(saved);
   const confirmed = saved?.status === 'confirmed';
 
-  const clear = () => { photos.reset(); setToken(newToken()); setWeighedAt({}); setForm(EMPTY); setItems([]); setSaved(null); setMsg(null); };
+  const run = useRef(0); // changes whenever the entry does, so a late scale reading is dropped
+  const clear = () => { run.current += 1; photos.reset(); setToken(newToken()); setWeighedAt({}); setForm(EMPTY); setItems([]); setSaved(null); setMsg(null); };
 
   const getWeight = async () => {
     setMsg(null);
+    const asked = run.current;
     photos.take(BRIDGE, 'Load');
     try {
       const r = await wmsService.reading(BRIDGE, 0, 0, '', token, station);
+      if (asked !== run.current) return undefined;
       setWeighedAt((t) => ({ ...t, Load: new Date().toISOString() }));
       setForm((f) => ({ ...f, weight: r.weight }));
       if (r.simulated) fail('No weighbridge is connected: this is a TEST weight, not a real reading.');
@@ -103,7 +106,7 @@ export default function PurchaseNetEntry() {
       .then((r) => Number(r?.rate) || 0).catch(() => null)))
       .then((rates) => {
         if (dropped) return;
-        setItems((list) => list.map((it, i) => (rates[i] === null || rates[i] === undefined || rates[i] === Number(it.rate) ? it : { ...it, rate: rates[i], rateAdjust: 0 })));
+        setItems((list) => list.map((it, i) => (rates[i] === null || rates[i] === undefined || rates[i] === Number(it.rate) ? it : { ...it, rate: rates[i] })));
       });
     return () => { dropped = true; };
   }, [form.partnerId, locationId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -168,6 +171,7 @@ export default function PurchaseNetEntry() {
     if (!saved && items.length && !window.confirm('The current entry is not saved. Discard it?')) return;
     try {
       const w = await wmsService.get(row.id);
+      run.current += 1;
       photos.open(w.id);
       setSaved(w);
       setItems(w.items);
@@ -369,7 +373,7 @@ export default function PurchaseNetEntry() {
       {printing === 'invoice' && saved && (
         <div className="wms-print">
           <h2>{printing === 'invoice' ? 'Invoice' : 'Weighment Slip'} - Purchase (Net Entry)</h2>
-          <p className="wms-print__sub">Weight Bridge Management &middot; Bhosari, Pune</p>
+          <p className="wms-print__sub">Weight Bridge Management &middot; {placeOf(saved.billNo)}</p>
           <table className="wms-print__meta"><tbody>
             <tr><th>Bill No</th><td>{saved.billNo}</td><th>Date</th><td>{fmtDateTime(saved.createdAt)}</td></tr>
             <tr><th>Vehicle</th><td>{saved.vehicleNumber}</td><th>Type</th><td>Purchase (IN) - {saved.locationType}</td></tr>

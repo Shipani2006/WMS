@@ -22,6 +22,19 @@ const dayFolder = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() 
 
 export const newCaptureToken = () => createHash('md5').update(randomUUID()).digest('hex');
 
+// whose entry a token is: from its weight readings, or remembered from its first photo (one server process)
+const starters = new Map();
+export async function assertOwnPhotos(token, user) {
+  if (!user?.id) return; // another application, with a key of its own
+  const [[read]] = await pool.query('SELECT user_id AS userId FROM wms_weight_readings WHERE token = ? ORDER BY id LIMIT 1', [token]);
+  const owner = read?.userId ?? starters.get(token);
+  if (owner !== undefined && String(owner) !== String(user.id)) throw new AppError('Photo not found.', 404);
+}
+export function rememberStarter(token, user) {
+  if (starters.size > 5000) starters.clear();
+  if (!starters.has(token)) starters.set(token, String(user.id));
+}
+
 /**
  * Take one still from every camera on a bridge. Never throws: a camera that is
  * down must not stop a lorry being weighed, so failures come back as reasons.
@@ -56,7 +69,7 @@ async function grabOne({ target, bridge, leg, token, n, folder }) {
   try {
     const buf = await snapshot(target, n);
 
-    const name = `${token}-${leg.toLowerCase()}-${n}.jpg`;
+    const name = `${token}-${leg.toLowerCase()}-${n}-cam.jpg`;
     const rel = path.join(dayFolder(), name);
     await fs.writeFile(path.join(folder, name), buf);
 
@@ -227,14 +240,13 @@ export async function savePhotoUpload({ token, leg, camera, buffer, bridge = '' 
   await fs.mkdir(folder, { recursive: true });
   const name = `${token}-${leg.toLowerCase()}-${cam}.${kind.ext}`;
   const rel = path.join(dayFolder(), name).replace(/\\/g, '/');
-  await fs.writeFile(path.join(folder, name), buffer);
-
-  // An upload replaces whatever was in that slot, captured or uploaded. The
-  // old file is left for the sweep only if its name differs (jpg vs png).
+  // An upload replaces an earlier upload in that slot, never what a camera took.
   const [[old]] = await pool.query(
     'SELECT file_path AS filePath FROM wms_weighment_photos WHERE capture_token = ? AND leg = ? AND camera = ?',
     [token, leg, cam]
   );
+  if (old?.filePath?.endsWith('-cam.jpg')) throw new AppError('The camera already took this picture; it cannot be replaced by another.', 409);
+  await fs.writeFile(path.join(folder, name), buffer);
   await pool.query(
     `INSERT INTO wms_weighment_photos (capture_token, leg, camera, bridge, file_path, bytes, taken_at)
      VALUES (?, ?, ?, ?, ?, ?, NOW())

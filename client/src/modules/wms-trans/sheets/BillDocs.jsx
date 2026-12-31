@@ -94,6 +94,13 @@ function SalesInvoice({ bill }) {
     ...bales.map((b) => ({ name: b.materialName, bale: b.baleNo, qr: b.qrDate, qty: b.weight })),
     ...bill.items.filter((it) => !scanned.has(it.materialName)).map((it) => ({ name: it.materialName, bale: it.bales ? `${it.bales} bales` : '', qr: '', qty: it.materialWeight })),
   ];
+  // what a material weighed beyond (or under) its scanned bales gets its own line, so the lines add up
+  for (const name of scanned) {
+    const own = bill.items.filter((it) => it.materialName === name);
+    if (!own.length) continue;
+    const rest = Math.round((own.reduce((s, it) => s + num(it.materialWeight), 0) - bales.filter((b) => b.materialName === name).reduce((s, b) => s + num(b.weight), 0)) * 100) / 100;
+    if (rest) lines.push({ name, bale: rest > 0 ? 'Not scanned' : 'Weighbridge difference', qr: '', qty: rest });
+  }
   const fact = (label, value) => <p><span>{label}</span><span>{value}</span></p>;
   return (
     <div className="bd">

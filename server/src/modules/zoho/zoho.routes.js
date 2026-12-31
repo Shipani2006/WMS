@@ -10,7 +10,7 @@ const router = Router();
 router.use(authenticate);
 
 // What the last few pulls did, and what they passed over.
-router.get('/status', asyncHandler(async (req, res) =>
+router.get('/status', authorize('admin', 'head', 'supervisor'), asyncHandler(async (req, res) =>
   sendSuccess(res, { message: 'Zoho sync status.', data: await service.status(req.query) })));
 
 // Pull now, without waiting for the schedule.

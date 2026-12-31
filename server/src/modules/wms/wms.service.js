@@ -4,7 +4,7 @@
 import { pool } from '../../config/db.js';
 import { env } from '../../config/env.js';
 import { ROLES } from '../../config/roles.js';
-import { attachToWeighment } from './weighment-photos.service.js';
+import { assertOwnPhotos, attachToWeighment } from './weighment-photos.service.js';
 import { AppError } from '../../utils/AppError.js';
 import * as v from '../../utils/validate.js';
 import { BALE_MATERIALS, stockOnHand } from './stock.service.js';
@@ -58,10 +58,10 @@ export async function materialRate({ itemId, transactionType = 'Purchase', partn
   const [rows] = await pool.query(
     `SELECT rate FROM wms_material_rates
       WHERE location_id = ? AND transaction_type = ? AND item_id = ?
-        AND ((partner_type = ? AND party_id = ?) OR (partner_type = 'Individual Items' AND party_id = 0))
-      ORDER BY (partner_type = 'Individual Items') ASC
+        AND ((partner_type <> 'Individual Items' AND party_id = ? AND ? > 0) OR (partner_type = 'Individual Items' AND party_id = 0))
+      ORDER BY (partner_type = 'Individual Items') ASC, (partner_type = ?) DESC
       LIMIT 1`,
-    [loc, txn, item, partnerType, party]
+    [loc, txn, item, party, party, partnerType]
   );
   return { rate: rows.length ? Number(rows[0].rate) : 0 };
 }
@@ -76,9 +76,9 @@ async function lineRate(db, { saleOrderId, name, transactionType, partnerId, loc
   const [[rate]] = await db.query(
     `SELECT r.rate FROM wms_material_rates r JOIN wms_items i ON i.id = r.item_id
       WHERE r.location_id = ? AND r.transaction_type = ? AND i.name = ?
-        AND ((r.partner_type = ? AND r.party_id = ?) OR (r.partner_type = 'Individual Items' AND r.party_id = 0))
-      ORDER BY (r.partner_type = 'Individual Items') ASC LIMIT 1`,
-    [locationId, transactionType, material, transactionType === 'Sales' ? 'Customer' : 'Vendor', partnerId || 0]);
+        AND ((r.partner_type <> 'Individual Items' AND r.party_id = ? AND ? > 0) OR (r.partner_type = 'Individual Items' AND r.party_id = 0))
+      ORDER BY (r.partner_type = 'Individual Items') ASC, (r.partner_type = ?) DESC LIMIT 1`,
+    [locationId, transactionType, material, partnerId || 0, partnerId || 0, transactionType === 'Sales' ? 'Customer' : 'Vendor']);
   return rate ? Number(rate.rate) : 0;
 }
 
@@ -393,14 +393,15 @@ export async function createWeighment(rawInput, req) {
   };
   try {
     // one save at a time per vehicle, so a double click cannot make two bills
-    await lock(`wb:${vehicle}`);
+    const plate = vehicle.replace(/[ -]/g, '');
+    await lock(`wb:${plate}`);
     const [[dupe]] = await conn.query(
-      `SELECT bill_no AS billNo FROM wms_weighments WHERE vehicle_number = ? AND transaction_type = ? AND gross_weight = ? AND tare_weight = ? AND material_weight = ?
+      `SELECT bill_no AS billNo FROM wms_weighments WHERE REPLACE(REPLACE(vehicle_number, ' ', ''), '-', '') = ? AND transaction_type = ? AND gross_weight = ? AND tare_weight = ? AND material_weight = ?
           AND COALESCE(party_name, '') = ? AND created_at > UTC_TIMESTAMP() - INTERVAL 30 SECOND LIMIT 1`,
-      [vehicle, input.transactionType, gross, tare, materialWeight, party?.name ?? '']);
+      [plate, input.transactionType, gross, tare, materialWeight, party?.name ?? '']);
     if (dupe) throw new AppError(`The same bill was just saved as ${dupe.billNo}.`, 409);
     // A sale of more than the stock on hand asks for an explicit OK (the stock figures can be behind the real godown).
-    if (input.transactionType === 'Sales' && !input.allowShortage && input.locationType !== 'Van') {
+    if (input.transactionType === 'Sales' && !input.allowShortage) {
       await lock(`st:${locationId}`); // one sale at a time per location, so two sales cannot both use the same stock
       const need = new Map();
       for (const it of items) {
@@ -463,7 +464,10 @@ export async function createWeighment(rawInput, req) {
 
     // The photos were taken when each weight was read, so they already exist
     // against this entry's token; saving the bill is what claims them.
-    if (input.photoToken) await attachToWeighment(String(input.photoToken), id, conn);
+    if (input.photoToken) {
+      await assertOwnPhotos(String(input.photoToken), req.user);
+      await attachToWeighment(String(input.photoToken), id, conn);
+    }
 
     await claimReadings(conn, source.readingIds, id);
 

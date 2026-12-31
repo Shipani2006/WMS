@@ -9,6 +9,10 @@ export const newToken = () => Array.from(crypto.getRandomValues(new Uint8Array(1
 
 const KEPT = 'wms-weighbridge-pc';
 
+// the godown a bill number starts with, as printed on the invoice
+const PLACES = { CH: 'Cheemasandra, Bangalore', MV: 'Madhavaram', KD: 'Kundrathur', PD: 'Puducherry', CO: 'Coimbatore', HA: 'Harlur, Bangalore', TJ: 'Thanjavur', DA: 'Dasanapura, Bangalore', WG: 'Wagholi, Pune', BH: 'Bhosari, Pune', HY: 'Hyderabad' };
+export const placeOf = (billNo) => PLACES[String(billNo || '').slice(0, 2)] || '';
+
 /**
  * The weighbridge PCs this user may use. With one PC there is nothing to choose;
  * with several, the choice is remembered on this computer. It is never guessed.

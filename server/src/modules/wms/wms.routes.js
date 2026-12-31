@@ -65,11 +65,15 @@ router.post('/weighbridge/capture', asyncHandler(async (req, res) => {
   const token = tokenOf(req.query.token);
   if (!leg || !token) throw new AppError('A photo belongs to the Load or the Empty weighing.', 400);
   if (await photos.isAttached(token)) throw new AppError('That bill is already saved; its photos cannot be changed.', 409);
+  await photos.assertOwnPhotos(token, req.user);
+  photos.rememberStarter(token, req.user);
   const { target } = await hub.pickScale(req.user, bridge, String(req.query.station || ''));
   return sendSuccess(res, { message: 'Photos.', data: await photos.captureLeg({ target, bridge, leg, token }) });
 }));
 
 router.get('/weighbridge/photo/:token/:leg/:camera', asyncHandler(async (req, res) => {
+  // until it is on a bill, a photo belongs to the person weighing
+  if (!(await photos.billNoOfToken(req.params.token))) await photos.assertOwnPhotos(req.params.token, req.user);
   // once saved on a bill, a location user sees the photo only if the bill is of their own location
   if (req.user.scopeLocation) {
     const billNo = await photos.billNoOfToken(req.params.token);
@@ -100,17 +104,21 @@ router.get('/weighbridge/cameras', asyncHandler(async (req, res) =>
  */
 router.post('/weighbridge/photo/:token/:leg/:camera',
   express.raw({ type: ['image/jpeg', 'image/png'], limit: '10mb' }),
-  asyncHandler(async (req, res) => sendSuccess(res, {
-    status: 201,
-    message: 'Photo added.',
-    data: await photos.savePhotoUpload({
-      token: req.params.token,
-      leg: req.params.leg,
-      camera: req.params.camera,
-      buffer: Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0),
-      bridge: String(req.query.bridge || ''),
-    }),
-  })));
+  asyncHandler(async (req, res) => {
+    await photos.assertOwnPhotos(req.params.token, req.user);
+    photos.rememberStarter(req.params.token, req.user);
+    return sendSuccess(res, {
+      status: 201,
+      message: 'Photo added.',
+      data: await photos.savePhotoUpload({
+        token: req.params.token,
+        leg: req.params.leg,
+        camera: req.params.camera,
+        buffer: Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0),
+        bridge: String(req.query.bridge || '').slice(0, 40),
+      }),
+    });
+  }));
 
 router.get('/weighments/:id/photos', asyncHandler(async (req, res) => {
   // a location user sees only the photos of bills of their own location
@@ -125,6 +133,7 @@ router.get('/weighments/:id/photos', asyncHandler(async (req, res) => {
 // ---- Bale QR scans ----
 router.get('/bales', asyncHandler(async (req, res) => sendSuccess(res, { message: 'Scanned bales.', data: await bales.listScans(req.query, req) })));
 router.post('/bales', asyncHandler(async (req, res) => sendSuccess(res, { status: 201, message: 'Bale added.', data: await bales.scanBale(req.body || {}, req) })));
+router.delete('/bales/:id', canCorrect, asyncHandler(async (req, res) => sendSuccess(res, { message: 'Bale removed.', data: await bales.deleteScan(Number(req.params.id) || 0, req) })));
 router.get('/bales/machines', asyncHandler(async (_req, res) => sendSuccess(res, { message: 'Bale machines.', data: await bales.listMachines() })));
 router.post('/bales/machines', authorize(ROLES.ADMIN), asyncHandler(async (req, res) =>
   sendSuccess(res, { status: 201, message: 'Bale machine saved.', data: await bales.addMachine(req.body || {}, req) })));
