@@ -9,7 +9,7 @@
     "start": "node agent.js",
     "check": "node check.js",
     "demo": "node agent.js --demo --port 9000",
-    "simulate": "node simulator.js",
+    "simulate": "node simulate.js",
     "test": "node device-test.mjs"
   },
   "engines": { "node": ">=18" },

@@ -1,4 +1,5 @@
 /** WMS Trans > Masters > Material Rate Update: rates of items per location / partner / transaction type. */
+import ExcelJS from 'exceljs';
 import { pool } from '../../config/db.js';
 import { AppError } from '../../utils/AppError.js';
 import { recordAudit } from '../audit-logs/audit-logs.service.js';
@@ -56,6 +57,46 @@ export async function getRates(q) {
     [s.locationId, s.partnerType, s.partyId, s.transactionType]
   );
   return rows.map((r) => ({ ...r, rate: r.rate === null ? null : Number(r.rate) }));
+}
+
+/** Get Material: every item of the choice with its rate, as an Excel file to edit and upload. */
+export async function ratesFile(q) {
+  const s = await scope(q);
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Material Rate');
+  ws.columns = [{ header: 'Material Name', key: 'name', width: 46 }, { header: 'Rate', key: 'rate', width: 14 }];
+  ws.getRow(1).font = { bold: true };
+  for (const r of await getRates(q)) ws.addRow({ name: r.name, rate: r.rate });
+  const safe = (v) => String(v).replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '');
+  return { buffer: await wb.xlsx.writeBuffer(), name: `MaterialRate_${safe(s.locationName)}_${safe(s.partyName)}_${s.transactionType}.xlsx` };
+}
+
+/** Upload: sets the rates of the chosen target from such a file. A row with an empty rate is left as it is. */
+export async function uploadRates(req, q, file) {
+  await scope(q);
+  if (!Buffer.isBuffer(file) || !file.length) throw fail({ file: 'Choose the file to upload' });
+  const wb = new ExcelJS.Workbook();
+  try { await wb.xlsx.load(file); } catch { throw fail({ file: 'This is not an Excel (.xlsx) file' }); }
+  const ws = wb.worksheets[0];
+  const head = (n) => String(ws?.getRow(1).getCell(n).text || '').trim().toLowerCase();
+  if (head(1) !== 'material name' || head(2) !== 'rate') throw fail({ file: 'The first two columns must be Material Name and Rate' });
+  const key = (v) => String(v).replace(/\s+/g, ' ').trim().toUpperCase();
+  const ids = new Map((await pool.query('SELECT id, name FROM wms_items'))[0].map((i) => [key(i.name), i.id]));
+  const rates = [];
+  const problems = [];
+  ws.eachRow((row, n) => {
+    const name = String(row.getCell(1).text || '').trim();
+    const text = String(row.getCell(2).text ?? '').trim();
+    if (n === 1 || !name || !text) return;
+    const itemId = ids.get(key(name));
+    const rate = Number(text);
+    if (!itemId) problems.push(`row ${n}: unknown material "${name}"`);
+    else if (!Number.isFinite(rate) || rate < 0 || rate > MAX_RATE) problems.push(`row ${n}: bad rate "${text}"`);
+    else rates.push({ itemId, rate });
+  });
+  if (problems.length) throw fail({ file: `Nothing was saved. ${problems.slice(0, 5).join('; ')}` });
+  if (!rates.length) throw fail({ file: 'The file has no rates' });
+  return saveRates(req, { ...q, rates });
 }
 
 function cleanRates(list) {

@@ -57,7 +57,8 @@ function BillPrint({ title, intro, outputs, label, type, kind, withPages }) {
       await printSlip(setSlip, { bill, pages: n });
       setMsg({ tone: 'success', text: 'The print window is open. To keep a PDF, choose "Save as PDF" as the printer.' });
     } catch (err) {
-      setMsg({ tone: 'danger', text: getErrorMessage(err, 'Could not prepare the document.') });
+      // our own checks above throw a plain Error whose words are the reason
+      setMsg({ tone: 'danger', text: getErrorMessage(err, (!err.request && err.message) || 'Could not prepare the document.') });
     } finally {
       setBusy(false);
     }

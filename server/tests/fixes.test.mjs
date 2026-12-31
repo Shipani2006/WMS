@@ -264,7 +264,9 @@ try {
     }
     // round 5
     {
-      const itm = ((await call('GET', '/wms-trans/items', null, admin)).d?.items || [])[0];
+      // an item that is in no group yet (the first ones are mapped by the seed)
+      const taken = new Set(((await call('GET', '/wms-trans/group-items?pageSize=100', null, admin)).d?.items || []).map((m) => m.materialName));
+      const itm = ((await call('GET', '/wms-trans/items', null, admin)).d?.items || []).find((i) => !taken.has(i.name));
       const gA = await call('POST', '/wms-trans/groups', { name: 'FIX R5 GA' }, admin); const gB = await call('POST', '/wms-trans/groups', { name: 'FIX R5 GB' }, admin);
       const ids5 = { m: [], g: [gA.d?.item?.id, gB.d?.item?.id].filter(Boolean) };
       if (itm && ids5.g.length === 2) {
