@@ -135,7 +135,9 @@ function SortingHead({ bill, blank, photos = [] }) {
   return (
     <>
       <header className={blank ? 'bd-shead bd-shead--blank' : 'bd-shead'}>
-        <img className="bd-slogo" src="/brand/claritas-logo-print.svg" alt="" />
+        {/* the blank sheet carries no logo: the company name takes the full width
+            on one line, as the sorting bill is printed */}
+        {!blank && <img className="bd-slogo" src="/brand/claritas-logo-print.svg" alt="" />}
         <h1>{COMPANY}</h1>
         {/* the two sheets carry different titles, as the old software prints them */}
         <h2>{blank ? 'SORTING BILL' : 'System Generated Material Sorting Bill'}</h2>
@@ -163,6 +165,18 @@ function SortingHead({ bill, blank, photos = [] }) {
         <span>Net Weight</span><span>{blank ? '' : kg(bill.materialWeight)}</span>
         <span>Empty Weight</span><span>{blank ? '' : kg(bill.tareWeight)}</span>
       </div>
+      {/* The blank sheet carries the two load photos on the same six columns as the
+          weights above, as the old software prints it. The cells print even when
+          there is no photo: it is a form, and an empty box is part of the form. */}
+      {blank && (
+        <div className="bd-grid bd-sphotos">
+          {[1, 2].map((n) => {
+            const shot = photos.find((x) => x.leg === 'Load' && x.camera === n);
+            return <span key={n}>{shot?.dataUrl && <img src={shot.dataUrl} alt="" />}</span>;
+          })}
+          <span /><span /><span /><span />
+        </div>
+      )}
       {/* photo bands, on the image sheet only; a cell with no photo prints empty */}
       {!blank && (
         <div className="bd-pbands">
@@ -206,7 +220,7 @@ function BlankSorting({ bill, pages }) {
     return (
       <div key={p} className="bd bd--framed">
         <div className="bd-frame">
-          <SortingHead bill={bill} blank />
+          <SortingHead bill={bill} blank photos={bill.photos || []} />
           <table className="bd-ruled">
             <thead><tr><th>Sno</th><th>Particulars</th><th>Weight in KGS</th><th>Remarks</th></tr></thead>
             <tbody>

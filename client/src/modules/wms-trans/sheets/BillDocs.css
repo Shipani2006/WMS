@@ -50,7 +50,9 @@
   .bd-shead h1 { font-size: 16pt; text-align: center; padding: 0 34mm 0 4mm; }
   .bd-shead h2 { font-size: 12pt; text-align: center; padding: 0 34mm 0 4mm; font-weight: bold; }
   .bd-slogo { position: absolute; top: 2mm; right: 3mm; width: 30mm; }
-  .bd-shead--blank h2 { text-decoration: underline; }
+  /* no logo on the blank sheet, so the two title lines use the whole width and
+     the company name stays on one line */
+  .bd-shead--blank h1, .bd-shead--blank h2 { padding: 0 4mm; }
   .bd-shead--blank { padding-bottom: 0; }
   .bd-sfacts { display: grid; grid-template-columns: 1fr 74mm; padding: 2mm 4mm 1mm; border-bottom: 1.5px solid #000; }
   .bd-sfacts p { display: grid; grid-template-columns: 34mm 1fr; min-height: 6.4mm; align-items: center; }
@@ -58,6 +60,12 @@
   .bd-grid { display: grid; grid-template-columns: 1.06fr 1.2fr 1fr 1.06fr 1.13fr 1.06fr; border-bottom: 1.5px solid #000; }
   .bd-grid span + span { border-left: 1.5px solid #000; }
   .bd-weights span { height: 9.5mm; padding: 2mm; }
+  /* The blank sheet's photo row: the same six columns as the weights, so the
+     lines run straight down the page. The two pictures sit at the left and the
+     rest of the row is empty, as the old software prints it. */
+  .bd-sphotos span { height: 26mm; overflow: hidden; }
+  .bd-sphotos img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
+
   /* the photo cells sit two to a band, not on the six-column grid above */
   .bd-cells { grid-template-columns: 1fr 1fr; border-bottom: 0; }
   .bd-cells span { position: relative; height: 30mm; border: 1.5px solid #000; overflow: hidden; }
