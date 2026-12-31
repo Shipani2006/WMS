@@ -20,7 +20,7 @@ const COLS = `id, inv_no AS invNo, DATE_FORMAT(load_date,'%Y-%m-%d') AS loadDate
 
 /** ((tonnage - deduction) x per ton) rounded to the nearest 100; the difference is the round off. */
 export function calculate(i) {
-  const raw = (n(i.totalTonage) - n(i.deduction)) * n(i.perTon);
+  const raw = (r2(n(i.totalTonage)) - r2(n(i.deduction))) * n(i.perTon);
   const totalAmount = raw > 0 ? Math.round(raw / 100) * 100 : 0;
   const roundOff = raw > 0 ? Math.round(totalAmount - raw) : 0;
   const lorryAdv = r2(totalAmount - n(i.loadCharge));
@@ -72,6 +72,8 @@ async function clean(input, id = 0) {
   const [[dup]] = await pool.query('SELECT id FROM wms_load_sheets WHERE inv_no = ? AND id <> ? LIMIT 1', [invNo, id]);
   if (dup) throw new AppError(`Invoice number ${invNo} already has a load sheet.`, 409);
   const calc = calculate({ totalTonage, deduction, perTon, loadCharge, secondWeighment, lorryBal });
+  // rounding to the nearest 100 must not quietly turn a real amount into nothing
+  if (calc.totalAmount === 0 && (totalTonage - deduction) * perTon > 0) throw new AppError('The total comes to less than 50 and would be saved as 0. Check the tonnage and the rate per ton.', 400);
   if (calc.lorryAdv < 0) throw new AppError('Load charge cannot be more than the total amount.', 400);
   if (calc.advPayable < 0) throw new AppError('Lorry balance plus second weighment cannot be more than the lorry advance.', 400);
   const balPayDate = v.date(input.balPayDate, 'Balance pay date', { required: false });

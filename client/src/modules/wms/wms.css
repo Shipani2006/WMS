@@ -531,7 +531,8 @@ h1.wbc__crumb { margin: 0 0 6px; }
   .wms-slip__photos > div + div { border-left: 1px solid #000; }
   .wms-slip__photos h3 { padding: 8px; text-align: center; font-size: 15px; border-bottom: 1px solid #000; }
   .wms-slip__photos h3 + div { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 7px; }
-  .wms-slip__photo { height: 120px; border: 1px solid #bbb; }
+  .wms-slip__photo { height: 120px; border: 1px solid #bbb; overflow: hidden; }
+  .wms-slip__photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .wms-slip__title { padding: 6px; text-align: center; font-size: 15px; }
   .wms-slip__items { flex: 1; padding: 0 16px; }
   .wms-slip__item { break-inside: avoid; margin-bottom: 8px; }
@@ -681,3 +682,5 @@ h1.wbc__crumb { margin: 0 0 6px; }
 /* A bill made from a simulated weight must never pass for a real one, on screen or paper. */
 .wbc__testbill { margin: 0 0 var(--space-3); padding: 6px 10px; border: 2px solid #b00020; color: #b00020; font-weight: 800; text-align: center; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .wbc__testtag { margin-left: 6px; padding: 0 4px; border: 1px solid #b00020; border-radius: 3px; color: #b00020; font-size: 10px; }
+.wbc__typedbill { margin: 0 0 var(--space-3); padding: 4px 10px; border: 1px solid #000; font-weight: 700; text-align: center; font-size: 12px; }
+.wbc__bales { width: 70px; margin-left: 6px; }

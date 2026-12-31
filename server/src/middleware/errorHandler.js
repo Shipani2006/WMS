@@ -25,6 +25,14 @@ export function errorHandler(err, _req, res, _next) {
     return sendError(res, { status: 409, message: 'This was already saved. Refresh the page to see the latest.' });
   }
 
+  // A value the database cannot hold (too long, not a number, out of range): the caller's mistake, not ours
+  const unfit = ['ER_DATA_TOO_LONG', 'ER_WARN_DATA_OUT_OF_RANGE', 'ER_TRUNCATED_WRONG_VALUE', 'ER_TRUNCATED_WRONG_VALUE_FOR_FIELD', 'WARN_DATA_TRUNCATED'].includes(err.code)
+    || (err.code === 'ER_BAD_FIELD_ERROR' && /'(NaN|-?Infinity)'/.test(err.sqlMessage || ''));
+  if (unfit) {
+    console.error('[bad input]', err.code, err.sqlMessage);
+    return sendError(res, { status: 400, message: 'One of the values is not valid, or is too long.' });
+  }
+
   if (err instanceof AppError) {
     return sendError(res, { status: err.statusCode, message: err.message, data: err.details });
   }

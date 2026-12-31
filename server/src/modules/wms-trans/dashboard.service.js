@@ -82,7 +82,7 @@ export async function getDashboard(q = {}) {
 
   // an order stays open however old it is; a location user counts only their own location
   const mine = locationId ? ` AND o.location_id = ${Number(locationId)}` : '';
-  const [[orders]] = await pool.query(`SELECT SUM(o.status = 'open') AS open, SUM(o.created_at >= ?) AS total FROM wms_van_orders o WHERE 1 = 1${mine}`, [from]);
+  const [[orders]] = await pool.query(`SELECT SUM(o.status = 'open') AS open, SUM(DATE(CONVERT_TZ(o.created_at, '+00:00', '+05:30')) BETWEEN ? AND ?) AS total FROM wms_van_orders o WHERE 1 = 1${mine}`, [from, to]);
   const [[sheets]] = await pool.query(`SELECT COUNT(*) AS draft FROM wms_van_sheets s JOIN wms_van_orders o ON o.id = s.order_id WHERE s.status = 'draft'${mine}`);
   const vanReport = await van.detailReport({ from, to, locationId });
   const vanProfit = vanReport.reduce((s, r) => s + num(r.profit), 0);
@@ -92,8 +92,8 @@ export async function getDashboard(q = {}) {
   const [mismatch] = await pool.query(
     `SELECT w.bill_no AS billNo, w.material_weight AS netWeight, SUM(i.material_weight) AS itemsTotal
        FROM wms_weighments w JOIN wms_weighment_items i ON i.weighment_id = w.id
-      ${locationId ? 'WHERE w.bill_no LIKE ?' : ''}
-      GROUP BY w.id, w.bill_no, w.material_weight HAVING ABS(w.material_weight - SUM(i.material_weight)) > ? ORDER BY w.id DESC LIMIT 10`, [...(locationId ? [`${LOCATION_CODES[locationId]}/%`] : []), TOLERANCE_KG]);
+      WHERE DATE(CONVERT_TZ(w.created_at, '+00:00', '+05:30')) BETWEEN ? AND ?${locationId ? ' AND w.bill_no LIKE ?' : ''}
+      GROUP BY w.id, w.bill_no, w.material_weight HAVING ABS(w.material_weight - SUM(i.material_weight)) > ? ORDER BY w.id DESC LIMIT 10`, [from, to, ...(locationId ? [`${LOCATION_CODES[locationId]}/%`] : []), TOLERANCE_KG]);
 
   return {
     from,

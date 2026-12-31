@@ -26,7 +26,7 @@ const fieldError = (errors, status = 400) => new AppError('Check the highlighted
 
 export async function listParties({ page, pageSize, search, sort, dir }) {
   const size = [10, 25, 50, 100].includes(Number(pageSize)) ? Number(pageSize) : 10;
-  const offset = (Math.max(1, Number(page) || 1) - 1) * size;
+  const offset = (Math.min(1_000_000, Math.max(1, Math.trunc(Number(page)) || 1)) - 1) * size;
   const q = text(search || '', 100);
   const where = q
     ? 'WHERE (p.party_name LIKE ? OR p.party_type LIKE ? OR l.name LIKE ? OR p.contact_no LIKE ? OR p.customer_name LIKE ? OR p.account_no LIKE ?)'
@@ -133,7 +133,16 @@ async function updatePartyNow(req, id, body) {
     );
   } catch (e) { return dup(e); }
   // bills keep a copy of the party name: keep it the same as the master
-  if (v.partyName !== before.partyName) await pool.query('UPDATE wms_weighments SET party_name = ? WHERE partner_id = ?', [v.partyName, before.id]);
+  if (v.partyName !== before.partyName) {
+    await pool.query('UPDATE wms_weighments SET party_name = ? WHERE partner_id = ?', [v.partyName, before.id]);
+    // the old software's rows know the party only by name; left alone if another party still has that name
+    const [[twin]] = await pool.query('SELECT 1 AS x FROM wms_business_partners WHERE party_name = ? AND id <> ? LIMIT 1', [before.partyName, before.id]);
+    if (!twin) {
+      for (const [table, column] of [['wms_trans_bills', 'party_name'], ['wms_trans_partywise', 'vendor_name'], ['wms_trans_bales', 'party_name']]) {
+        await pool.query(`UPDATE ${table} SET ${column} = ? WHERE ${column} = ?`, [v.partyName, before.partyName]);
+      }
+    }
+  }
   const after = await get(id);
   const changed = FIELDS.filter((k) => (before[k] ?? null) !== (after[k] ?? null));
   if (changed.length) {
@@ -147,6 +156,8 @@ export async function deleteParty(req, id) {
   const before = await get(id);
   const [[used]] = await pool.query('SELECT (SELECT COUNT(*) FROM wms_weighments WHERE partner_id = ?) + (SELECT COUNT(*) FROM wms_van_orders WHERE partner_id = ?) AS c', [before.id, before.id]);
   if (Number(used.c) > 0) throw new AppError(`This party is on ${used.c} bill${Number(used.c) === 1 ? '' : 's'}. Mark it Inactive instead of deleting it.`, 409);
+  const [[order]] = await pool.query("SELECT so.order_no AS orderNo FROM wms_sale_orders so JOIN wms_parties p ON p.id = so.party_id WHERE p.code = ? AND so.status = 'open' LIMIT 1", [`BP${before.id}`]);
+  if (order) throw new AppError(`This party has the open sale order ${order.orderNo}. Delete or bill the order first.`, 409);
   await pool.query('DELETE FROM wms_business_partners WHERE id = ?', [before.id]);
   await audit(req, 'deleted', `Deleted business partner ${before.partyName}`, before, snapshot(before), null);
 }

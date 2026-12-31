@@ -6,7 +6,7 @@ import { wmsService } from './wmsService';
 import { api, getErrorMessage } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useHistory } from './useHistory';
-import { newToken, TestMark, useStation } from './weighbridge';
+import { AuthImg, placeOf, BillMarks, newToken, useStation, withPhotos } from './weighbridge';
 import './wms.css';
 
 const EMPTY = {
@@ -26,19 +26,19 @@ function printDoc(setPrintMode, mode) {
     window.print();
     document.body.classList.remove('wms-printing');
     setPrintMode(null);
-  }, 50);
+  }, 250); // long enough for the embedded photos to be drawn
 }
 
 /** Type-ahead box: searches the Business Partner master as you type and only accepts a picked party. */
-export function PartnerPicker({ id, kind, text, disabled, onText, onPick }) {
+export function PartnerPicker({ id, kind, text, disabled, onText, onPick, locationId }) {
   const [list, setList] = useState([]);
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!open || disabled) return undefined;
     let stale = false;
-    const t = setTimeout(() => wmsService.partners(kind, text).then((rows) => { if (!stale) setList(rows); }).catch(() => { if (!stale) setList([]); }), 200);
+    const t = setTimeout(() => wmsService.partners(kind, text, locationId).then((rows) => { if (!stale) setList(rows); }).catch(() => { if (!stale) setList([]); }), 200);
     return () => { stale = true; clearTimeout(t); };
-  }, [text, kind, open, disabled]);
+  }, [text, kind, open, disabled, locationId]);
   // names that occur more than once get their GSTIN (or id) shown beside them
   const seen = new Set(); const twins = new Set();
   for (const p of list) { const k = p.name.toLowerCase(); (seen.has(k) ? twins : seen).add(k); }
@@ -54,27 +54,6 @@ export function PartnerPicker({ id, kind, text, disabled, onText, onPick }) {
       )}
     </div>
   );
-}
-
-/**
- * A photo from the API. The route is behind the login and an <img> tag cannot
- * send the token, so the bytes are fetched by the API client and handed over
- * as a blob. The object URL is released when the box goes away.
- */
-function AuthImg({ src, alt }) {
-  const [url, setUrl] = useState('');
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    let dropped = false;
-    let made = '';
-    setUrl(''); setFailed(false);
-    api.get(src, { responseType: 'blob' })
-      .then((r) => { if (dropped) return; made = URL.createObjectURL(r.data); setUrl(made); })
-      .catch(() => { if (!dropped) setFailed(true); });
-    return () => { dropped = true; if (made) URL.revokeObjectURL(made); };
-  }, [src]);
-  if (failed) return <span className="wbc__cam-empty">no photo</span>;
-  return url ? <img src={url} alt={alt} /> : <span className="wbc__cam-empty">…</span>;
 }
 
 /**
@@ -141,12 +120,13 @@ export default function WeighmentEntry() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
   const [printMode, setPrintMode] = useState(null);
+  const [printBill, setPrintBill] = useState(null); // the saved bill with its photos inside
   const [rateRow, setRateRow] = useState(-1); // which row's Rate Adjust popup is open
   const [moistRow, setMoistRow] = useState(-1); // which row's Add Moisture/Rust popup is open
   const { user } = useAuth();
   const canCorrect = ['admin', 'head', 'supervisor'].includes(user?.role);
   const mayType = user?.role === 'admin'; // the server holds the same rule
-  const { station, picker } = useStation();
+  const { station, picker, locationId } = useStation();
   const capturing = useRef(new Set()); // photos still on their way
 
   const entry = useRef(0); // changes whenever the entry or the leg changes, so a late answer is dropped
@@ -253,6 +233,7 @@ export default function WeighmentEntry() {
       return;
     }
     const leg = form.weighType;
+    if ((leg === 'Load' && gross) || (leg === 'Empty' && tare)) return fail(`The ${leg} weighing is already in Details. Clear the entry to weigh it again.`);
     // two requests together: the weight shows at once, the photos arrive after it
     const photos = wmsService.capture(form.weighbridge, leg, photoToken, station);
     photos.catch(() => {});
@@ -325,7 +306,7 @@ export default function WeighmentEntry() {
     const asked = entry.current;
     let rate = 0;
     try {
-      const r = await wmsService.materialRate(m.id, form.transactionType || 'Purchase', form.partnerId || 0);
+      const r = await wmsService.materialRate(m.id, form.transactionType || 'Purchase', form.partnerId || 0, locationId);
       rate = Number(r?.rate) || 0;
     } catch { /* no rate set for this material yet: it starts at 0 and can be adjusted */ }
     adding.current = false;
@@ -344,14 +325,14 @@ export default function WeighmentEntry() {
   useEffect(() => {
     if (saved || items.length === 0) return undefined;
     let dropped = false;
-    Promise.all(items.map((it) => wmsService.materialRate(it.materialId, form.transactionType || 'Purchase', form.partnerId || 0)
+    Promise.all(items.map((it) => wmsService.materialRate(it.materialId, form.transactionType || 'Purchase', form.partnerId || 0, locationId)
       .then((r) => Number(r?.rate) || 0).catch(() => null)))
       .then((rates) => {
         if (dropped) return;
-        setItems((list) => list.map((it, i) => (rates[i] === null || rates[i] === undefined || rates[i] === Number(it.rate) ? it : { ...it, rate: rates[i], rateAdjust: 0 })));
+        setItems((list) => list.map((it, i) => (rates[i] === null || rates[i] === undefined || rates[i] === Number(it.rate) ? it : { ...it, rate: rates[i] })));
       });
     return () => { dropped = true; };
-  }, [form.transactionType, form.partnerId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [form.transactionType, form.partnerId, locationId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const finish = async () => {
     setMsg(null);
@@ -361,10 +342,21 @@ export default function WeighmentEntry() {
     if (!form.partnerId && !form.partyId) return fail(`Select the ${partyKind === 'vendor' ? 'vendor' : 'customer'}.`);
     if (!gross || !tare) return fail('Get both the Load (gross) and Empty (tare) weights.');
     if (items.length === 0) return fail('Add at least one material.');
+    if (items.some((it) => /BALE$/.test(it.materialName) && !(Number(it.bales) > 0))) return fail('Enter the number of bales.');
+    // two weighings seldom agree to the kilo: one material is the whole net, and with several the last can be the rest
+    let lines = items;
     {
       const sum = Math.round(items.reduce((s, it) => s + Number(it.materialWeight || 0), 0) * 100) / 100;
       const net = Math.round(materialWeight * 100) / 100;
-      if (items.length > 1 && Math.abs(sum - net) > 0.01) return fail(`The material weights add up to ${sum} kg but the net weight is ${net} kg. Make them equal.`);
+      if (items.length === 1) lines = [{ ...items[0], materialWeight: net }];
+      else if (Math.abs(sum - net) > 0.01) {
+        const last = items[items.length - 1];
+        const rest = Math.round((net - (sum - Number(last.materialWeight || 0))) * 100) / 100;
+        const differ = `The material weights add up to ${sum} kg but the net weight is ${net} kg.`;
+        if (rest <= 0) return fail(`${differ} Make them equal.`);
+        if (!window.confirm(`${differ}\n\nRecord ${last.materialName} as the rest, ${rest} kg?`)) return undefined;
+        lines = [...items.slice(0, -1), { ...last, materialWeight: rest }];
+      }
     }
     setBusy(true);
     try {
@@ -377,7 +369,8 @@ export default function WeighmentEntry() {
         supervisorName: form.supervisorName, weighbridge: form.weighbridge,
         grossWeight: gross, tareWeight: tare, remarks: form.remarks, weighedAt: Object.values(weighedAt),
         photoToken,
-        items: items.map((it, i) => ({ ...it, grossWeight: grossBefore(i), ...(items.length === 1 && !it.weighed ? { materialWeight } : {}), rate: Number(it.rate) || 0, rateAdjust: Number(it.rateAdjust) || 0, moisture: Number(it.moisture) || 0 })),
+        locationId,
+        items: lines.map((it, i) => ({ ...it, grossWeight: grossBefore(i), rate: Number(it.rate) || 0, rateAdjust: Number(it.rateAdjust) || 0, moisture: Number(it.moisture) || 0 })),
       });
       setSaved(w);
       setItems(w.items);
@@ -414,7 +407,11 @@ export default function WeighmentEntry() {
     }
   };
 
-  const printIf = (mode) => () => (saved ? printDoc(setPrintMode, mode) : fail('Open or finish a weighment first.'));
+  const printIf = (mode) => async () => {
+    if (!saved) return fail('Open or finish a weighment first.');
+    setPrintBill(await withPhotos(saved));
+    return printDoc(setPrintMode, mode);
+  };
   // The Sub Items and Print cells carry the old software's symbols rather than
   // sitting empty. Sub Items has no screen behind it yet, so it says so instead
   // of pretending to work.
@@ -434,6 +431,8 @@ export default function WeighmentEntry() {
       entry.current += 1;
       // nothing of the entry that was on screen belongs to this bill
       setShots([]); setCamNote(''); setFaked({}); setWeighedAt({}); setPhotoToken(newToken());
+      const asked = entry.current;
+      wmsService.billPhotos(w.id).then((got) => { if (asked === entry.current) setShots(got); }).catch(() => {});
       setSaved(w);
       setItems(w.items);
       setGross(Number(w.grossWeight));
@@ -454,7 +453,7 @@ export default function WeighmentEntry() {
       <h1 className="wbc__crumb">Weighment &gt; Weighment Entry&gt;</h1>
       {msg && <div className={`wbc__msg wbc__msg--${msg.type}`} role="status">{msg.text}</div>}
       {picker}
-      <TestMark bill={saved} />
+      <BillMarks bill={saved} />
 
       <div className="wbc__grid">
         {/* ---------- Entry ---------- */}
@@ -493,7 +492,7 @@ export default function WeighmentEntry() {
           </div>
           <div className="wbc__row">
             <label htmlFor="wb-party">{partyKind === 'vendor' ? 'Vendor Name' : 'Customer Name'}</label>
-            <PartnerPicker id="wb-party" kind={partyKind} disabled={!form.transactionType || locked} text={form.partyName}
+            <PartnerPicker id="wb-party" locationId={locationId} kind={partyKind} disabled={!form.transactionType || locked} text={form.partyName}
               onText={(t) => setForm((f) => ({ ...f, partyName: t, partnerId: '', partyId: '' }))}
               onPick={(p) => setForm((f) => ({
                 ...f, partyName: p.name,
@@ -677,7 +676,7 @@ export default function WeighmentEntry() {
                 <tr key={it.id || i}>
                   {/* the column names the weighing, as the old software does:
                       a material row is the Transaction between Load and Empty */}
-                  <td>{i + 1 + legTop}</td><td>{it.weighed ? 'Transaction' : it.materialType}</td><td>{it.materialName}</td><td>{it.weighbridge}</td>
+                  <td>{i + 1 + legTop}</td><td>{it.weighed ? 'Transaction' : it.materialType}</td><td>{it.materialName}{/BALE$/.test(it.materialName) && (locked ? (it.bales ? ` (${it.bales} bales)` : '') : <input type="number" min="1" step="1" className="wbc__bales" placeholder="Bales" aria-label="Bales" value={it.bales ?? ''} onChange={(e) => setItems((l) => l.map((x, idx) => (idx === i ? { ...x, bales: e.target.value } : x)))} />)}</td><td>{it.weighbridge}</td>
                   <td>{fmt(grossBefore(i))}</td><td>{locked || it.weighed || items.length === 1 ? fmt(locked || it.weighed ? it.materialWeight : materialWeight) : <input type="number" min="0" step="0.01" value={it.materialWeight} aria-label="Material weight" onChange={(e) => setItems((l) => l.map((x, idx) => (idx === i ? { ...x, materialWeight: e.target.value } : x)))} />}</td>
                   <td className="wbc__num">{fmt(it.rate)}</td>
                   <td className="wbc__num">{fmt(it.rateAdjust)}</td>
@@ -724,13 +723,13 @@ export default function WeighmentEntry() {
           }} />
       )}
 
-      {printMode === 'weighment' && saved && <WeighmentSlip bill={saved} />}
+      {printMode === 'weighment' && saved && <WeighmentSlip bill={printBill || saved} />}
 
       {printMode === 'invoice' && saved && (
         <div className="wms-print">
           <h2>{printMode === 'invoice' ? 'Invoice' : 'Weighment Slip'}</h2>
-          <TestMark bill={saved} />
-          <p className="wms-print__sub">Weight Bridge Management &middot; Bhosari, Pune</p>
+          <BillMarks bill={saved} />
+          <p className="wms-print__sub">Weight Bridge Management &middot; {placeOf(saved.billNo)}</p>
           <table className="wms-print__meta"><tbody>
             <tr><th>Bill No</th><td>{saved.billNo}</td><th>Date</th><td>{fmtDateTime(saved.createdAt)}</td></tr>
             <tr><th>Vehicle</th><td>{saved.vehicleNumber}</td><th>Type</th><td>{saved.transactionType} ({saved.direction}) - {saved.locationType}</td></tr>

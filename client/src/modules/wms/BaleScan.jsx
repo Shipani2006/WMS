@@ -45,7 +45,7 @@ export default function BaleScan() {
   const remove = async (r) => {
     if (!window.confirm(`Remove bale ${r.baleNo} of ${r.qrDate} ${r.qrTime}? It can then be scanned again.`)) return;
     try {
-      await wmsService.removeBaleScan(r.id);
+      await wmsService.deleteBaleScan(r.id);
       setMsg({ type: 'ok', text: `Bale ${r.baleNo} removed.` });
       load();
     } catch (err) {

@@ -1,4 +1,4 @@
-import { TestMark } from './weighbridge';
+import { BillMarks } from './weighbridge';
 
 /** The printed weighment bill, laid out like the one the weighbridge desktop app prints. */
 const PLACES = { CH: 'Cheemasandra', MV: 'Madhavaram', KD: 'Kundrathur', PD: 'Puducherry', CO: 'Coimbatore', HA: 'Harlur', TJ: 'Thanjavur', DA: 'Dasanapura', WG: 'Wagholi', BH: 'Bhosari', HY: 'Hyderabad' };
@@ -18,7 +18,11 @@ export default function WeighmentSlip({ bill }) {
     [['Godown', PLACES[code] || code], ['Out Time', time(bill.outTime)]],
     [['Bill No', bill.billNo], ['', '']],
   ];
-  // no camera is connected yet: the photo boxes stay empty
+  const shot = (leg, n) => bill.photos?.find((p) => p.leg === leg && p.camera === n)?.dataUrl;
+  const legBoxes = (leg) => [1, 2].map((n) => (
+    <div key={n} className="wms-slip__photo">{shot(leg, n) && <img src={shot(leg, n)} alt={`${leg} camera ${n}`} />}</div>
+  ));
+  // no camera weighs one material on its own yet: those boxes stay empty
   const boxes = (n) => Array.from({ length: n }, (_, i) => <div key={i} className="wms-slip__photo" />);
 
   return (
@@ -30,7 +34,7 @@ export default function WeighmentSlip({ bill }) {
         </div>
         <img src="/brand/claritas-logo-print.svg" alt="Claritas Recyclers" />
       </header>
-      <TestMark bill={bill} />
+      <BillMarks bill={bill} />
       <section className="wms-slip__facts">
         {rows.map((row, i) => row.map(([label, value], j) => (
           <p key={`${i}-${j}`}><b>{label && `${label}:`}</b><span>{value}</span></p>
@@ -42,8 +46,8 @@ export default function WeighmentSlip({ bill }) {
         <span><b>Empty Weight :</b> {kg(bill.tareWeight)}</span>
       </div>
       <div className="wms-slip__photos">
-        <div><h3>LOAD PHOTOS</h3><div>{boxes(2)}</div></div>
-        <div><h3>EMPTY PHOTOS</h3><div>{boxes(2)}</div></div>
+        <div><h3>LOAD PHOTOS</h3><div>{legBoxes('Load')}</div></div>
+        <div><h3>EMPTY PHOTOS</h3><div>{legBoxes('Empty')}</div></div>
       </div>
       <h3 className="wms-slip__title">TRANSACTION DETAILS</h3>
       <div className="wms-slip__items">

@@ -37,7 +37,7 @@ export default function PartyWisePurchaseReportPage() {
 
   async function download() {
     setBusy(true); setError('');
-    try { await downloadFile('/wms-trans/reports/partywise/download', params || clean()); } catch (e) { setError(await blobErrorMessage(e, "Couldn't download the report.")); } finally { setBusy(false); }
+    try { await downloadFile('/wms-trans/reports/partywise/download', clean()); } catch (e) { setError(await blobErrorMessage(e, "Couldn't download the report.")); } finally { setBusy(false); }
   }
 
   return (

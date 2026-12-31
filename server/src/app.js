@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import cors from 'cors';
 import express from 'express';
+import { AppError } from './utils/AppError.js';
 import helmet from 'helmet';
 import morgan from 'morgan';
 import { env, isProduction } from './config/env.js';
@@ -32,6 +33,12 @@ if (process.env.TRUST_PROXY) {
 app.use(helmet({ contentSecurityPolicy: { directives: { upgradeInsecureRequests: null, imgSrc: ["'self'", 'data:', 'blob:'] } } }));
 app.use(cors({ origin: env.clientUrl }));
 app.use(express.json({ limit: '1mb' }));
+// every list of material lines is a list of objects; anything else is refused here, not deep inside a service
+app.use((req, _res, next) => {
+  const items = req.body?.items;
+  const bad = Array.isArray(items) && items.some((x) => x === null || typeof x !== 'object');
+  return next(bad ? new AppError('Each material line must be filled in.', 400) : undefined);
+});
 app.use(morgan(isProduction ? 'combined' : 'dev'));
 
 // ---- Routes ---------------------------------------------------------------

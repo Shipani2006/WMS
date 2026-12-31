@@ -228,6 +228,13 @@ export async function sync({ modifiedSince = '', trigger = 'schedule' } = {}) {
     counts.fetched = list.length;
 
     for (const summary of list) {
+      // an order pulled since Books last changed it needs no second read; a skipped one has no row, so it is retried
+      const changed = Date.parse(summary.last_modified_time);
+      if (changed) {
+        const [[same]] = await pool.query('SELECT 1 AS x FROM wms_sale_orders WHERE zoho_salesorder_id = ? AND UNIX_TIMESTAMP(synced_at) > ? LIMIT 1',
+          [String(summary.salesorder_id), Math.floor(changed / 1000)]);
+        if (same) continue;
+      }
       const conn = await pool.getConnection();
       try {
         // The list call omits line items, so each order is read in full.
@@ -271,7 +278,7 @@ export async function sync({ modifiedSince = '', trigger = 'schedule' } = {}) {
 export async function status({ limit = 5 } = {}) {
   const [runs] = await pool.query(
     'SELECT id, started_at AS startedAt, finished_at AS finishedAt, status, fetched, created, updated, skipped, message FROM wms_zoho_sync_runs ORDER BY id DESC LIMIT ?',
-    [Number(limit) || 5]
+    [Math.min(50, Math.max(1, Math.trunc(Number(limit)) || 5))]
   );
   for (const r of runs) {
     const [skips] = await pool.query('SELECT order_no AS orderNo, reason FROM wms_zoho_sync_skips WHERE run_id = ? LIMIT 50', [r.id]);

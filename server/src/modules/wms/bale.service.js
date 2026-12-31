@@ -34,6 +34,7 @@ export function parseBaleCode(code) {
   // a real day on the calendar, not just four digits in the right places
   const iso = calendarDate(bale.qrDate);
   if (!iso) throw new AppError(`The date in that bale code (${bale.qrDate}) is not a real date.`, 400);
+  if (iso < '2000-01-01') throw new AppError(`That bale is dated ${bale.qrDate}. Check the bale machine's clock.`, 400);
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(bale.qrTime)) throw new AppError(`The time in that bale code (${bale.qrTime}) is not a real time.`, 400);
   // a sticker cannot be printed in the future; one day of slack for a clock that is slightly out
   const today = v.istNow().toISOString().slice(0, 10);
@@ -114,3 +115,6 @@ export async function addMachine({ machineCode, locationId }, req) {
   await recordAudit({ req, module: 'wms', action: 'bale_machine_saved', summary: `Bale machine ${code} set to godown ${LOCATION_CODES[loc]}`, recordType: 'wms_bale_machines', recordLabel: code });
   return { machineCode: code, locationId: loc };
 }
+
+/** The name jeeva's screens call it by. One function, so the audit is the same either way. */
+export const deleteScan = removeScan;

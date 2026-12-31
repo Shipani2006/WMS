@@ -36,7 +36,9 @@ export async function sourceOfWeights(conn, req, { token, net, gross, tare, mate
     : [[]];
   const used = new Set();
   const match = (weight, leg) => {
-    const hit = rows.find((r) => !used.has(r.id) && (leg === null || r.leg === leg) && same(r.weight, weight));
+    // rows are newest first: a gross or tare is the last reading of its leg, not any earlier one that suits
+    const latest = leg === null ? null : rows.find((r) => r.leg === leg);
+    const hit = rows.find((r) => !used.has(r.id) && (leg === null || r === latest) && same(r.weight, weight));
     if (hit) used.add(hit.id);
     return hit ? hit.source : 'typed';
   };

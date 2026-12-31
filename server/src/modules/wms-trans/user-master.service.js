@@ -63,6 +63,9 @@ export async function createUser(req, body) {
     // a main account (admin, head ...) signs in first, so a User Master name must not shadow it
     const [[main]] = await pool.query('SELECT 1 AS x FROM users WHERE username = ? LIMIT 1', [userName.toLowerCase()]);
     if (main) errors.userName = 'This name belongs to a main account. Choose another';
+    // sign-in has no godown box, so a second user of the same name could never be reached
+    const [[twin]] = await pool.query('SELECT 1 AS x FROM wms_users WHERE user_name = ? LIMIT 1', [userName.toLowerCase()]);
+    if (!errors.userName && twin) errors.userName = 'This user name is already taken. Choose another';
   }
   await checkLocation(body.locationId, errors);
   check(errors);

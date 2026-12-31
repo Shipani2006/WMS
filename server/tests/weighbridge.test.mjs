@@ -86,7 +86,7 @@ try {
   const [[item]] = await pool.query('SELECT name FROM wms_items ORDER BY id LIMIT 1');
   const [[partner]] = await pool.query("SELECT id, party_name AS name FROM wms_business_partners WHERE status = 'Active' AND party_type = 'Customer' LIMIT 1");
   let vehicle = 0;
-  const bill = (extra) => ({ vehicleNumber: `TN01WB${String(vehicle += 1).padStart(4, '0')}`, transactionType: 'Purchase', locationType: 'Outside', partnerId: partner.id, weighbridge: 'Weighment One', items: [{ materialName: item.name, rate: 2 }], allowShortage: true, ...extra });
+  const bill = (extra) => ({ vehicleNumber: `TN01WB${String(vehicle += 1).padStart(4, '0')}`, transactionType: 'Purchase', locationType: 'Outside', partnerId: partner.id, weighbridge: 'Weighment One', items: [{ materialName: item.name, rateAdjust: 2 }], allowShortage: true, ...extra });
 
   // ---- F1: typed weights --------------------------------------------------
   t('admin may type a weight', (await call('POST', '/wms/weighments', bill({ grossWeight: 5000, tareWeight: 2000 }), admin)).s === 201);

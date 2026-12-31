@@ -3,11 +3,11 @@
  */
 import { pool } from '../../config/db.js';
 import { env } from '../../config/env.js';
-import { attachToWeighment } from './weighment-photos.service.js';
+import { ROLES } from '../../config/roles.js';
+import { assertOwnPhotos, attachToWeighment } from './weighment-photos.service.js';
 import { AppError } from '../../utils/AppError.js';
 import * as v from '../../utils/validate.js';
-import { stockReport } from '../wms-trans/bale-report.service.js';
-import { BALE_MATERIALS } from './stock.service.js';
+import { BALE_MATERIALS, stockOnHand } from './stock.service.js';
 import { recordAudit } from '../audit-logs/audit-logs.service.js';
 import { reconcile } from './reconcile.js';
 import { agentGet, pickScale } from './agent-hub.service.js';
@@ -58,12 +58,28 @@ export async function materialRate({ itemId, transactionType = 'Purchase', partn
   const [rows] = await pool.query(
     `SELECT rate FROM wms_material_rates
       WHERE location_id = ? AND transaction_type = ? AND item_id = ?
-        AND ((partner_type = ? AND party_id = ?) OR (partner_type = 'Individual Items' AND party_id = 0))
-      ORDER BY (partner_type = 'Individual Items') ASC
+        AND ((partner_type <> 'Individual Items' AND party_id = ? AND ? > 0) OR (partner_type = 'Individual Items' AND party_id = 0))
+      ORDER BY (partner_type = 'Individual Items') ASC, (partner_type = ?) DESC
       LIMIT 1`,
-    [loc, txn, item, partnerType, party]
+    [loc, txn, item, party, party, partnerType]
   );
   return { rate: rows.length ? Number(rows[0].rate) : 0 };
+}
+
+/** The rate a bill line is priced at: the sale order's, else the one in Material Rate Update, else 0. */
+async function lineRate(db, { saleOrderId, name, transactionType, partnerId, locationId }) {
+  const material = String(name).trim();
+  if (saleOrderId) {
+    const [[line]] = await db.query('SELECT rate FROM wms_sale_order_items WHERE sale_order_id = ? AND item_name = ? AND rate > 0 LIMIT 1', [saleOrderId, material]);
+    if (line) return Number(line.rate);
+  }
+  const [[rate]] = await db.query(
+    `SELECT r.rate FROM wms_material_rates r JOIN wms_items i ON i.id = r.item_id
+      WHERE r.location_id = ? AND r.transaction_type = ? AND i.name = ?
+        AND ((r.partner_type <> 'Individual Items' AND r.party_id = ? AND ? > 0) OR (r.partner_type = 'Individual Items' AND r.party_id = 0))
+      ORDER BY (r.partner_type = 'Individual Items') ASC, (r.partner_type = ?) DESC LIMIT 1`,
+    [locationId, transactionType, material, partnerId || 0, partnerId || 0, transactionType === 'Sales' ? 'Customer' : 'Vendor']);
+  return rate ? Number(rate.rate) : 0;
 }
 
 export async function getOptions() {
@@ -190,6 +206,33 @@ export async function getWeighment(id) {
   return { ...w, isTest: sources.includes('simulated'), isTyped: sources.includes('typed'), items, baleList, reconciliation: reconcile(w.materialWeight, items) };
 }
 
+/**
+ * A bill by its number, for printing. Bills of the old software were imported as
+ * header figures only: their materials come from the activity log when it has them,
+ * and there are no rates.
+ */
+export async function billByNumber(billNo) {
+  const no = String(billNo || '').trim().slice(0, 40);
+  if (!no) throw new AppError('Enter the bill number.', 400);
+  const [[live]] = await pool.query('SELECT id FROM wms_weighments WHERE bill_no = ?', [no]);
+  if (live) return getWeighment(live.id);
+  const [[b]] = await pool.query(
+    `SELECT id, bill_no AS billNo, location_id AS locationId, bill_date AS billDate, p_type AS pType, vehicle_no AS vehicleNumber, party_name AS partyName,
+            load_weight AS grossWeight, empty_weight AS tareWeight, net_weight AS materialWeight
+       FROM wms_trans_bills WHERE bill_no = ?`, [no]);
+  if (!b) throw new AppError(`Bill ${no} not found.`, 404);
+  const purchase = String(b.pType).startsWith('Purchase');
+  const [lines] = await pool.query(
+    "SELECT material_name AS materialName, material_weight AS materialWeight FROM wms_trans_activity WHERE bill_no = ? AND material_type = 'Transaction' AND material_name <> '' ORDER BY logged_at, id", [no]);
+  const items = (lines.length ? lines : [{ materialName: '', materialWeight: b.materialWeight }])
+    .map((l, i) => ({ id: i + 1, materialType: '', weighbridge: '', grossWeight: b.grossWeight, rate: 0, rateAdjust: 0, finalRate: 0, moisture: 0, bales: null, ...l }));
+  const [baleList] = await pool.query('SELECT bale_no AS baleNo, qr_date AS qrDate, material_name AS materialName, weight FROM wms_trans_bales WHERE invoice_no = ? ORDER BY id', [no]);
+  return {
+    ...b, id: null, imported: true, transactionType: purchase ? 'Purchase' : 'Sales', direction: purchase ? 'IN' : 'OUT', status: 'finished',
+    createdAt: b.billDate, items, baleList, isTest: false, isTyped: false,
+  };
+}
+
 /** Each material of a sale order: how much was ordered and how much its bills have delivered. Deleting a bill gives it back. */
 async function orderBalance(saleOrderId, conn = pool) {
   const [ordered] = await conn.query('SELECT item_name AS name, qty FROM wms_sale_order_items WHERE sale_order_id = ? ORDER BY id', [saleOrderId]);
@@ -296,6 +339,7 @@ export async function createWeighment(rawInput, req) {
     it.rateAdjust = v.number(it.rateAdjust ?? 0, 'Rate adjust', { min: 0, max: 10_000_000 });
     if (it.moisture > Number(it.materialWeight || 0)) throw new AppError('Moisture / Rust cannot be more than the material weight.', 400);
     if (it.bales !== undefined && it.bales !== null && it.bales !== '') it.bales = v.number(it.bales, 'Bales', { min: 0, max: 1_000_000, integer: true });
+    if (BALE_MATERIALS.includes(String(it.materialName || '').trim()) && !(Number(it.bales) > 0)) throw new AppError(`Enter the number of bales for ${String(it.materialName).trim()}.`, 400);
   }
   // every material must be one of the masters (by name)
   const names = [...new Set(items.map((it) => v.str(it.materialName, 150, 'Material name')).filter(Boolean))];
@@ -349,22 +393,27 @@ export async function createWeighment(rawInput, req) {
   };
   try {
     // one save at a time per vehicle, so a double click cannot make two bills
-    await lock(`wb:${vehicle}`);
+    const plate = vehicle.replace(/[ -]/g, '');
+    await lock(`wb:${plate}`);
     const [[dupe]] = await conn.query(
-      `SELECT bill_no AS billNo FROM wms_weighments WHERE vehicle_number = ? AND transaction_type = ? AND gross_weight = ? AND tare_weight = ? AND material_weight = ?
+      `SELECT bill_no AS billNo FROM wms_weighments WHERE REPLACE(REPLACE(vehicle_number, ' ', ''), '-', '') = ? AND transaction_type = ? AND gross_weight = ? AND tare_weight = ? AND material_weight = ?
           AND COALESCE(party_name, '') = ? AND created_at > UTC_TIMESTAMP() - INTERVAL 30 SECOND LIMIT 1`,
-      [vehicle, input.transactionType, gross, tare, materialWeight, party?.name ?? '']);
+      [plate, input.transactionType, gross, tare, materialWeight, party?.name ?? '']);
     if (dupe) throw new AppError(`The same bill was just saved as ${dupe.billNo}.`, 409);
     // A sale of more than the stock on hand asks for an explicit OK (the stock figures can be behind the real godown).
-    if (input.transactionType === 'Sales' && !input.allowShortage && input.locationType !== 'Van') {
+    if (input.transactionType === 'Sales' && !input.allowShortage) {
       await lock(`st:${locationId}`); // one sale at a time per location, so two sales cannot both use the same stock
       const need = new Map();
-      for (const it of items) need.set(String(it.materialName).trim(), r2((need.get(String(it.materialName).trim()) || 0) + it.materialWeight));
+      for (const it of items) {
+        const nm = String(it.materialName).trim();
+        const sum = need.get(nm) || { kg: 0, bales: 0 };
+        need.set(nm, { kg: r2(sum.kg + it.materialWeight), bales: sum.bales + (BALE_MATERIALS.includes(nm) ? Number(it.bales) : 0) });
+      }
       const short = [];
-      for (const [nm, w] of need) {
-        const { items: have } = await stockReport({ locationId: locationId, material: nm }, conn);
-        const avail = have.reduce((a2, x) => a2 + x.quantity, 0);
-        if (w > avail + 0.001) short.push({ materialName: nm, available: r2(avail), needed: w });
+      for (const [nm, want] of need) {
+        const have = await stockOnHand(locationId, nm, conn);
+        if (want.kg > have.weight + 0.001) short.push({ materialName: nm, available: r2(have.weight), needed: want.kg });
+        else if (want.bales > have.bales) short.push({ materialName: `${nm} (bales)`, available: have.bales, needed: want.bales });
       }
       if (short.length) throw new AppError(`Not enough stock: ${short.map((x) => `${x.materialName} has ${x.available} kg, needs ${x.needed} kg`).join('; ')}.`, 409, { shortage: short });
     }
@@ -415,18 +464,29 @@ export async function createWeighment(rawInput, req) {
 
     // The photos were taken when each weight was read, so they already exist
     // against this entry's token; saving the bill is what claims them.
-    if (input.photoToken) await attachToWeighment(String(input.photoToken), id, conn);
+    if (input.photoToken) {
+      await assertOwnPhotos(String(input.photoToken), req.user);
+      await attachToWeighment(String(input.photoToken), id, conn);
+    }
 
     await claimReadings(conn, source.readingIds, id);
 
+    // the rate is the master's (or the sale order's); only the admin or another application may send one.
+    // A person's own price goes in Rate Adjust, as on the screen.
+    const ownRate = Boolean(req.apiClient) || req.user.role === ROLES.ADMIN;
+    let before = 0; // weight already taken off the lorry by the lines above
     for (const [index, it] of items.entries()) {
-      const rate = it.rate;
+      const rate = ownRate ? it.rate : await lineRate(conn, { saleOrderId: saleOrder?.id, name: it.materialName, transactionType: input.transactionType, partnerId, locationId });
       const adjust = it.rateAdjust;
       // A material weighed on its own carries the bridge it was weighed on and
       // the weight still on the lorry before it came off. Without this every
       // row on the printed slip would repeat the bill's own bridge and gross.
       const itemBridge = BRIDGES.includes(it.weighbridge) ? it.weighbridge : input.weighbridge;
-      const itemGross = Number(it.grossWeight) > 0 ? r2(Number(it.grossWeight)) : gross;
+      // a line's gross is the lorry's gross, or what was still on it after the lines above
+      const left = r2(Math.max(0, gross - before));
+      const sent = r2(num(it.grossWeight));
+      const itemGross = !net && Math.abs(sent - left) <= 0.01 ? left : gross;
+      before = r2(before + it.materialWeight);
       await conn.query(
         `INSERT INTO wms_weighment_items
            (weighment_id, material_id, material_type, material_name, weighbridge, gross_weight,
@@ -505,7 +565,7 @@ export async function updateDispatch(id, { ewayBillNo, dispatchedAt }, req) {
 /** Open sale orders with their item lists, for the "Sales Order To Sales" screen. */
 export async function listSaleOrders({ includeClosed = false } = {}) {
   const [orders] = await pool.query(
-    `SELECT so.id, so.order_no AS orderNo, so.order_date AS orderDate, so.party_id AS partyId, so.status, p.name AS customerName,
+    `SELECT so.id, so.order_no AS orderNo, so.order_date AS orderDate, so.party_id AS partyId, so.status, p.name AS customerName, IF(p.code REGEXP '^BP[0-9]+$', CAST(SUBSTRING(p.code, 3) AS UNSIGNED), NULL) AS partnerId,
             so.vehicle_no AS vehicleNo, so.weigh_type AS weighType, so.weighbridge, so.remarks
        FROM wms_sale_orders so JOIN wms_parties p ON p.id = so.party_id
       ${includeClosed ? '' : "WHERE so.status = 'open'"} ORDER BY so.order_date DESC, so.id DESC`
@@ -548,7 +608,7 @@ export async function createSaleOrder(input, req) {
     const m = found || (bale >= 0 ? { id: 2000000 + bale, name } : null);
     if (!m) throw new AppError(`Material "${name || ''}" is not in the material list.`, 400);
     if (items.some((i) => i.name === m.name)) throw new AppError('The same material is on the order twice.', 400);
-    items.push({ id: m.id, name: m.name, qty: r2(v.number(line.qty, 'Quantity', { min: 0.01, max: 10_000_000 })) });
+    items.push({ id: m.id, name: m.name, qty: r2(v.number(line.qty, 'Quantity', { min: 0.01, max: 10_000_000 })), rate: r2(v.number(line.rate || 0, 'Rate', { min: 0, max: 10_000_000 })) });
   }
   const prefix = `SO/${financialYear()}/`;
   const conn = await pool.getConnection();
@@ -567,7 +627,7 @@ export async function createSaleOrder(input, req) {
     const [[last]] = await conn.query("SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(order_no, '/', -1) AS UNSIGNED)), 0) AS mx FROM wms_sale_orders WHERE order_no LIKE ?", [`${prefix}%`]);
     const orderNo = `${prefix}${String(Number(last.mx) + 1).padStart(4, '0')}`;
     const [r] = await conn.query('INSERT INTO wms_sale_orders (order_no, order_date, party_id) VALUES (?, ?, ?)', [orderNo, orderDate, party.id]);
-    await conn.query('INSERT INTO wms_sale_order_items (sale_order_id, material_id, item_name, qty) VALUES ?', [items.map((i) => [r.insertId, i.id, i.name, i.qty])]);
+    await conn.query('INSERT INTO wms_sale_order_items (sale_order_id, material_id, item_name, qty, rate) VALUES ?', [items.map((i) => [r.insertId, i.id, i.name, i.qty, i.rate])]);
     await recordAudit({ req, conn, module: 'wms', action: 'sale_order_created', summary: `Sale order ${orderNo} created for ${bp.name}`, recordType: 'wms_sale_orders', recordId: r.insertId, recordLabel: orderNo });
     await conn.commit();
     return { id: r.insertId, orderNo };
@@ -636,13 +696,13 @@ export async function deleteWeighment(id, req, { force = false } = {}) {
 }
 
 /** Type-ahead for the weighment party box: all active partners from the Business Partner master. */
-export async function searchPartners({ kind = 'customer', q = '' } = {}, req) {
+export async function searchPartners({ kind = 'customer', q = '', locationId: asked } = {}, req) {
   const like = `%${String(q).trim()}%`;
   if (kind === 'vendor') {
     // Vendors are numbered by the location they belong to: 10S01, 10S02 and so
     // on at Bhosari-pune. A weighbridge only buys from its own location's
     // vendors, so only that series is offered.
-    const locationId = await resolveLocation({}, req || {});
+    const locationId = await resolveLocation({ locationId: asked }, req || {});
     const [rows] = await pool.query(
       `SELECT id, party_name AS name, party_type AS type, gstin, 'partner' AS source FROM wms_business_partners
         WHERE status = 'Active' AND party_type = 'Vendor' AND party_name LIKE ? AND party_name LIKE ?

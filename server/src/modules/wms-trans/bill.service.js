@@ -72,6 +72,8 @@ export async function revokeBills(req, ids) {
   const [rows] = await pool.query('SELECT id, bill_no AS billNo, status FROM wms_weighments WHERE id IN (?)', [list]);
   const confirmed = rows.filter((r) => r.status === 'confirmed');
   if (confirmed.length) {
+    const [posted] = await pool.query("SELECT bill_no AS billNo FROM wms_zoho_postings WHERE weighment_id IN (?) AND status IN ('posted', 'posting')", [confirmed.map((r) => r.id)]);
+    if (posted.length) throw new AppError(`Already in Zoho Books, so it cannot be revoked: ${posted.map((p) => p.billNo).join(', ')}. Cancel it in Zoho Books first.`, 409);
     await pool.query("UPDATE wms_weighments SET status = 'finished', confirmed_at = NULL WHERE id IN (?) AND status = 'confirmed'", [confirmed.map((r) => r.id)]);
     for (const b of confirmed) {
       await recordAudit({ req, module: 'wms-trans', action: 'updated', summary: `Revoked bill ${b.billNo} (confirmed -> finished)`, recordType: 'wms_weighments', recordId: b.id, recordLabel: b.billNo, oldValues: { status: 'confirmed' }, newValues: { status: 'finished' } });
@@ -88,6 +90,12 @@ export async function updateBillNo(req, id, body) {
   // same shape as every bill: LOCATION/TYPE/FINANCIAL YEAR/NUMBER, e.g. BH/GP/2627/00012
   if (!/^[A-Z]{2}\/[A-Z]{2,4}\/\d{4}\/\d{1,8}$/.test(billNo)) throw new AppError('Check the highlighted fields.', 400, { errors: { billNo: 'Bill no looks like BH/GP/2627/00012' } });
   if (billNo === before.billNo) return before;
+  if (before.status === 'confirmed') throw new AppError('A confirmed bill cannot be renumbered. Revoke it first.', 409);
+  const [, oldType, oldYear] = String(before.billNo).split('/');
+  const [, newType, newYear] = billNo.split('/');
+  if (oldYear && (newType !== oldType || newYear !== oldYear)) {
+    throw new AppError('Check the highlighted fields.', 400, { errors: { billNo: `Keep the type and year: only the number after ${String(before.billNo).split('/').slice(0, 3).join('/')}/ can change` } });
+  }
   // the number stays in its own location's series, so a bill cannot move to another location
   if (billNo.split('/')[0] !== String(before.billNo).split('/')[0]) throw new AppError('Check the highlighted fields.', 400, { errors: { billNo: `Bill no must start with ${String(before.billNo).split('/')[0]}/ (this bill's location)` } });
   try {
@@ -98,6 +106,7 @@ export async function updateBillNo(req, id, body) {
       await pool.query('UPDATE wms_trans_activity SET bill_no = ? WHERE bill_no = ?', [billNo, before.billNo]);
     }
     else await pool.query('UPDATE wms_weighments SET bill_no = ? WHERE id = ?', [billNo, before.id]);
+    await pool.query('UPDATE wms_trans_bales SET invoice_no = ? WHERE invoice_no = ?', [billNo, before.billNo]);
   } catch (e) {
     if (e.code === 'ER_DUP_ENTRY') throw new AppError('Check the highlighted fields.', 409, { errors: { billNo: 'This bill no is already used' } });
     throw e;

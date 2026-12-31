@@ -117,7 +117,11 @@ export function RateAdjustDialog({ row, onCancel, onSave }) {
 
   return (
     <Modal title="Rate Adjust" size="sm" onClose={onCancel}
-      footer={<button type="button" className="wbc__btn wbc__btn--blue" onClick={() => onSave(r2(Number(rate) || 0))}>Ok</button>}>
+      footer={<>
+        <button type="button" className="wbc__btn wbc__btn--green" onClick={() => onSave(0)}>Reset</button>
+        {/* the set rate left as it is means nothing was adjusted */}
+        <button type="button" className="wbc__btn wbc__btn--blue" onClick={() => { const v = r2(Number(rate) || 0); onSave(v === r2(Number(row.rate) || 0) ? 0 : v); }}>Ok</button>
+      </>}>
       <div className="rateadj">
         <RateSpinner label="Rate (₹)" value={rate} set={setRate} />
         <p className="rateadj__final">Set for this material: <strong>₹ {r2(Number(row.rate) || 0)}</strong></p>

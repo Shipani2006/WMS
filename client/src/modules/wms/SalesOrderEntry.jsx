@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useRef, useCallback, useEffect, useMemo, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import DispatchButton from './DispatchButton';
 import WeighmentSlip from './WeighmentSlip';
 import { wmsService } from './wmsService';
 import { getErrorMessage } from '../../services/api';
 import { useHistory } from './useHistory';
-import { newToken, TestMark, useStation } from './weighbridge';
+import { BillMarks, newToken, PhotoBoxes, usePhotos, useStation, withPhotos } from './weighbridge';
 import { useAuth } from '../../context/AuthContext';
 import './wms.css';
 
@@ -29,8 +29,10 @@ export default function SalesOrderEntry() {
   const [printing, setPrinting] = useState(false);
 
   const canCorrect = ['admin', 'head', 'supervisor'].includes(useAuth().user?.role);
-  const { station, picker } = useStation();
+  const { station, picker, locationId } = useStation();
   const [token, setToken] = useState(newToken); // ties the readings of this entry to its bill
+  const photos = usePhotos(token, station);
+  const [printBill, setPrintBill] = useState(null); // the saved bill with its photos inside
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const fail = (text) => setMsg({ type: 'error', text });
@@ -64,18 +66,22 @@ export default function SalesOrderEntry() {
   const locked = Boolean(saved);
   const confirmed = saved?.status === 'confirmed';
 
-  const clear = () => { setToken(newToken()); setWeighedAt({}); setForm(EMPTY); setGross(0); setTare(0); setItems([]); setSaved(null); setMsg(null); };
+  const run = useRef(0); // changes whenever the entry does, so a late scale reading is dropped
+  const clear = () => { run.current += 1; photos.reset(); setToken(newToken()); setWeighedAt({}); setForm(EMPTY); setGross(0); setTare(0); setItems([]); setSaved(null); setMsg(null); };
 
   // The read-only leg is what the rest of the screen works from.
   useEffect(() => { setForm((f) => (f.weighType === nextLeg ? f : { ...f, weighType: nextLeg })); }, [nextLeg]);
 
   const getWeight = async () => {
     setMsg(null);
+    const asked = run.current;
     if (!form.weighbridge) return fail('Select a weighbridge.');
     if (!form.weighType) return fail('Select Load or Empty first.');
     if (gross && tare) return fail('Both weights are already taken. Press Clear to weigh again.');
+    photos.take(form.weighbridge, form.weighType);
     try {
       const r = await wmsService.reading(form.weighbridge, form.weighType === 'Empty' ? gross : 0, form.weighType === 'Load' ? tare : 0, form.weighType, token, station);
+      if (asked !== run.current) return undefined;
       setWeighedAt((t) => ({ ...t, [form.weighType]: new Date().toISOString() }));
       setForm((f) => ({ ...f, weight: r.weight }));
       if (form.weighType === 'Load') setGross(r.weight); else setTare(r.weight);
@@ -85,7 +91,7 @@ export default function SalesOrderEntry() {
     }
   };
 
-  const addItem = () => {
+  const addItem = async () => {
     setMsg(null);
     if (!order) return fail('Select the sale order first.');
     // a sale order line carries its own material id, so the material is found by its name
@@ -97,9 +103,14 @@ export default function SalesOrderEntry() {
     const used = items.reduce((s, it) => s + Number(it.materialWeight || 0), 0);
     const remaining = Math.round((materialWeight - used) * 100) / 100;
     if (items.length > 0 && remaining <= 0.01) return fail('The whole net weight is already given to the materials above. Reduce the Material Weight of a row, then add the next material.');
+    // an order without its own price takes the one in Material Rate Update
+    let rate = Number(line.rate) || 0;
+    if (!rate) {
+      try { rate = Number((await wmsService.materialRate(m.id, 'Sales', order.partnerId || 0, locationId))?.rate) || 0; } catch { /* none set */ }
+    }
     setItems((list) => [...list, {
       materialId: m.id, orderMaterialId: line.materialId, materialType: m.materialType, materialName: m.name, weighbridge: form.weighbridge,
-      grossWeight: gross, materialWeight: items.length === 0 ? materialWeight : remaining, rate: Number(line.rate) || 0, rateAdjust: 0, moisture: 0,
+      grossWeight: gross, materialWeight: items.length === 0 ? materialWeight : remaining, rate, rateAdjust: 0, moisture: 0,
     }]);
   };
 
@@ -119,7 +130,9 @@ export default function SalesOrderEntry() {
     if (items.some((it) => /BALE$/.test(it.materialName) && !(Number(it.bales) > 0))) return fail('Enter the number of bales.');
     setBusy(true);
     try {
+      await photos.wait(); // the photos still arriving belong on this bill
       const w = await wmsService.create({
+        locationId,
         saleOrderId: order.id, vehicleNumber: form.vehicleNumber, weighbridge: form.weighbridge, photoToken: token,
         grossWeight: gross, tareWeight: tare, remarks: form.remarks, ewayBillNo: form.ewayBillNo, weighedAt: Object.values(weighedAt),
         items: items.map((it) => ({ ...it, ...(items.length === 1 ? { materialWeight } : {}), moisture: Number(it.moisture) || 0 })),
@@ -149,21 +162,25 @@ export default function SalesOrderEntry() {
     }
   };
 
-  const print = () => {
+  const print = async () => {
     if (!saved) return fail('Finish the weighment first.');
+    setPrintBill(await withPhotos(saved));
     setPrinting(true);
     document.body.classList.add('wms-printing');
     setTimeout(() => {
       window.print();
       document.body.classList.remove('wms-printing');
       setPrinting(false);
-    }, 50);
+    }, 250);
+    return undefined;
   };
 
   const openRow = async (row) => {
     if (!saved && (gross || tare || items.length) && !window.confirm('The current entry is not saved. Discard it?')) return;
     try {
       const w = await wmsService.get(row.id);
+      run.current += 1;
+      photos.open(w.id);
       setSaved(w);
       setItems(w.items);
       setGross(Number(w.grossWeight));
@@ -194,7 +211,7 @@ export default function SalesOrderEntry() {
       <h1 className="wbc__crumb">Weighment &gt; Sales Order To Sales&gt;</h1>
       {msg && <div className={`wbc__msg wbc__msg--${msg.type}`} role="status">{msg.text}</div>}
       {picker}
-      <TestMark bill={saved} />
+      <BillMarks bill={saved} />
 
       <div className="wbc__grid wbc__grid--so">
         {/* ---------- Entry ---------- */}
@@ -207,8 +224,10 @@ export default function SalesOrderEntry() {
               // Picking the order fills the screen from what Zoho Books carries on it;
               // anything Books leaves blank keeps what the operator already chose.
               const picked = orders.find((o) => String(o.id) === String(e.target.value));
+              if (items.length || gross || tare) { run.current += 1; photos.reset(); setToken(newToken()); setWeighedAt({}); setItems([]); setGross(0); setTare(0); setMsg(null); }
               setForm((f) => ({
                 ...f,
+                weight: 0,
                 saleOrderId: e.target.value,
                 vehicleNumber: picked?.vehicleNo || f.vehicleNumber,
                 weighType: picked?.weighType || f.weighType,
@@ -259,6 +278,8 @@ export default function SalesOrderEntry() {
             <div className="wbc__row"><label>Gross Weight</label><output className="wbc__big">{fmt(gross)}</output></div>
             <div className="wbc__row"><label>Tar Weight</label><output className="wbc__big">{tare ? fmt(tare) : ''}</output></div>
           </div>
+          <PhotoBoxes shots={photos.shots} />
+          {photos.note && !saved && <p className="wbc__camnote">{photos.note}</p>}
           <div className="wbc__btns">
             <button type="button" className="wbc__btn wbc__btn--blue" data-key="F7" onClick={print}>Weighment Print</button>
             {canCorrect && <button type="button" className="wbc__btn wbc__btn--blue" data-key="Ctrl+G" disabled={!saved || confirmed} onClick={confirmBill}>Confirm</button>}
@@ -336,7 +357,7 @@ export default function SalesOrderEntry() {
         </div>
       </div>
 
-      {printing && saved && <WeighmentSlip bill={saved} />}
+      {printing && saved && <WeighmentSlip bill={printBill || saved} />}
     </div>
   );
 }

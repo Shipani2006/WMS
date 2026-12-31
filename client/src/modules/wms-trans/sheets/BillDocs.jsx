@@ -1,5 +1,5 @@
 /** The six documents of the Print screens, laid out like the ones the old weighbridge software prints. */
-import { TestMark } from '../../wms/weighbridge';
+import { BillMarks } from '../../wms/weighbridge';
 import './BillDocs.css';
 
 const COMPANY = 'CLARITAS RECYCLERS PRIVATE LIMITED';
@@ -75,8 +75,12 @@ function SalesWeighment({ bill }) {
           {row('Net Weight', kg(bill.materialWeight))}
         </tbody></table>
       </div>
-      {/* camera photos go here; no camera is connected yet */}
-      <div className="bd-photos4" />
+      <div className="bd-photos4">
+        {['Load', 'Empty'].flatMap((leg) => [1, 2].map((n) => {
+          const src = bill.photos?.find((p) => p.leg === leg && p.camera === n)?.dataUrl;
+          return src ? <img key={`${leg}${n}`} src={src} alt={`${leg} camera ${n}`} /> : <span key={`${leg}${n}`} />;
+        }))}
+      </div>
     </div>
   );
 }
@@ -90,6 +94,13 @@ function SalesInvoice({ bill }) {
     ...bales.map((b) => ({ name: b.materialName, bale: b.baleNo, qr: b.qrDate, qty: b.weight })),
     ...bill.items.filter((it) => !scanned.has(it.materialName)).map((it) => ({ name: it.materialName, bale: it.bales ? `${it.bales} bales` : '', qr: '', qty: it.materialWeight })),
   ];
+  // what a material weighed beyond (or under) its scanned bales gets its own line, so the lines add up
+  for (const name of scanned) {
+    const own = bill.items.filter((it) => it.materialName === name);
+    if (!own.length) continue;
+    const rest = Math.round((own.reduce((s, it) => s + num(it.materialWeight), 0) - bales.filter((b) => b.materialName === name).reduce((s, b) => s + num(b.weight), 0)) * 100) / 100;
+    if (rest) lines.push({ name, bale: rest > 0 ? 'Not scanned' : 'Weighbridge difference', qr: '', qty: rest });
+  }
   const fact = (label, value) => <p><span>{label}</span><span>{value}</span></p>;
   return (
     <div className="bd">
@@ -260,7 +271,7 @@ export default function BillDocument({ kind, bill, pages }) {
   const sale = bill.transactionType === 'Sales';
   return (
     <div className="bill-doc">
-      <TestMark bill={bill} />
+      <BillMarks bill={bill} />
       {kind === 'weighment' && sale && <SalesWeighment bill={bill} />}
       {kind === 'invoice' && sale && <SalesInvoice bill={bill} />}
       {kind === 'weighment' && !sale && <Receipt bill={bill} />}

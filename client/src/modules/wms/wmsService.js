@@ -11,7 +11,9 @@ const removeChecked = (url) => api.delete(url).then(unwrap).catch((e) => {
 
 export const wmsService = {
   options: () => api.get('/wms/options').then(unwrap),
-  partners: (kind, q) => api.get('/wms/partners', { params: { kind, q } }).then(unwrap),
+  partners: (kind, q, locationId) => api.get('/wms/partners', { params: { kind, q, locationId } }).then(unwrap),
+  deleteBaleScan: (id) => api.delete(`/wms/bales/${id}`).then(unwrap),
+  billByNumber: (billNo) => api.get('/wms/weighments/by-number', { params: { billNo } }).then(unwrap),
   // inline=1 embeds the bytes, so the print has them without a second fetch
   billPhotos: (id, inline = false) =>
     api.get(`/wms/weighments/${id}/photos`, { params: inline ? { inline: 1 } : {} }).then(unwrap),
@@ -21,7 +23,6 @@ export const wmsService = {
   capture: (bridge, leg, token, station = '') => api.post('/wms/weighbridge/capture', {}, { params: { bridge, leg, token, station } }).then(unwrap),
   baleScans: (params = {}) => api.get('/wms/bales', { params }).then(unwrap),
   scanBale: (code, locationId) => api.post('/wms/bales', { code, locationId }).then(unwrap),
-  removeBaleScan: (id) => api.delete(`/wms/bales/${id}`).then(unwrap),
   baleMachines: () => api.get('/wms/bales/machines').then(unwrap),
   addBaleMachine: (machineCode, locationId) => api.post('/wms/bales/machines', { machineCode, locationId }).then(unwrap),
   // A picture chosen by hand. Sent as the raw body: one file, so there is
@@ -34,8 +35,8 @@ export const wmsService = {
   // token and leg let the server tell, at Finish, a weight that was read from one that was typed
   reading: (bridge, below = 0, above = 0, leg = '', token = '', station = '') => api.get('/wms/weighbridge/reading', { params: { bridge, below, above, leg, token, station } }).then(unwrap),
   // the rate already set for this material in WMS Trans > Masters > Material Rate Update
-  materialRate: (itemId, transactionType = 'Purchase', partnerId = 0) =>
-    api.get('/wms/material-rate', { params: { itemId, transactionType, partnerId } }).then(unwrap),
+  materialRate: (itemId, transactionType = 'Purchase', partnerId = 0, locationId) =>
+    api.get('/wms/material-rate', { params: { itemId, transactionType, partnerId, locationId } }).then(unwrap),
   list: (q = '', kind = '') => api.get('/wms/weighments', { params: { q, kind } }).then(unwrap),
   saleOrders: () => api.get('/wms/sale-orders').then(unwrap),
   addSaleOrder: (payload) => api.post('/wms/sale-orders', payload).then(unwrap),
