@@ -32,7 +32,12 @@ const usage = () => {
     + '\n  node scripts/api-key.js new "<name>" <locationId> [scopes]'
     + '\n  node scripts/api-key.js revoke <id>'
     + `\n\nLocations: ${Object.entries(LOCATION_CODES).map(([id, c]) => `${id}=${c}`).join(' ')}`
-    + '\nScopes:    conversions:read, conversions:write, or * for both');
+    + '\nScopes:    <module>.<ACTION>, comma separated, or * for everything.'
+    + '\n           modules: masters, stock, weighments, conversions, bales, reports'
+    + '\n           actions: READ, CREATE, DELETE   (<module>.* means every action of it)'
+    + '\n           a bale conversion app on a phone needs:'
+    + '\n             masters.READ,stock.READ,conversions.READ,conversions.CREATE,conversions.DELETE'
+    + '\n           add bales.READ,bales.CREATE,bales.DELETE to let it scan stickers too');
 };
 
 async function list() {

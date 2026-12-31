@@ -142,6 +142,51 @@ export const openapi = {
         responses: { 200: ok('Bale stock', { type: 'object', properties: { items: { type: 'array', items: { type: 'object' } } } }) },
       },
     },
+    '/conversions/options': {
+      get: {
+        summary: 'Both boxes of a conversion screen in one call: what is on the floor here, and what it may be baled into',
+        responses: { 200: ok('Conversion options', { type: 'object', properties: {
+          fromMaterials: { type: 'array', description: 'Only materials with stock on the floor here', items: { type: 'object', properties: { materialName: { type: 'string' }, available: { type: 'number', description: 'kg' } } } },
+          toMaterials: { type: 'array', description: 'The bale materials this application knows', items: { type: 'string' } },
+        } }) },
+      },
+    },
+    '/conversions/{id}': {
+      delete: {
+        summary: 'Take a conversion back out: the bales it made leave the stock again',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer' } }],
+        responses: {
+          200: ok('Removed'),
+          403: fail('This key may not remove conversions'),
+          404: fail('No conversion with that id at this location'),
+          409: fail('Its bales have already been sold or billed, so it cannot be taken back'),
+        },
+      },
+    },
+    '/bales': {
+      get: { summary: 'Bale stickers scanned at this location, newest first', responses: { 200: ok('Scanned bales', { type: 'object', properties: { items: { type: 'array', items: { type: 'object' } } } }) } },
+      post: {
+        summary: 'Read a bale sticker. The bale terminal prints it; this only reads it',
+        parameters: [{ name: 'Idempotency-Key', in: 'header', required: true, schema: { type: 'string', maxLength: 80 } }],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['code'], properties: { code: { type: 'string', minLength: 40, maxLength: 40, description: 'The 40 characters of the QR, exactly as the scanner read them' } } } } } },
+        responses: {
+          201: ok('Added'),
+          400: fail('Not 40 characters, not a real date or time, not a plain weight, an unregistered machine, or a material that is not in the Item Master'),
+          403: fail('This key may not scan bales'),
+          409: fail('That sticker is already scanned, or the machine belongs to another godown'),
+        },
+      },
+    },
+    '/bales/{id}': {
+      delete: {
+        summary: 'Remove a sticker scanned by mistake, so it can be scanned again',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer' } }],
+        responses: { 200: ok('Removed'), 403: fail('This key may not remove bale scans'), 404: fail('No such scan at this location') },
+      },
+    },
+    '/bales/machines': {
+      get: { summary: 'The bale machines registered to this godown', responses: { 200: ok('Bale machines', { type: 'object', properties: { items: { type: 'array', items: { type: 'object', properties: { machineCode: { type: 'string' }, locationId: { type: 'integer' }, godown: { type: 'string' } } } } } }) } },
+    },
     '/conversions': {
       get: { summary: 'Conversions recorded at this location, newest first', responses: { 200: ok('Conversions', { type: 'object', properties: { items: { type: 'array', items: { $ref: '#/components/schemas/Conversion' } } } }) } },
       post: {

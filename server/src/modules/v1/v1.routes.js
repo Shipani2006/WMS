@@ -22,9 +22,10 @@ import { pool } from '../../config/db.js';
 import { AppError } from '../../utils/AppError.js';
 import { sendSuccess } from '../../utils/response.js';
 import { recordAudit } from '../audit-logs/audit-logs.service.js';
+import * as bales from '../wms/bale.service.js';
 import * as conversion from '../wms/conversion.service.js';
 import * as wms from '../wms/wms.service.js';
-import { looseReport } from '../wms/stock.service.js';
+import { BALE_MATERIALS, looseReport } from '../wms/stock.service.js';
 import * as baleReport from '../wms-trans/bale-report.service.js';
 import * as billReport from '../wms-trans/bill-report.service.js';
 import * as moreReports from '../wms-trans/more-reports.service.js';
@@ -99,6 +100,24 @@ router.get('/stock/loose', requireScope('stock.READ'), asyncHandler(async (req, 
 router.get('/stock/bales', requireScope('stock.READ'), asyncHandler(async (req, res) => {
   const r = await baleReport.stockReport({ locationId: req.apiClient.locationId, material: req.query.material });
   return sendSuccess(res, { message: 'Bale stock.', data: { items: r.items || r.rows || r } });
+}));
+
+/**
+ * Everything the two boxes of a conversion screen need, in one call: what is on the
+ * floor here to convert from, and what it may be baled into. Declared before
+ * /conversions/:billNo, or "options" would be read as a bill number.
+ */
+router.get('/conversions/options', requireScope('conversions.READ'), asyncHandler(async (req, res) => {
+  const stock = await looseReport({ locationId: req.apiClient.locationId });
+  const rows = stock.items || stock.rows || stock;
+  return sendSuccess(res, {
+    message: 'Conversion options.',
+    data: {
+      // only what there is stock of: a phone should not offer a material with nothing on the floor
+      fromMaterials: rows.filter((r) => Number(r.weight) > 0).map((r) => ({ materialName: r.materialName, available: Number(r.weight) })),
+      toMaterials: BALE_MATERIALS,
+    },
+  });
 }));
 
 /** The conversions this location has recorded, newest first. */
@@ -206,6 +225,47 @@ router.post('/conversions', requireScope('conversions.CREATE'), asyncHandler(asy
   message: 'Conversion recorded.',
 })));
 
+/**
+ * Takes a conversion back out. The bales it made leave the stock again, so this is
+ * refused once those bales have been sold or scanned onto a bill. A key may only
+ * undo its own godown's work: another godown's bill is not found, not refused.
+ */
+router.delete('/conversions/:id', requireScope('conversions.DELETE'), asyncHandler(async (req, res) => {
+  const id = Number(req.params.id) || 0;
+  const mine = await conversion.listConversions({}, req);
+  if (!mine.some((c) => c.id === id)) throw new AppError('No conversion with that id at this location.', 404);
+  const data = await conversion.deleteConversion(id, req, { force: false });
+  return sendSuccess(res, { message: 'Conversion removed.', data });
+}));
+
+// ---- Bale stickers --------------------------------------------------------------
+
+/**
+ * A phone has a camera, so it is the natural QR reader. The sticker is printed by
+ * the bale terminal; this only reads it. The same rules as the web screen: 40
+ * characters, a real date, an Item Master material, this godown's machine, once only.
+ */
+router.get('/bales', requireScope('bales.READ'), asyncHandler(async (req, res) => sendSuccess(res, {
+  message: 'Scanned bales.', data: { items: await bales.listScans({ locationId: req.apiClient.locationId }, req) },
+})));
+
+router.post('/bales', requireScope('bales.CREATE'), asyncHandler(async (req, res) => replayable(req, res, {
+  endpoint: 'POST /api/v1/bales',
+  body: { code: req.body?.code },
+  run: async (body) => ({ item: await bales.scanBale({ ...body, locationId: req.apiClient.locationId }, req) }),
+  message: 'Bale added.',
+})));
+
+/** A sticker scanned by mistake. Without this the once-only rule makes it permanent. */
+router.delete('/bales/:id', requireScope('bales.DELETE'), asyncHandler(async (req, res) =>
+  sendSuccess(res, { message: 'Bale scan removed.', data: await bales.removeScan(req.params.id, req) })));
+
+/** The bale machines of this godown, so the app can say which presses it accepts. */
+router.get('/bales/machines', requireScope('masters.READ'), asyncHandler(async (req, res) => sendSuccess(res, {
+  message: 'Bale machines.',
+  data: { items: (await bales.listMachines()).filter((m) => m.locationId === req.apiClient.locationId) },
+})));
+
 const DOCS_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <title>Claritas WMS - API v1</title><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
@@ -248,9 +308,16 @@ A key belongs to one godown, and every call is pinned to it. Ask the WMS adminis
 <tr><td class="m">GET</td><td>/stock/loose</td><td>stock.READ</td><td>Loose stock on hand.</td></tr>
 <tr><td class="m">GET</td><td>/stock/bales</td><td>stock.READ</td><td>Bale stock on hand.</td></tr>
 <tr><td colspan="4" class="grp">Conversions</td></tr>
+<tr><td class="m">GET</td><td>/conversions/options</td><td>conversions.READ</td><td>Both boxes of a conversion screen in one call: what is on the floor here, and what it may be baled into.</td></tr>
 <tr><td class="m">GET</td><td>/conversions</td><td>conversions.READ</td><td>Conversions recorded here, newest first.</td></tr>
 <tr><td class="m">GET</td><td>/conversions/{billNo}</td><td>conversions.READ</td><td>One conversion.</td></tr>
 <tr><td class="m">POST</td><td>/conversions</td><td>conversions.CREATE</td><td>Records a conversion. Needs <code>Idempotency-Key</code>.</td></tr>
+<tr><td class="m">DELETE</td><td>/conversions/{id}</td><td>conversions.DELETE</td><td>Takes one back out. Refused once its bales have been sold.</td></tr>
+<tr class="grp"><td colspan="4">Bale stickers</td></tr>
+<tr><td class="m">GET</td><td>/bales</td><td>bales.READ</td><td>Stickers scanned here, newest first.</td></tr>
+<tr><td class="m">POST</td><td>/bales</td><td>bales.CREATE</td><td>Reads a 40 character sticker. Needs <code>Idempotency-Key</code>.</td></tr>
+<tr><td class="m">DELETE</td><td>/bales/{id}</td><td>bales.DELETE</td><td>Removes a mis-scan, so the sticker can be read again.</td></tr>
+<tr><td class="m">GET</td><td>/bales/machines</td><td>masters.READ</td><td>The bale presses of this godown.</td></tr>
 <tr><td colspan="4" class="grp">Reports</td></tr>
 <tr><td class="m">GET</td><td>/reports/bills?from=&amp;to=</td><td>reports.READ</td><td>Bills between two dates (Vehicle Transaction Report).</td></tr>
 <tr><td class="m">GET</td><td>/reports/bills/{billNo}/legs</td><td>reports.READ</td><td>Every weighing of one bill.</td></tr>
