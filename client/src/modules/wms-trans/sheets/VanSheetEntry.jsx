@@ -128,7 +128,6 @@ export default function VanSheetEntry() {
     { key: 'vanPurchaseValue', label: 'Van Purchase Value', align: 'right', render: (r) => fmt(r.vanPurchaseValue) },
     { key: 'godownCost', label: 'Cost Of Godown Purchase', align: 'right', render: (r) => fmt(r.godownCost) },
     { key: 'profit', label: 'Profit and Loss (Net)', align: 'right', render: (r) => fmt(r.profit) },
-    { key: 'status', label: 'Status', render: (r) => (r.status === 'submitted' ? 'Submitted' : 'Draft') },
     { key: 'edit', label: 'Edit', render: (r) => <button type="button" className="wbc__link wbc__link--blue" onClick={() => open(r)}>{r.status === 'submitted' ? 'View' : 'Edit!'}</button> },
     { key: 'dp', label: 'Details Print', render: (r) => <button type="button" className="wbc__link wbc__link--blue" onClick={() => printFor(r, 'details')}>Print</button> },
     { key: 'ip', label: 'Invoice Print', render: (r) => <button type="button" className="wbc__link wbc__link--blue" onClick={() => printFor(r, 'invoice')}>Print</button> },
