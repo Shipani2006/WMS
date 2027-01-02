@@ -110,7 +110,14 @@ async function liveWeight() {
       try {
         const buf = await get(`/snapshot/${n}`, true);
         const jpeg = buf[0] === 0xff && buf[1] === 0xd8;
-        say(jpeg && buf.length > 1000, `camera ${n}: a picture arrived (${(buf.length / 1024).toFixed(1)} kB${jpeg ? ', JPEG' : ', NOT a JPEG'})`);
+        // a real snapshot is tens of kB; a few hundred bytes is an error page
+        // or a placeholder frame, so say which of the two went wrong rather
+        // than printing "a picture arrived" beside the word FAIL
+        const tiny = buf.length <= 1000;
+        const size = `${(buf.length / 1024).toFixed(1)} kB`;
+        if (!jpeg) say(false, `camera ${n}: what came back is not a JPEG (${size}); the URL is probably a web page, not a snapshot`);
+        else if (tiny) say(false, `camera ${n}: the JPEG is only ${size}, too small to be a real frame; check the camera's snapshot URL and resolution`);
+        else say(true, `camera ${n}: a picture arrived (${size}, JPEG)`);
         const key = buf.length;
         if (seen.has(key)) console.log(`      note: camera ${n} looks identical to camera ${seen.get(key)}; are both URLs the same?`);
         else seen.set(key, n);
