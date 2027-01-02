@@ -36,6 +36,9 @@ function parseAgents(raw) {
   }
 }
 
+/** A path from .env, read against the server folder so the start folder never matters. */
+const fromServer = (p) => (p && p.trim() ? path.resolve(__dirname, '../..', p.trim()) : '');
+
 export const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
   port: Number(process.env.PORT) || 5000,
@@ -47,6 +50,21 @@ export const env = {
     user: process.env.DB_USER,
     password: process.env.DB_PASSWORD || '',
     name: process.env.DB_NAME,
+  },
+
+  /**
+   * https. Give a key and a certificate and the API serves https itself; leave
+   * them out and it serves plain http, which is what you want behind a reverse
+   * proxy that holds the certificate instead. Paths are read against the server
+   * folder. HTTPS_REDIRECT_PORT, when set, opens a second plain-http listener
+   * that answers every request with a redirect to the https address, so an old
+   * bookmark still lands in the right place; 0 turns it off.
+   */
+  https: {
+    key: fromServer(process.env.HTTPS_KEY_FILE),
+    cert: fromServer(process.env.HTTPS_CERT_FILE),
+    ca: fromServer(process.env.HTTPS_CA_FILE),
+    redirectPort: Number(process.env.HTTPS_REDIRECT_PORT) || 0,
   },
 
   jwt: {
@@ -109,3 +127,6 @@ export const env = {
 };
 
 export const isProduction = env.nodeEnv === 'production';
+
+/** True when this process holds the certificate and serves https itself. */
+export const isHttps = Boolean(env.https.key && env.https.cert);

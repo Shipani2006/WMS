@@ -21,6 +21,10 @@
  *   node agent.js --tcp 10.0.0.50:4001 --port 9000
  *   node agent.js --demo --port 9000          (no hardware; for wiring the app up)
  *
+ * Over https, name the server's certificate so this PC will trust it:
+ *
+ *   node agent.js --serial COM3 --server https://wms --key-file key.txt --ca-file server.crt
+ *
  * Serial needs the `serialport` package; TCP and demo need nothing but Node.
  *
  * STABILITY: an indicator streams continuously and the number wobbles while the
@@ -61,6 +65,13 @@ const CONF = {
   key: flag('key'),
   keyFile: flag('key-file'),
   markSimulated: has('mark-simulated'),
+  // https. --ca-file trusts the WMS server's own certificate when it is
+  // self-signed (the usual case on an office network); --tls-key/--tls-cert
+  // make this agent serve https on its own port, which only matters in the old
+  // arrangement where the server calls the agent instead of the other way round.
+  caFile: flag('ca-file'),
+  tlsKey: flag('tls-key'),
+  tlsCert: flag('tls-cert'),
   logFile: flag('log-file'),
   // Most Indian indicators send a sign, digits and an optional unit. Override
   // with --pattern when yours differs; the first capture group is the number.
@@ -252,11 +263,20 @@ async function answer(url) {
   return json(404, { error: 'use /reading or /health' });
 }
 
-const server = http.createServer(async (req, res) => {
+const onRequest = async (req, res) => {
   const out = await answer((req.url || '').split('?')[0]);
   res.writeHead(out.status, { 'content-type': out.type, 'content-length': out.body.length, 'cache-control': 'no-store' });
   res.end(out.body);
-});
+};
+
+/** Half a key pair means https was meant and would not have happened: stop. */
+if (Boolean(CONF.tlsKey) !== Boolean(CONF.tlsCert)) {
+  console.error('[agent] --tls-key and --tls-cert go together; give both or neither.');
+  process.exit(1);
+}
+const server = CONF.tlsKey
+  ? https.createServer({ key: fs.readFileSync(CONF.tlsKey), cert: fs.readFileSync(CONF.tlsCert), minVersion: 'TLSv1.2' }, onRequest)
+  : http.createServer(onRequest);
 
 // ---------------------------------------------------------------- link to the WMS server
 function connectToServer(key) {
@@ -269,9 +289,14 @@ function connectToServer(key) {
     console.error(`[agent] server link lost (${why}); trying again in 5 s`);
     setTimeout(() => connectToServer(key), 5000);
   };
-  const req = (target.protocol === 'https:' ? https : http).request(target, {
+  const options = {
     headers: { connection: 'Upgrade', upgrade: 'websocket', 'sec-websocket-version': '13', 'sec-websocket-key': wsKey, 'x-agent-key': key },
-  });
+  };
+  // An office certificate is signed by nobody a PC has heard of, so name it
+  // here. There is no switch to skip the check: an agent that accepts any
+  // certificate is an agent whose weights anyone on the network can rewrite.
+  if (target.protocol === 'https:' && CONF.caFile) options.ca = fs.readFileSync(CONF.caFile);
+  const req = (target.protocol === 'https:' ? https : http).request(target, options);
   req.on('upgrade', (res, socket, head) => {
     if (res.headers['sec-websocket-accept'] !== acceptKey(wsKey)) { socket.destroy(); return again('wrong answer'); }
     console.log(`[agent] connected to ${target.origin}`);

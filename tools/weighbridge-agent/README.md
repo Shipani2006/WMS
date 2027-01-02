@@ -109,6 +109,26 @@ Photos are taken when the weight is read — the moment the lorry is on the
 bridge — and are attached to the bill when it is saved. Shots from an entry
 that was abandoned are swept after `WEIGHBRIDGE_PHOTO_ORPHAN_HOURS` (24).
 
+## https
+
+The server's address is `https://...` on a real install, and the certificate on an office
+network is self-signed, so the agent has to be told to trust it. Copy `server/certs/server.crt`
+from the server PC and name it:
+
+    node agent.js --serial COM3 --baud 9600 --server https://wms.claritas.local \
+                  --key-file key.txt --ca-file server.crt
+
+Without `--ca-file` the link fails with `DEPTH_ZERO_SELF_SIGNED_CERT`. There is no switch to
+skip the check, on purpose: an agent that trusts any certificate is an agent whose weights
+anyone on the network can rewrite.
+
+If the server calls the agent instead (the older `WEIGHBRIDGE_AGENTS` arrangement), this agent
+can serve https on its own port with `--tls-key` and `--tls-cert`, and the server PC needs
+`NODE_EXTRA_CA_CERTS` pointing at the agent's certificate. The agent dialling out is simpler.
+
+Cameras usually speak plain http. Keep them on a segment the office cannot reach, and give
+them a password used nowhere else.
+
 ## Endpoints
 
 ```

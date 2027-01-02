@@ -27,8 +27,46 @@ Write `@` in a camera password as `%40`. Never commit keys or camera passwords.
 
 ## https
 
-Put the server behind a reverse proxy with a certificate and allow WebSocket upgrades on
-`/api/weighbridge/agent`. For nginx:
+Without it, every password, token and camera snapshot crosses the office network in the
+clear. There are two ways to get it; pick one.
+
+### A. The server holds the certificate (simplest, no extra software)
+
+On an office network there is no public name for Let's Encrypt to answer for, so the
+certificate is self-signed. Make one on the server PC:
+
+    cd server
+    npm run cert:make
+
+It writes `certs/server.key` and `certs/server.crt`, valid 825 days, naming `localhost`,
+this PC's name and its LAN addresses. Add other names with `--host`:
+
+    npm run cert:make -- --host wms.claritas.local --host 192.168.1.5
+
+Put the two lines it prints into `server/.env`, and point `CLIENT_URL` at the https
+address:
+
+    HTTPS_KEY_FILE=certs/server.key
+    HTTPS_CERT_FILE=certs/server.crt
+    CLIENT_URL=https://wms.claritas.local
+    HTTPS_REDIRECT_PORT=5101
+
+`HTTPS_REDIRECT_PORT` is optional: a plain-http port that answers every request with a
+redirect to the https address, so old bookmarks still land in the right place.
+
+Restart the server. It prints the certificate's expiry on every start, and warns for the
+last 30 days — renew with the same command before it runs out, or the weighbridges stop.
+
+**On every PC that opens WMS**, install `server/certs/server.crt` as a trusted root, or the
+browser shows a warning on every visit. On Windows: double-click the file, Install
+Certificate, Local Machine, "Place all certificates in the following store", Trusted Root
+Certification Authorities. The traffic is encrypted either way; this only removes the
+warning.
+
+### B. A reverse proxy holds the certificate
+
+Leave `HTTPS_KEY_FILE` and `HTTPS_CERT_FILE` blank, set `TRUST_PROXY=true`, and allow
+WebSocket upgrades on `/api/weighbridge/agent`. For nginx:
 
     location /api/weighbridge/agent {
         proxy_pass http://127.0.0.1:5100;
@@ -37,6 +75,38 @@ Put the server behind a reverse proxy with a certificate and allow WebSocket upg
         proxy_set_header Connection "upgrade";
         proxy_read_timeout 60s;
     }
+
+    location / {
+        proxy_pass http://127.0.0.1:5100;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+### The weighbridge agents
+
+An agent dials the server, so it has to trust the certificate. Copy `server.crt` to the
+weighbridge PC and name it:
+
+    node agent.js --serial COM3 --baud 9600 --server https://wms.claritas.local \
+                  --key-file key.txt --ca-file server.crt
+
+There is deliberately no switch to skip the check. An agent that accepts any certificate
+is an agent whose weights anyone on the network can rewrite.
+
+`install-autostart.ps1` takes the same arguments, so add `--ca-file` there too.
+
+In the older arrangement, where the server calls the agent instead, the agent can serve
+https itself with `--tls-key` and `--tls-cert`, and the server PC needs
+`NODE_EXTRA_CA_CERTS` pointing at the agent's certificate. The agent dialling out is
+simpler; prefer it.
+
+### Cameras
+
+Most IP cameras only offer http, or https with a certificate of their own. Keep them on a
+network segment the office cannot reach, and never give a camera a password that is used
+anywhere else. If a camera does serve https with its own certificate, start the agent with
+`NODE_EXTRA_CA_CERTS` pointing at it.
 
 ## Photo backup
 

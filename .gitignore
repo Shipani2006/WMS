@@ -37,3 +37,8 @@ server/database/data/*.local.csv
 # and sometimes sensitive; it belongs on the server's disk or a backup, never
 # in the repository.
 server/storage/
+
+# TLS. A private key must never reach a repository.
+server/certs/
+*.key
+*.pem

@@ -10,7 +10,7 @@ if ($Remove) {
 }
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 if (-not (Test-Path (Join-Path $here 'agent-args.txt'))) {
-  Write-Error 'Write the agent options on one line in agent-args.txt first, for example: --serial COM3 --baud 9600 --server https://wms.example --key-file key.txt'
+  Write-Error 'Write the agent options on one line in agent-args.txt first, for example: --serial COM3 --baud 9600 --server https://wms.example --key-file key.txt --ca-file server.crt'
   return
 }
 $action = New-ScheduledTaskAction -Execute (Join-Path $here 'run-agent.cmd') -WorkingDirectory $here

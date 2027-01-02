@@ -8,6 +8,7 @@
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
     "db:backup": "node scripts/backup.js",
+    "cert:make": "node scripts/make-cert.js",
     "db:migrate": "node database/migrate.js",
     "db:seed": "node database/seed.js",
     "db:seed:wms-trans": "node database/seed-wms-trans.js",

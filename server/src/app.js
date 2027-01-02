@@ -10,7 +10,7 @@ import express from 'express';
 import { AppError } from './utils/AppError.js';
 import helmet from 'helmet';
 import morgan from 'morgan';
-import { env, isProduction } from './config/env.js';
+import { env, isHttps, isProduction } from './config/env.js';
 import { errorHandler, notFound } from './middleware/errorHandler.js';
 import auditLogRoutes from './modules/audit-logs/audit-logs.routes.js';
 import apiKeyRoutes from './modules/api-keys/api-keys.routes.js';
@@ -29,8 +29,15 @@ if (process.env.TRUST_PROXY) {
   const v = process.env.TRUST_PROXY;
   app.set('trust proxy', /^\d+$/.test(v) ? Number(v) : v === 'true' ? true : v === 'false' ? false : v);
 }
-// upgrade-insecure-requests would break an office install that is opened over plain http://
-app.use(helmet({ contentSecurityPolicy: { directives: { upgradeInsecureRequests: null, imgSrc: ["'self'", 'data:', 'blob:'] } } }));
+// upgrade-insecure-requests would break an office install opened over plain http://,
+// so it is only asked for once this server, or the proxy in front of it, holds a
+// certificate. HSTS is left on either way: a browser ignores it on a plain-http
+// answer, so it costs nothing there and is in place the moment https is.
+const overTls = isHttps || process.env.TRUST_PROXY === 'true' || Boolean(process.env.TRUST_PROXY && isProduction);
+app.use(helmet({
+  contentSecurityPolicy: { directives: { upgradeInsecureRequests: overTls ? [] : null, imgSrc: ["'self'", 'data:', 'blob:'] } },
+  strictTransportSecurity: { maxAge: 15_552_000, includeSubDomains: true },
+}));
 app.use(cors({ origin: env.clientUrl }));
 app.use(express.json({ limit: '1mb' }));
 // every list of material lines is a list of objects; anything else is refused here, not deep inside a service
