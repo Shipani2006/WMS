@@ -15,6 +15,9 @@ blob-report/
 .env.*
 !.env.example
 
+# Database backups hold real data. Never commit.
+backups/
+
 # Logs and OS files
 *.log
 npm-debug.log*
@@ -25,3 +28,17 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 .idea/
+
+# Local-only data files (real credentials etc.). Never commit.
+server/database/data/*.local.json
+server/database/data/*.local.csv
+
+# Vehicle photos from the weighbridge cameras. Operational data, often large
+# and sometimes sensitive; it belongs on the server's disk or a backup, never
+# in the repository.
+server/storage/
+
+# TLS. A private key must never reach a repository.
+server/certs/
+*.key
+*.pem

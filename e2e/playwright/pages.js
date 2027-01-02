@@ -1,0 +1,17 @@
+export const PAGES = [
+  '/dashboard',
+  '/wms-trans/setting/wms-configuration', '/wms-trans/setting/user-master',
+  '/wms-trans/masters/business-partner', '/wms-trans/masters/material-rate-update', '/wms-trans/masters/refresh',
+  '/wms-trans/masters/update-bill-status', '/wms-trans/masters/update-bill-no', '/wms-trans/masters/group-master',
+  '/wms-trans/masters/group-item-mapping', '/wms-trans/masters/bale-user-mapping', '/wms-trans/masters/net-entry-mapping',
+  '/wms-trans/reports/summary', '/wms-trans/reports/detail', '/wms-trans/reports/vehicle-transaction',
+  '/wms-trans/reports/stock-report', '/wms-trans/reports/bale-conversion-report', '/wms-trans/reports/partywise-purchase-report',
+  '/wms-trans/reports/bale-transaction-report', '/wms-trans/reports/delete-bale', '/wms-trans/reports/activity-log-report',
+  '/wms-trans/print/purchase/image-sorting-bill', '/wms-trans/print/purchase/blank-sorting-bill',
+  '/wms-trans/print/purchase/weighment-slip', '/wms-trans/print/purchase/invoice-slip',
+  '/wms-trans/print/sales/weighment-slip', '/wms-trans/print/sales/detail-invoice-slip',
+  '/wms-trans/load-sheet/entry', '/wms-trans/load-sheet/report',
+  '/wms-trans/van/purchase-order', '/wms-trans/van/sheet-entry', '/wms-trans/van/detail-report', '/wms-trans/van/monthly-summary-report',
+  '/wms-trans/stock-available-for-sale/loose-items', '/wms-trans/stock-available-for-sale/bale-items',
+  '/wms',
+];

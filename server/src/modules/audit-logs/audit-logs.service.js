@@ -74,7 +74,7 @@ export async function recordAudit({
           old_values, new_values, ip_address, user_agent)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        actor.id || null,
+        typeof actor.id === 'number' ? actor.id : null,
         cut(actor.name || actor.username, 120),
         cut(actor.role, 30),
         cut(module, 40),

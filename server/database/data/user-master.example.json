@@ -1,0 +1,4 @@
+[
+  { "userName": "Hoadmin", "location": "Kundrathur", "password": "change-me-1", "status": "Active" },
+  { "userName": "Example", "location": "Coimbatore", "password": "change-me-2", "status": "Inactive" }
+]

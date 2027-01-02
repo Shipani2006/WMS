@@ -1,25 +1,106 @@
+/*
+ * Page title block.
+ *
+ * Every screen opens the same way in the same place, so moving from tab to tab
+ * never moves the heading: the group's mark, the trail it sits under, the
+ * title, then one line saying what the page is for. A rule that fades out to
+ * the right closes the block off from the filters and tables below it.
+ */
 .page-header {
+  --ph-tint: var(--color-primary);
+  --ph-wash: var(--color-primary-soft);
+
   display: flex;
-  align-items: flex-start;
+  align-items: flex-end;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: var(--space-4);
+  position: relative;
   margin-bottom: var(--space-6);
+  padding-bottom: var(--space-4);
+}
+
+/* A hairline that carries the section's colour, then fades away. */
+.page-header::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: linear-gradient(
+    to right,
+    color-mix(in srgb, var(--ph-tint) 55%, transparent) 0,
+    var(--color-border) 180px,
+    color-mix(in srgb, var(--color-border) 35%, transparent) 100%
+  );
+}
+
+.page-header__main {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+/* The group's mark: a quiet tile, not a button. */
+.page-header__mark {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 42px;
+  height: 42px;
+  margin-top: 2px;
+  border-radius: var(--radius-md);
+  background: var(--ph-wash);
+  color: var(--ph-tint);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ph-tint) 16%, transparent);
 }
 
 .page-header__text {
   min-width: 0;
 }
 
-.page-header__title {
-  font-size: var(--font-size-2xl);
-  font-weight: var(--font-weight-bold);
-  color: var(--color-text);
+/* Where the page sits, read as a trail the way the sidebar nests it. */
+.page-header__eyebrow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 0 0 var(--space-1);
+  color: var(--ph-tint);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.08em;
+  line-height: 1.4;
+  text-transform: uppercase;
 }
 
+.page-header__sep {
+  margin: 0 var(--space-2);
+  font-style: normal;
+  font-weight: var(--font-weight-normal);
+  opacity: 0.45;
+}
+
+/* The title: the largest text on the page, nothing else competes with it. */
+.page-header__title {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--font-size-3xl);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: -0.021em;
+  line-height: var(--line-height-tight);
+  overflow-wrap: break-word;
+}
+
+/* One line of plain English. Held to a readable measure so it never runs the
+   full width of a wide report screen. */
 .page-header__subtitle {
-  margin-top: var(--space-1);
+  max-width: 68ch;
+  margin: var(--space-2) 0 0;
   color: var(--color-text-muted);
+  font-size: var(--font-size-md);
+  line-height: var(--line-height-base);
 }
 
 .page-header__actions {
@@ -27,10 +108,28 @@
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-2);
+  padding-bottom: var(--space-1);
 }
 
+/* One tint per sidebar group. They sit at the same weight as each other, so no
+   screen shouts louder than the rest. */
+.page-header--slate  { --ph-tint: #4a5568; --ph-wash: #eef1f6; }
+.page-header--violet { --ph-tint: #6d46c8; --ph-wash: #f1ecfb; }
+.page-header--blue   { --ph-tint: #1f6fd0; --ph-wash: #e8f1fd; }
+.page-header--green  { --ph-tint: #1c7a55; --ph-wash: #e5f4ed; }
+.page-header--amber  { --ph-tint: #9a6410; --ph-wash: #fbf0dd; }
+.page-header--teal   { --ph-tint: #11707a; --ph-wash: #e2f2f4; }
+.page-header--rose   { --ph-tint: #b03a5b; --ph-wash: #fbe9ee; }
+.page-header--indigo { --ph-tint: #3b4ba8; --ph-wash: #eaedfa; }
+
 @media (max-width: 767px) {
-  .page-header__title {
-    font-size: var(--font-size-xl);
+  .page-header {
+    align-items: flex-start;
+    margin-bottom: var(--space-5);
   }
+  .page-header__main { gap: var(--space-3); }
+  .page-header__mark { width: 36px; height: 36px; border-radius: var(--radius-sm); }
+  .page-header__mark svg { width: 17px; height: 17px; }
+  .page-header__title { font-size: var(--font-size-2xl); }
+  .page-header__subtitle { font-size: var(--font-size-sm); }
 }

@@ -17,7 +17,14 @@ export const authService = {
     return data.data.user;
   },
 
+  async changePassword(currentPassword, newPassword) {
+    await api.post('/auth/change-password', { currentPassword, newPassword });
+  },
+
   logout() {
+    // Ask the server to cancel this token too (best effort: signing out here must work even if the server is unreachable).
+    const token = tokenStorage.get();
+    if (token) api.post('/auth/logout', null, { headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
     tokenStorage.clear();
   },
 

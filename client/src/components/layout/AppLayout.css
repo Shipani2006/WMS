@@ -48,3 +48,9 @@
     opacity: 0;
   }
 }
+
+/* a page that fills the window edge to edge; repeated class so it beats the padding of the media queries */
+.app-layout__content.app-layout__content--full {
+  max-width: none;
+  padding: 0;
+}

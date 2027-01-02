@@ -1,0 +1,686 @@
+/* WMS module styles. Owned by the WMS developer. Look follows the weighbridge desktop app. */
+
+/* ---- Top tabs (WEIGHMENT button) / home ---- */
+.wms-tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+.wms-tabs__btn { display: inline-flex; align-items: center; gap: 6px; padding: 10px 18px; border: 0; border-radius: 2px; background: #2a2a2e; color: #fff; font: inherit; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; font-size: 12px; cursor: pointer; }
+.wms-tabs__btn.is-active { background: #1d4fa0; }
+.wms-tabs__btn--ghost { background: #1d4fa0; }
+.wms-home { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 32px 0; text-align: center; }
+.wms-home h2 { font-size: var(--font-size-md); font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; margin: 0; }
+.wms-home__art { width: min(360px, 90%); height: auto; }
+.wms-wb__btn { border: 0; border-radius: 2px; padding: 8px 16px; font: inherit; font-weight: 600; color: #fff; cursor: pointer; }
+.wms-wb__btn--blue { background: #2b7bd6; }
+
+/* ---- Weighment Entry (classic layout) ---- */
+.wbc { background: #f6f1ea; border: 1px solid #ddd5c8; padding: 14px; display: flex; flex-direction: column; gap: 12px; font-size: 13px; color: #222; }
+.wbc__crumb { font-weight: 700; font-size: 15px; }
+.wbc__msg { padding: 6px 10px; font-size: 13px; }
+.wbc__msg--error { background: #fde2e2; color: #8e1b1b; }
+.wbc__msg--ok { background: #dcf3e1; color: #17612c; }
+
+.wbc__grid { display: grid; grid-template-columns: minmax(300px, 0.95fr) minmax(360px, 1.15fr) minmax(320px, 1fr); gap: 12px; align-items: start; }
+@media (max-width: 1250px) { .wbc__grid { grid-template-columns: minmax(0, 1fr); } .wbc__grid > * { min-width: 0; } }
+
+.wbc__panel { border: 1px solid #cfc6b8; background: #faf7f2; padding: 10px 12px; margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.wbc__panel legend, .wbc__legend { font-size: 12px; font-weight: 600; color: #444; padding: 0 4px; }
+.wbc__row { display: grid; grid-template-columns: 130px minmax(0, 1fr); align-items: center; gap: 8px; }
+.wbc__row label { text-align: right; color: #333; }
+.wbc input, .wbc select, .wbc textarea { width: 100%; min-width: 0; padding: 5px 6px; border: 1px solid #b9b2a6; border-radius: 0; background: #fff; font: inherit; color: #111; }
+.wbc input[readonly] { background: #e9e5de; }
+.wbc select:disabled, .wbc input:disabled, .wbc textarea:disabled { background: #e9e5de; }
+.wbc__vehicle { display: flex; gap: 4px; }
+.wbc__vehicle button { border: 0; background: transparent; cursor: pointer; padding: 0 4px; color: #111; }
+.wbc__big { display: block; text-align: right; font-size: 26px; line-height: 1.2; padding: 2px 10px; border: 1px solid #b9b2a6; background: #e9e5de; color: #1f7a2e; font-variant-numeric: tabular-nums; }
+
+.wbc__btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.wbc__btn { border: 0; border-radius: 2px; padding: 8px 18px; font: inherit; font-weight: 600; font-size: 12px; color: #fff; cursor: pointer; }
+.wbc__btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.wbc__btn--blue { background: #2b7bd6; }
+.wbc__btn--green { background: #2e9e48; }
+.wbc__btn--red { background: #d6293a; }
+.wbc__btn--sm { padding: 4px 12px; }
+.wbc__link { background: none; border: 0; color: #c1272d; cursor: pointer; font: inherit; }
+
+.wbc__billgrid { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 10px; }
+@media (max-width: 700px) { .wbc__billgrid { grid-template-columns: 1fr; } }
+.wbc__billfields { display: flex; flex-direction: column; gap: 8px; }
+.wbc__cams { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 70px; gap: 6px; align-content: start; }
+.wbc__cam { border: 1px solid #b9b2a6; background: #fff; }
+
+.wbc__searchhead { display: flex; justify-content: space-between; align-items: center; }
+.wbc__tablewrap { overflow: auto; max-height: 260px; border: 1px solid #cfc6b8; background: #fff; }
+.wbc__details .wbc__tablewrap { max-height: 240px; min-height: 200px; }
+.wbc__table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.wbc__table th { position: sticky; top: 0; background: #ece6db; text-align: left; padding: 5px 8px; white-space: nowrap; border-bottom: 1px solid #cfc6b8; }
+.wbc__table td { padding: 4px 8px; border-top: 1px solid #eee7da; white-space: nowrap; }
+.wbc__table td input { width: 84px; padding: 2px 5px; }
+.wbc__search tbody tr { cursor: pointer; }
+.wbc__table tbody tr:hover td { background: #f3eee5; }
+.wbc__table tr.is-active td { background: #cfe0f7; }
+.wbc__empty { text-align: center; color: #777; padding: 14px !important; }
+.wbc__remarks { display: grid; grid-template-columns: 70px minmax(0, 1fr); align-items: start; gap: 8px; }
+.wbc__remarks textarea { min-height: 60px; resize: vertical; }
+
+.wbc__keys { display: flex; flex-wrap: wrap; gap: 4px 18px; background: #1d3d73; padding: 6px 10px; }
+.wbc__keys button { background: none; border: 0; color: #ffe27a; font: inherit; font-size: 11px; cursor: pointer; padding: 0; }
+.wbc__keys button:hover { text-decoration: underline; }
+
+.wbc__modal { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); display: flex; align-items: center; justify-content: center; z-index: 50; }
+.wbc__modalbox { background: #faf7f2; border: 1px solid #b9b2a6; padding: 18px; width: min(460px, 92vw); display: flex; flex-direction: column; gap: 10px; }
+.wbc__modalbox h3 { margin: 0; font-size: 15px; }
+.wbc__modalbox p { margin: 0; color: #555; }
+
+/* ---- Print (slip / invoice) ---- */
+.wms-print { display: none; }
+@media print {
+  body.wms-printing * { visibility: hidden; }
+  body.wms-printing .wms-print, body.wms-printing .wms-print * { visibility: visible; }
+  body.wms-printing .wms-print { display: block; position: absolute; left: 0; top: 0; width: 100%; padding: 24px; color: #000; background: #fff; font-size: 13px; }
+  .wms-print h2 { margin: 0; } .wms-print__sub { margin: 2px 0 12px; }
+  .wms-print table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+  .wms-print th, .wms-print td { border: 1px solid #444; padding: 4px 8px; text-align: left; }
+}
+
+/* ---- WEIGHMENT dropdown menu ---- */
+.wms-menu { position: relative; }
+.wms-menu__list { position: absolute; top: 100%; left: 0; z-index: 30; list-style: none; margin: 2px 0 0; padding: 2px; min-width: 190px; background: #fff; border: 1px solid #9aa3b5; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2); }
+.wms-menu__list button { width: 100%; text-align: left; border: 0; background: transparent; padding: 5px 10px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; color: #111; }
+.wms-menu__list button:hover, .wms-menu__list button.is-on { background: #2b7bd6; color: #fff; }
+
+/* ---- Sales Order To Sales screen ---- */
+.wbc__grid--so { grid-template-columns: minmax(300px, 1fr) minmax(280px, 0.9fr) minmax(200px, 0.6fr) minmax(280px, 1fr);
+  /* the four panels read as one band, as in the old software: same top, same
+     bottom, whatever each one holds. The shared grid starts them at the top
+     instead, which left them ragged. */
+  align-items: stretch; }
+.wbc__grid--so > * { height: 100%; }
+/* the table inside a panel takes the slack, so the panels end level and
+   Remarks still sits at the foot of the Search panel */
+.wbc__grid--so .wbc__tablewrap { flex: 1 1 auto; min-height: 90px; }
+.wbc__grid--so .wbc__tablewrap--tall { min-height: 90px; }
+@media (max-width: 1350px) { .wbc__grid--so { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+@media (max-width: 800px) { .wbc__grid--so { grid-template-columns: minmax(0, 1fr); } }
+.wbc__btn--lime { background: #8dc63f; }
+.wbc__btn--navy { background: #1d4fa0; }
+.wbc__tablewrap--tall { min-height: 260px; }
+.wbc__link:disabled { color: #999; cursor: not-allowed; }
+.wbc__link--blue { color: #1d4fa0; }
+.wbc__btn--darkgreen { background: #1f7a3a; }
+
+/* ---- Sheet screens (Load Sheet, Van, Stock) ---- */
+.wsx__filters { flex-direction: row; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.wsx__field { display: flex; flex-direction: column; gap: 3px; font-size: 12px; min-width: 150px; }
+.wsx__field label { font-weight: 600; color: #444; }
+.wsx__field input, .wsx__field select { padding: 5px 7px; border: 1px solid #b9b2a6; background: #fff; font: inherit; }
+.wsx__field input[readonly] { background: #efeae0; }
+.wsx__field input[type=checkbox] { width: 18px; height: 18px; align-self: flex-start; }
+.wsx__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 14px; }
+.wsx__title { font-weight: 700; font-size: 13px; }
+.wsx__tools, .wsx__pager { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 12px; margin: 4px 0; }
+.wsx__wrap { max-height: 56vh; overflow: auto; }
+.wsx__table tfoot th { position: sticky; bottom: 0; background: #ece6db; border-top: 2px solid #cfc6b8; }
+.wbc__link--blue { color: #1d4fa0; }
+.wsx__req { color: #c62828; margin-left: 2px; }
+.wsx__inline { display: flex; align-items: center; gap: 6px; }
+.wsx__inline input[type=checkbox] { width: 16px; height: 16px; }
+.wsx__inline select, .wsx__inline input:not([type=checkbox]) { flex: 1; min-width: 0; }
+.wsx__checks { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 4px 0; }
+.wsx__checks label { display: flex; align-items: center; gap: 4px; font-weight: 400; }
+.wsx__fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.wsx__rowhead { display: flex; justify-content: space-between; align-items: center; }
+.wsx__grid--gap { margin-top: 4px; }
+.wsx__overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); display: flex; align-items: center; justify-content: center; z-index: 60; padding: 12px; }
+.wsx__dialog { background: #faf7f2; border: 1px solid #b9b2a6; padding: 14px; width: min(720px, 100%); max-height: 90vh; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
+.wsx__field textarea { padding: 5px 7px; border: 1px solid #b9b2a6; font: inherit; background: #fff; }
+.wsx__rephead { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.wsx__sub td { font-weight: 700; background: #f3eee5; }
+.wsx__field select[multiple] { min-width: 210px; }
+@media print { .wms-print__page { page-break-after: always; } .wms-print__page:last-child { page-break-after: auto; } }
+.wsx__ms { position: relative; min-width: 200px; }
+.wsx__ms-btn { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid #c9c2b4; border-radius: 4px; background: #fff; font: inherit; cursor: pointer; text-align: left; }
+.wsx__ms-btn--empty span:first-child { color: #8a8478; }
+.wsx__ms-pop { position: absolute; z-index: 30; top: 100%; left: 0; min-width: 100%; margin-top: 2px; background: #fff; border: 1px solid #c9c2b4; border-radius: 4px; box-shadow: 0 6px 18px rgba(0,0,0,.18); }
+.wsx__ms-search { width: calc(100% - 12px); margin: 6px; padding: 5px 8px; border: 1px solid #c9c2b4; border-radius: 3px; }
+.wsx__ms-pop ul { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow: auto; }
+.wsx__ms-pop li label { display: flex; gap: 8px; align-items: center; padding: 6px 10px; cursor: pointer; white-space: nowrap; }
+.wsx__ms-pop li:hover, .wsx__ms-pop li.is-on { background: #e8eefc; }
+.wsx__ms-none { padding: 6px 10px; color: #8a8478; }
+.wsx__err { color: #c62828; font-size: 13px; margin-top: 4px; }
+.wsx__wrap table.wbc__table td, .wsx__wrap table.wbc__table th { border: 1px solid #555; }
+.wsx__merged { vertical-align: top; font-weight: 600; } .wsx__center { vertical-align: middle; text-align: center; }
+
+/* =====================================================================
+   Shared look - same theme tokens / components as the rest of the app
+   (ui-kit Card, Input, Select, Button, PageHeader and DataTable styles).
+   Later rules win, so this block re-skins every screen above.
+   ===================================================================== */
+.wbc { background: transparent; border: 0; padding: 0; gap: var(--space-4); font-size: var(--font-size-md); color: var(--color-text); }
+.wbc__crumb { font-size: var(--font-size-2xl); font-weight: var(--font-weight-bold); color: var(--color-text); line-height: var(--line-height-tight); margin-bottom: var(--space-2); }
+.wbc__msg { padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); font-size: var(--font-size-md); font-weight: var(--font-weight-medium); }
+.wbc__msg--error { background: var(--color-danger-soft); color: var(--color-danger-strong); }
+.wbc__msg--ok { background: var(--color-success-soft); color: var(--color-success-strong); }
+
+/* cards */
+.wbc__panel { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); padding: var(--space-5); gap: var(--space-3); }
+.wbc__panel legend, .wbc__legend { font-size: var(--font-size-lg); font-weight: var(--font-weight-semibold); color: var(--color-text); padding: 0 var(--space-1); }
+.wsx__title { font-size: var(--font-size-lg); font-weight: var(--font-weight-semibold); color: var(--color-text); }
+.wbc__row label, .wsx__field label, .wbc__remarks label { font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); color: var(--color-text); }
+
+/* inputs / selects */
+.wbc input, .wbc select, .wbc textarea, .wsx__field input, .wsx__field select, .wsx__field textarea { border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-text); font: inherit; font-size: var(--font-size-md); padding: 0 var(--space-3); transition: border-color var(--transition-fast), box-shadow var(--transition-fast); }
+.wbc input:not([type=checkbox]):not([type=radio]), .wbc select, .wsx__field input:not([type=checkbox]), .wsx__field select { height: var(--control-height-md); }
+.wbc textarea, .wsx__field textarea { padding: var(--space-2) var(--space-3); }
+.wbc input:hover, .wbc select:hover, .wbc textarea:hover { border-color: var(--color-text-muted); }
+.wbc input:focus, .wbc select:focus, .wbc textarea:focus { outline: none; border-color: var(--color-primary); box-shadow: 0 0 0 3px var(--color-focus-ring); }
+.wbc input[readonly], .wsx__field input[readonly], .wbc select:disabled, .wbc input:disabled, .wbc textarea:disabled { background: var(--color-neutral-soft); color: var(--color-neutral-strong); }
+.wbc__table td input, .wsx__table td input { height: var(--control-height-sm) !important; padding: 0 var(--space-2); }
+.wbc__big { border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-neutral-soft); color: var(--color-success); }
+.wbc__cam { border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+.wsx__req { color: var(--color-danger); }
+.wsx__err { color: var(--color-danger); font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); }
+
+/* buttons */
+.wbc__btn, .wms-wb__btn, .wms-tabs__btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); height: var(--control-height-md); padding: 0 var(--space-4); border: 1px solid transparent; border-radius: var(--radius-sm); font-size: var(--font-size-md); font-weight: var(--font-weight-semibold); letter-spacing: 0; text-transform: none; color: var(--color-on-primary); transition: background-color var(--transition-fast); }
+.wbc__btn--sm { height: var(--control-height-sm); padding: 0 var(--space-3); font-size: var(--font-size-sm); }
+.wbc__btn--blue, .wbc__btn--navy, .wms-wb__btn--blue, .wms-tabs__btn--ghost, .wms-tabs__btn.is-active { background: var(--color-primary); }
+.wbc__btn--blue:hover:not(:disabled), .wbc__btn--navy:hover:not(:disabled), .wms-wb__btn--blue:hover, .wms-tabs__btn--ghost:hover { background: var(--color-primary-hover); }
+.wbc__btn--green, .wbc__btn--lime, .wbc__btn--darkgreen { background: var(--color-success); }
+.wbc__btn--green:hover:not(:disabled), .wbc__btn--lime:hover:not(:disabled), .wbc__btn--darkgreen:hover:not(:disabled) { background: var(--color-success-strong); }
+.wbc__btn--red { background: var(--color-danger); }
+.wbc__btn--red:hover:not(:disabled) { background: var(--color-danger-hover); }
+.wms-tabs__btn { background: var(--color-secondary); }
+.wms-tabs__btn:hover { background: var(--color-secondary-light); }
+.wbc__btn:focus-visible, .wms-tabs__btn:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.wbc__link { color: var(--color-danger); font-weight: var(--font-weight-semibold); }
+.wbc__link--blue { color: var(--color-primary); }
+.wbc__keys { background: var(--color-secondary); border-radius: var(--radius-md); }
+.wbc__keys button { color: var(--color-on-secondary-muted); }
+.wbc__keys button:hover { color: var(--color-on-secondary); }
+
+/* tables (same as DataTable) */
+.wbc__tablewrap { border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); }
+.wbc__table { font-size: var(--font-size-md); }
+.wbc__table th { background: var(--color-neutral-soft); color: var(--color-text); font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--color-border); }
+.wbc__table td { padding: var(--space-2) var(--space-4); border-top: 1px solid var(--color-border); }
+.wbc__table tbody tr:hover td { background: var(--color-hover); }
+.wbc__table tr.is-active td { background: var(--color-primary-soft); }
+.wbc__empty { color: var(--color-text-muted); }
+.wsx__wrap { border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+.wsx__wrap table.wbc__table td, .wsx__wrap table.wbc__table th { border: 1px solid var(--color-border); }
+.wsx__table tfoot th { background: var(--color-neutral-soft); border-top: 2px solid var(--color-border); }
+.wsx__sub td { background: var(--color-neutral-soft); }
+.wsx__tools, .wsx__pager { font-size: var(--font-size-sm); color: var(--color-text-muted); }
+.wsx__tools input, .wsx__tools select { height: 34px; border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 0 var(--space-3); font: inherit; background: var(--color-surface); color: var(--color-text); }
+
+/* dialogs, menus, multi-select */
+.wbc__modal, .wsx__overlay { background: var(--color-overlay); }
+.wbc__modalbox, .wsx__dialog { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); padding: var(--space-5); }
+.wbc__modalbox p { color: var(--color-text-muted); }
+.wms-menu__list { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); box-shadow: var(--shadow-md); padding: var(--space-1); }
+.wms-menu__list button { color: var(--color-text); font-size: var(--font-size-sm); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-3); }
+.wms-menu__list button:hover, .wms-menu__list button.is-on { background: var(--color-primary); color: var(--color-on-primary); }
+.wsx__ms-btn { height: var(--control-height-md); padding: 0 var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-text); font-size: var(--font-size-md); }
+.wsx__ms-btn:hover { border-color: var(--color-text-muted); }
+.wsx__ms-btn--empty span:first-child, .wsx__ms-none { color: var(--color-text-muted); }
+.wsx__ms-pop { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); box-shadow: var(--shadow-md); }
+.wsx__ms-search { border: 1px solid var(--color-border); border-radius: var(--radius-sm); }
+.wsx__ms-pop li:hover, .wsx__ms-pop li.is-on { background: var(--color-primary-soft); }
+.wms-home h2 { color: var(--color-text); }
+.wsx__tools label { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
+.wsx__tools input[type=search] { min-width: 220px; }
+.wsx__pager button { min-width: 34px; height: 34px; padding: 0 var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-text); font: inherit; cursor: pointer; }
+.wsx__pager button:hover:not(:disabled) { background: var(--color-hover); }
+.wsx__pager button:disabled { color: var(--color-text-muted); cursor: not-allowed; }
+
+/* filter bar of the sheet screens (Stock, Load Sheet, Van): the row of choices
+   that opens every report, so it reads as a toolbar rather than a loose form */
+.wsx__filters { position: relative; align-items: end; gap: var(--space-3) var(--space-4); padding: var(--space-4) var(--space-5); background: linear-gradient(var(--color-neutral-soft), var(--color-surface) 70%); }
+.wsx__filters::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 3px; border-radius: var(--radius-lg) 0 0 var(--radius-lg); background: var(--color-primary); opacity: .5; }
+.wsx__filters .wsx__field { min-width: 168px; gap: var(--space-1); }
+.wsx__filters .wsx__field label { font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); letter-spacing: .03em; text-transform: uppercase; color: var(--color-text-muted); }
+/* the buttons close the row, away from the choices they act on */
+.wsx__filters .wbc__btns { margin: 0 0 0 auto; gap: var(--space-2); }
+@media (max-width: 767px) { .wsx__filters .wbc__btns { margin-left: 0; width: 100%; } }
+
+/* A second button next to the main one: present, but not competing with it.
+   The outline is an inset shadow, not a border, so this button keeps exactly
+   the height of the solid ones beside it. */
+.wbc__btn--ghost { background: var(--color-surface); border: 0; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-text) 26%, transparent); color: var(--color-text); }
+.wbc__btn--ghost:hover:not(:disabled) { background: var(--color-hover); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-text) 45%, transparent); }
+
+/* =====================================================================
+   WMS tab: weighbridge desktop look (white, flat, small controls).
+   Everything is scoped to .deskapp, so WMS Trans screens keep the shared theme above.
+   .deskapp.deskapp raises the specificity so these rules beat the shared block.
+   ===================================================================== */
+.deskapp { display: flex; flex-direction: column; background: #fff; border: 1px solid #3a3a3a; font-family: Tahoma, 'Segoe UI', Arial, sans-serif; font-size: 12px; color: #222; min-height: 100vh; }
+.deskapp__title { background: #333; color: #fff; font-weight: 700; font-size: 12px; padding: 3px 6px; }
+.deskapp__bar { display: flex; align-items: center; gap: 10px; background: #e8e8e8; border-bottom: 1px solid #d4d4d4; padding: 4px 8px; min-height: 54px; position: relative; }
+.deskapp__menu { position: relative; }
+.deskapp__tool { display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 2px; width: 95px; height: 36px; padding: 3px 5px; border: 0; border-radius: 0; font: inherit; font-size: 9px; font-weight: 700; letter-spacing: 0; color: #fff; cursor: pointer; }
+.deskapp__tool svg { width: 16px; height: 16px; }
+.deskapp__tool--weigh { background: #707b86; }
+.deskapp__tool--weigh:hover, .deskapp__tool--weigh.is-open { background: #b4dcea; color: #111; }
+.deskapp__tool--home { background: #4a5560; }
+.deskapp__tool--home:hover { background: #39424b; }
+.deskapp__tool--out { background: #0b78c9; }
+.deskapp__tool--out:hover { background: #0a68ad; }
+.deskapp__welcome { flex: 1; text-align: center; font-family: 'Times New Roman', serif; font-size: 14px; color: #000; }
+.deskapp__logo { display: flex; flex-direction: column; align-items: flex-end; line-height: 1; font-family: Arial, sans-serif; color: #555; padding-right: 4px; }
+.deskapp__logo b { font-size: 18px; color: #333; letter-spacing: 1px; }
+.deskapp__logo span { font-size: 8px; letter-spacing: 1.5px; margin-top: 2px; }
+.deskapp__list { position: absolute; z-index: 40; top: 100%; left: 0; list-style: none; margin: 1px 0 0; padding: 3px 0; min-width: 150px; background: #fff; border: 1px solid #b8b8b8; box-shadow: 2px 3px 6px rgba(0, 0, 0, 0.3); }
+.deskapp__list button { display: block; width: 100%; text-align: left; border: 1px solid transparent; background: transparent; padding: 3px 14px; font: inherit; font-size: 11px; font-weight: 700; color: #111; cursor: pointer; }
+.deskapp__list button:hover, .deskapp__list button.is-on { background: #c9def2; border-color: #7aaee0; }
+.deskapp__body { flex: 1; padding: 4px 6px 8px; background: #fff; }
+.deskapp__keys { display: grid; grid-template-rows: repeat(2, auto); grid-auto-flow: column; grid-auto-columns: max-content; gap: 3px 16px; background: #333; color: #ffec00; font-size: 10.5px; font-weight: 700; padding: 5px 6px; }
+.deskapp .wms-home { padding: 40px 0; gap: 18px; }
+
+/* ---- layout and panels ---- */
+.deskapp.deskapp .wbc { gap: 6px; font-size: 12px; color: #222; }
+.deskapp.deskapp .wbc__crumb { font-family: 'Times New Roman', serif; font-size: 13px; font-weight: 700; color: #222; margin: 2px 0 2px; line-height: 1.2; }
+.deskapp.deskapp .wbc__grid { grid-template-columns: minmax(260px, 0.9fr) minmax(340px, 1.15fr) minmax(320px, 1.4fr); gap: 6px; }
+.deskapp.deskapp .wbc__panel { background: #fff; border: 1px solid #c9c9c9; border-radius: 2px; box-shadow: none; padding: 4px 8px 8px; gap: 6px; }
+.deskapp.deskapp .wbc__panel legend, .deskapp.deskapp .wbc__legend { font-size: 10.5px; font-weight: 400; color: #555; padding: 0 2px; }
+.deskapp.deskapp .wbc__details { background: #fff; }
+.deskapp.deskapp .wbc__row { grid-template-columns: 105px minmax(0, 1fr); gap: 6px; }
+.deskapp.deskapp .wbc__row label, .deskapp.deskapp .wbc__remarks label { font-size: 11px; font-weight: 400; color: #666; text-align: right; }
+.deskapp.deskapp .wbc__msg { border-radius: 0; font-size: 12px; font-weight: 400; padding: 4px 8px; }
+
+/* ---- controls ---- */
+.deskapp.deskapp .wbc input, .deskapp.deskapp .wbc select, .deskapp.deskapp .wbc textarea { border: 1px solid #a9a9a9; border-radius: 0; background: #fff; box-shadow: none; color: #111; font-size: 11.5px; padding: 0 4px; }
+.deskapp.deskapp .wbc input:not([type=checkbox]):not([type=radio]), .deskapp.deskapp .wbc select { height: 21px; }
+.deskapp.deskapp .wbc textarea { padding: 2px 4px; }
+.deskapp.deskapp .wbc input:focus, .deskapp.deskapp .wbc select:focus, .deskapp.deskapp .wbc textarea:focus { border-color: #2b7bd6; box-shadow: none; outline: none; }
+.deskapp.deskapp .wbc input[readonly], .deskapp.deskapp .wbc select:disabled, .deskapp.deskapp .wbc input:disabled, .deskapp.deskapp .wbc textarea:disabled { background: #efefef; color: #8a8a8a; border-color: #c4c4c4; }
+.deskapp.deskapp .wbc__vehicle button { color: #111; }
+.deskapp.deskapp .wbc__big { display: block; height: 38px; padding: 0 8px; border: 1px solid #8a8a8a; border-radius: 0; background: #fff; color: #17a017; font-size: 24px; line-height: 36px; text-align: right; font-variant-numeric: tabular-nums; }
+.deskapp.deskapp .wbc__bill .wbc__big, .deskapp.deskapp .wbc__big--grey { background: #efefef; border-color: #bdbdbd; color: #8c8c8c; }
+.deskapp.deskapp .wbc__cam { border: 1px solid #b5b5b5; border-radius: 0; background: #fff; }
+.deskapp.deskapp .wbc__btns { justify-content: center; gap: 8px; margin-top: 6px; }
+.deskapp.deskapp .wbc__btns--left { justify-content: flex-start; }
+.deskapp.deskapp .wbc__btn { height: 22px; padding: 0 16px; border: 0; border-radius: 0; font-size: 10px; font-weight: 700; color: #fff; text-transform: none; letter-spacing: 0; line-height: 1.05; }
+.deskapp.deskapp .wbc__btn--sm { height: 20px; padding: 0 12px; font-size: 10px; }
+.deskapp.deskapp .wbc__btn--blue, .deskapp.deskapp .wbc__btn--navy { background: #1779e8; }
+.deskapp.deskapp .wbc__btn--blue:hover:not(:disabled), .deskapp.deskapp .wbc__btn--navy:hover:not(:disabled) { background: #0f64c6; }
+.deskapp.deskapp .wbc__btn--green, .deskapp.deskapp .wbc__btn--lime { background: #2fae4d; }
+.deskapp.deskapp .wbc__btn--lime { background: #8fe01a; color: #fff; }
+.deskapp.deskapp .wbc__btn--green:hover:not(:disabled) { background: #238e3c; }
+.deskapp.deskapp .wbc__btn--darkgreen { background: #109a14; }
+.deskapp.deskapp .wbc__btn--red { background: #d42a4b; }
+.deskapp.deskapp .wbc--conv .wbc__btn--red { background: #e30f10; }
+.deskapp.deskapp .wbc__btn--red:hover:not(:disabled) { background: #b81f3d; }
+.deskapp.deskapp .wbc__btn:disabled { opacity: 0.55; }
+.deskapp.deskapp .wbc__btn[class*="wbc__btn--"]:not(.wbc__btn--sm):not(.deskapp__x) { min-width: 62px; }
+.deskapp.deskapp .wbc__link { color: #1c52a8; font-size: 11px; font-weight: 400; }
+.deskapp.deskapp .wbc__link--blue { color: #1c52a8; }
+.deskapp.deskapp .wbc__icon { display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent; padding: 0 3px; color: #222; cursor: pointer; }
+.deskapp.deskapp .wbc__icon:disabled { color: #aaa; cursor: not-allowed; }
+.deskapp.deskapp .wbc__icon:hover:not(:disabled) { color: #c1272d; }
+
+/* ---- searching entry ---- */
+.deskapp .wbc__searchbar { display: flex; gap: 6px; align-items: center; }
+.deskapp.deskapp .wbc__searchbar input { flex: 1; }
+.deskapp .wbc__searchhead { display: none; }
+
+/* ---- grids ---- */
+.deskapp.deskapp .wbc__tablewrap { border: 1px solid #8f8f8f; border-radius: 0; background: #fff; }
+.deskapp.deskapp .wbc__tablewrap--grey { background: #a9a9a9; border: 2px solid #333; }
+.deskapp.deskapp .wbc__tablewrap--tall { min-height: 240px; }
+.deskapp.deskapp .wbc__table { font-size: 11px; }
+.deskapp.deskapp .wbc__table th { background: #fff; color: #111; font-size: 10.5px; font-weight: 700; text-align: center; padding: 2px 6px; border: 1px solid #bdbdbd; }
+.deskapp.deskapp .wbc__table td { padding: 1px 6px; border: 1px solid #e3e3e3; border-top: 1px solid #e3e3e3; background: #fff; }
+.deskapp.deskapp .wbc__table--left th { text-align: left; font-size: 11.5px; }
+.deskapp.deskapp .wbc__tablewrap--grey .wbc__table td { background: #fff; }
+.deskapp.deskapp .wbc__table tbody tr:hover td { background: #eaf1fb; }
+.deskapp.deskapp .wbc__table tr.is-active td { background: #b3c8e6; }
+.deskapp.deskapp .wbc__table td input { height: 18px !important; width: 74px; padding: 0 3px; }
+.deskapp.deskapp .wbc__empty { color: #777; }
+.deskapp.deskapp .wbc__remarks { grid-template-columns: 1fr; gap: 2px; }
+.deskapp.deskapp .wbc__remarks label { text-align: left; font-weight: 700; color: #555; }
+
+/* ---- conversion ---- */
+.deskapp .wbc__convgrid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; align-items: start; }
+.deskapp .wbc__convgrid .wbc__panel { min-height: 215px; }
+.deskapp .wbc__convgrid .wbc__tablewrap { min-height: 150px; }
+@media (max-width: 900px) { .deskapp .wbc__convgrid { grid-template-columns: minmax(0, 1fr); } .deskapp.deskapp .wbc__grid { grid-template-columns: minmax(0, 1fr); } .deskapp.deskapp .wbc__grid > * { min-width: 0; } }
+.deskapp { min-width: 0; overflow-x: auto; }
+.deskapp.deskapp .wbc__grid { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr) minmax(0, 1.3fr); }
+/* Sales has a fourth panel. Without this the three-column rule above wins on
+   specificity and Search drops to a row of its own, which is what made the
+   screen look ragged. */
+.deskapp.deskapp .wbc__grid--so { grid-template-columns: minmax(0, 1fr) minmax(0, 0.95fr) minmax(0, 0.8fr) minmax(0, 1fr); }
+.deskapp.deskapp .wbc__panel { min-width: 0; }
+.deskapp.deskapp .wbc__row { grid-template-columns: 92px minmax(0, 1fr); }
+.deskapp.deskapp .wbc__billgrid { grid-template-columns: minmax(0, 1fr) 128px; }
+
+/* ---- larger text for the WMS tab ---- */
+.deskapp { font-size: 14px; }
+.deskapp__title { font-size: 14px; padding: 4px 8px; }
+.deskapp__tool { width: 112px; height: 42px; font-size: 11px; }
+.deskapp__tool svg { width: 20px; height: 20px; }
+.deskapp__welcome { font-size: 17px; }
+.deskapp__logo b { font-size: 22px; }
+.deskapp__logo span { font-size: 9px; }
+.deskapp__list button { font-size: 13px; padding: 5px 16px; }
+.deskapp.deskapp .wbc { font-size: 14px; }
+.deskapp.deskapp .wbc__crumb { font-size: 16px; }
+.deskapp.deskapp .wbc__panel legend, .deskapp.deskapp .wbc__legend { font-size: 12px; }
+.deskapp.deskapp .wbc__row label, .deskapp.deskapp .wbc__remarks label { font-size: 13px; }
+.deskapp.deskapp .wbc__row { grid-template-columns: 112px minmax(0, 1fr); }
+.deskapp.deskapp .wbc input, .deskapp.deskapp .wbc select, .deskapp.deskapp .wbc textarea { font-size: 13px; }
+.deskapp.deskapp .wbc input:not([type=checkbox]):not([type=radio]), .deskapp.deskapp .wbc select { height: 26px; }
+.deskapp.deskapp .wbc__big { height: 46px; line-height: 44px; font-size: 30px; }
+.deskapp.deskapp .wbc__btn { height: 28px; font-size: 12px; padding: 0 18px; }
+.deskapp.deskapp .wbc__btn--sm { height: 26px; font-size: 12px; }
+.deskapp.deskapp .wbc__link { font-size: 13px; }
+.deskapp.deskapp .wbc__table { font-size: 13px; }
+.deskapp.deskapp .wbc__table th { font-size: 12.5px; padding: 4px 8px; }
+.deskapp.deskapp .wbc__table td { padding: 3px 8px; }
+.deskapp.deskapp .wbc__table td input { height: 22px !important; width: 84px; }
+.deskapp.deskapp .wbc__msg { font-size: 13px; }
+.deskapp__bar, .deskapp__body, .deskapp__title { min-width: 1180px; }
+
+/* ---- home screen: animated weighbridge ---- */
+.wscene { width: 100%; max-width: 940px; height: auto; border: 1px solid #c4cfdd; box-shadow: 0 2px 10px rgba(30, 50, 80, 0.18); background: #dbeaf7; }
+.wscene__truck { animation: wscene-drive 14s linear infinite; }
+.wscene__body { animation: wscene-bounce 14s linear infinite; }
+.wscene__wheel { transform-box: fill-box; transform-origin: center; animation: wscene-spin 14s linear infinite; }
+.wscene__cloud--a { animation: wscene-cloud 70s linear infinite alternate; }
+.wscene__cloud--b { animation: wscene-cloud 100s linear infinite alternate-reverse; }
+.wscene__bird { animation: wscene-bird 24s linear infinite; }
+.wscene__lamp { animation: wscene-blink 1s steps(2) infinite; }
+.wscene__brake { opacity: 0; animation: wscene-brake 14s linear infinite; }
+.wscene__beam { opacity: 0; animation: wscene-moving 14s linear infinite; }
+.wscene__smoke { animation: wscene-moving 14s linear infinite; }
+.wscene__dust { animation: wscene-dust 14s linear infinite; }
+.wscene__puff { opacity: 0; animation: wscene-puff 1.6s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+.wscene__puff--1 { animation-delay: 0.4s; } .wscene__puff--2 { animation-delay: 0.8s; } .wscene__puff--3 { animation-delay: 1.2s; }
+.wscene__d { opacity: 0; animation: wscene-d 0.9s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+.wscene__d--1 { animation-delay: 0.3s; } .wscene__d--2 { animation-delay: 0.6s; }
+@keyframes wscene-drive {
+  0% { transform: translateX(-340px); animation-timing-function: cubic-bezier(0.22, 0.55, 0.3, 1); }
+  30% { transform: translateX(305px); }
+  72% { transform: translateX(305px); animation-timing-function: cubic-bezier(0.6, 0, 0.85, 0.5); }
+  100% { transform: translateX(970px); }
+}
+@keyframes wscene-spin {
+  0% { transform: rotate(0); animation-timing-function: cubic-bezier(0.22, 0.55, 0.3, 1); }
+  30% { transform: rotate(2220deg); }
+  72% { transform: rotate(2220deg); animation-timing-function: cubic-bezier(0.6, 0, 0.85, 0.5); }
+  100% { transform: rotate(4560deg); }
+}
+/* suspension: idle shake while rolling, a nose-dive and rebound when braking, a lurch when pulling away */
+@keyframes wscene-bounce {
+  0% { transform: translateY(0) rotate(0); }
+  4% { transform: translateY(-1.2px); } 8% { transform: translateY(0.8px); } 12% { transform: translateY(-1px); }
+  16% { transform: translateY(0.7px); } 20% { transform: translateY(-0.8px); } 24% { transform: translateY(0.5px); }
+  28% { transform: translateY(2.4px) rotate(0.5deg); } 30.5% { transform: translateY(-1.6px) rotate(-0.3deg); }
+  33% { transform: translateY(1px) rotate(0.1deg); } 36% { transform: translateY(0) rotate(0); }
+  72% { transform: translateY(0) rotate(0); } 74% { transform: translateY(1.6px) rotate(-0.4deg); }
+  77% { transform: translateY(-0.8px); } 81% { transform: translateY(0.9px); } 86% { transform: translateY(-0.9px); }
+  91% { transform: translateY(0.7px); } 96% { transform: translateY(-0.6px); } 100% { transform: translateY(0); }
+}
+@keyframes wscene-brake { 0%, 24% { opacity: 0; } 27%, 71% { opacity: 1; } 73%, 100% { opacity: 0; } }
+@keyframes wscene-moving { 0% { opacity: 1; } 28% { opacity: 1; } 31%, 71% { opacity: 0; } 74%, 100% { opacity: 1; } }
+@keyframes wscene-dust { 0% { opacity: 0.8; } 28% { opacity: 0.8; } 32%, 71% { opacity: 0; } 74%, 90% { opacity: 1; } 100% { opacity: 0.2; } }
+@keyframes wscene-puff { 0% { opacity: 0.55; transform: translate(0, 0) scale(0.6); } 100% { opacity: 0; transform: translate(-30px, -34px) scale(3); } }
+@keyframes wscene-d { 0% { opacity: 0.7; transform: translate(0, 0) scale(0.6); } 100% { opacity: 0; transform: translate(-26px, -10px) scale(2.4); } }
+@keyframes wscene-cloud { from { transform: translateX(-70px); } to { transform: translateX(190px); } }
+@keyframes wscene-bird { 0% { transform: translate(-80px, 20px); } 100% { transform: translate(1000px, -30px); } }
+@keyframes wscene-blink { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .wscene * { animation: none !important; } .wscene__truck { transform: translateX(305px); } }
+
+
+/* ---- home: the animated scene fills the whole screen area ---- */
+.deskapp__body--home { padding: 0; display: flex; }
+.deskapp .wms-home { position: relative; flex: 1; min-height: calc(100vh - 215px); padding: 0; overflow: hidden; }
+.deskapp .wms-home .wscene { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; border: 0; box-shadow: none; }
+.deskapp .wms-home .wbc__btn { position: absolute; z-index: 2; left: 50%; bottom: 26px; transform: translateX(-50%); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); }
+
+/* the controls of a saved entry are disabled, but the panel's Clear button must stay usable */
+.wbc__inner { display: contents; border: 0; margin: 0; padding: 0; min-width: 0; }
+
+/* party type-ahead (Weighbridge Entry) */
+.wbc__picker { position: relative; min-width: 0; }
+.wbc__picker input { width: 100%; }
+.wbc__picklist { position: absolute; z-index: 30; left: 0; right: 0; top: 100%; max-height: 220px; overflow: auto; margin: 0; padding: 2px 0; list-style: none; background: #fff; border: 1px solid #a9a9a9; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2); }
+.wbc__picklist li { padding: 3px 8px; font-size: 12px; cursor: pointer; }
+.wbc__picklist li:hover { background: #cfe2f7; }
+.wbc__picklist li.is-empty { color: #888; cursor: default; }
+.wbc__picklist li.is-empty:hover { background: none; }
+
+/* accessibility: page title is a real heading; link-buttons meet the 24px minimum target size */
+h1.wbc__crumb { margin: 0 0 6px; }
+.wbc__link, .wbc__icon { display: inline-flex; align-items: center; justify-content: center; min-height: 24px; min-width: 24px; padding: 0 6px; }
+
+/* accessibility: white text on every button colour of the desktop screens reaches 4.5:1 */
+.deskapp.deskapp .wbc__btn--blue, .deskapp.deskapp .wbc__btn--navy { background: #1a6bd1; }
+.deskapp.deskapp .wbc__btn--green, .deskapp.deskapp .wbc__btn--darkgreen { background: #1c7f35; }
+.deskapp.deskapp .wbc__btn--lime { background: #2f7d0c; }
+.deskapp__tool--weigh { background: #5f6a75; }
+.deskapp.deskapp .wbc__btn:disabled { opacity: 0.6; }
+
+/* keyboard focus is always visible on the desktop screens */
+.deskapp :is(button, input, select, textarea, a):focus-visible { outline: 2px solid #1a6bd1; outline-offset: 1px; }
+.deskapp .deskapp__bar :is(button):focus-visible, .deskapp .deskapp__list button:focus-visible { outline-color: #111; }
+
+/* accessibility: darker greens so white-on-green buttons and the big green weights reach 4.5:1 */
+.wbc__btn--green { background: #15803d; }
+.wbc__big { color: #11700f; }
+
+/* Edit/Print/Submit link-buttons in the van and load-sheet grids: readable blue (>= 4.5:1) */
+.wbc__link--blue { color: #1a56b0; }
+.wbc__crumb { color: #4a4f63; }
+.wbc__mismatch { margin: 6px 8px; padding: 8px 12px; border: 1px solid #e0a3a3; background: #fdecec; color: #8a1c1c; border-radius: 4px; font-weight: 600; font-size: 13px; }
+
+/* ---- phones ---- */
+@media (max-width: 900px) {
+  .deskapp__bar, .deskapp__body, .deskapp__title { min-width: 0; }
+  .deskapp__bar { flex-wrap: wrap; }
+  .deskapp.deskapp .wbc__grid, .deskapp.deskapp .wbc__billgrid { grid-template-columns: minmax(0, 1fr); }
+  .deskapp.deskapp .wbc__row { grid-template-columns: 92px minmax(0, 1fr); }
+  .deskapp .wbc__tablewrap { overflow-x: auto; }
+
+  /* The home screen stops being a full-bleed backdrop. The drawing is 900x340,
+     and stretching that box down a tall narrow screen left the scene a thin
+     strip at the bottom under an empty sky. Here it is simply a picture with
+     the button under it, which is what the flex column already does. */
+  /* It still fills what is left of the screen, but by centring the picture in
+     that space rather than stretching it, so there is no grey void under it. */
+  .deskapp .wms-home { position: static; justify-content: center; min-height: calc(100dvh - 190px);
+    padding: 18px 12px 24px; overflow: visible; }
+  .deskapp .wms-home .wscene { position: static; width: 100%; height: auto; border: 1px solid #c4cfdd; }
+  .deskapp .wms-home .wbc__btn { position: static; transform: none; width: min(320px, 100%); }
+}
+
+/* ---- Touch ----------------------------------------------------------------
+   These screens copy a desktop program meant for a mouse, so the controls are
+   21 to 28px tall. A finger needs about 40. This raises them where the pointer
+   is coarse - a phone or a tablet - and leaves the mouse layout exactly as it
+   was, so nothing moves on the weighbridge PC. */
+@media (pointer: coarse) {
+  .deskapp.deskapp .wbc input:not([type=checkbox]):not([type=radio]),
+  .deskapp.deskapp .wbc select { height: 40px; font-size: 15px; }
+  .deskapp.deskapp .wbc textarea { font-size: 15px; }
+  .deskapp.deskapp .wbc__btn { height: 42px; padding: 0 20px; font-size: 14px; }
+  .deskapp.deskapp .wbc__btn--sm { height: 38px; font-size: 13px; }
+  .deskapp.deskapp .wbc__table td input { height: 36px !important; }
+  .wbc__link, .wbc__icon { min-height: 40px; min-width: 40px; padding: 0 10px; }
+  /* 16px is the smallest a field can be before the phone zooms the page in on
+     focus, which then leaves the form scrolled sideways. */
+  .deskapp.deskapp .wbc input, .deskapp.deskapp .wbc select { font-size: 16px; }
+  .deskapp.deskapp .wbc__row { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  /* The label sat in a column to the left of its field, so it was aligned
+     right against it. Stacked above the field, right is the wrong edge. */
+  .deskapp.deskapp .wbc__row label,
+  .deskapp.deskapp .wbc__remarks label { text-align: left; font-size: 12.5px; font-weight: 600; color: #555; }
+}
+
+/* ---- The weighment bill (WeighmentSlip.jsx) ---- */
+@media print {
+  body.wms-printing .wms-slip { display: flex; flex-direction: column; box-sizing: border-box; min-height: 270mm; padding: 0; border: 1px solid #000; font-family: Cambria, Georgia, serif; font-size: 13px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .wms-slip p, .wms-slip h2, .wms-slip h3 { margin: 0; }
+  .wms-slip__head { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px; padding: 10px 14px; text-align: center; border-bottom: 1px solid #000; }
+  .wms-slip__head h2 { font-size: 22px; } .wms-slip__head p { font-size: 17px; font-weight: bold; }
+  .wms-slip__head img { width: 190px; }
+  .wms-slip__facts { display: grid; grid-template-columns: 1fr 1fr; column-gap: 24px; row-gap: 8px; padding: 14px 16px 8px; }
+  .wms-slip__facts p { display: grid; grid-template-columns: 160px 1fr; min-height: 18px; }
+  .wms-slip__weights { display: flex; justify-content: space-between; padding: 6px 16px 10px; border-bottom: 1px solid #000; }
+  .wms-slip__photos { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid #000; }
+  .wms-slip__photos > div + div { border-left: 1px solid #000; }
+  .wms-slip__photos h3 { padding: 8px; text-align: center; font-size: 15px; border-bottom: 1px solid #000; }
+  .wms-slip__photos h3 + div { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 7px; }
+  .wms-slip__photo { height: 120px; border: 1px solid #bbb; overflow: hidden; }
+  .wms-slip__photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .wms-slip__title { padding: 6px; text-align: center; font-size: 15px; }
+  .wms-slip__items { flex: 1; padding: 0 16px; }
+  .wms-slip__item { break-inside: avoid; margin-bottom: 8px; }
+  .wms-slip__item p { display: grid; grid-template-columns: 50px 1fr 100px; }
+  .wms-slip__item > div { display: grid; grid-template-columns: 1fr 1fr; gap: 40%; }
+  .wms-slip__remarks { padding: 4px 16px; }
+  .wms-slip__foot { display: flex; justify-content: space-between; padding: 8px 16px; }
+}
+
+/* A weight the app invented, because no indicator is connected. It stays on
+   screen until the entry is cleared: the old message was wiped by the next
+   click, so it was gone by the time Finish was pressed. */
+.wbc__faked {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-danger);
+  border-left-width: 4px;
+  border-radius: var(--radius-sm);
+  background: var(--color-danger-soft);
+  color: var(--color-danger-strong);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-base);
+}
+
+/* The four camera boxes: Load 1-2 then Empty 1-2, the order the printed
+   sorting bill expects. A box keeps its size whether or not a shot arrived,
+   so the row never jumps as photos come in. */
+.wbc__cam { position: relative; overflow: hidden; display: grid; place-items: center; }
+.wbc__cam img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.wbc__cam-empty {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  opacity: .55;
+}
+.wbc__camnote {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--color-warning, #d97706);
+  border-radius: var(--radius-sm);
+  background: var(--color-neutral-soft);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+/* A camera box doubles as a photo picker: click it to choose a file. This is
+   how a bridge with no camera yet, or one whose camera failed, still gets a
+   picture onto the bill. */
+.wbc__cam { cursor: pointer; }
+.wbc__cam:hover .wbc__cam-empty { opacity: 1; color: var(--color-primary); }
+.wbc__cam-file { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.wbc__cam-file:disabled { cursor: default; }
+.wbc__cam-empty { text-align: center; line-height: 1.35; }
+/* "change" rides over an existing photo, and only on hover, so it never hides
+   the vehicle in the picture. */
+.wbc__cam-swap {
+  position: absolute; inset: auto 0 0 0;
+  padding: 2px 0;
+  background: rgb(0 0 0 / .62);
+  color: #fff;
+  font-size: var(--font-size-xs);
+  text-align: center;
+  opacity: 0;
+  transition: opacity .12s ease;
+}
+.wbc__cam:hover .wbc__cam-swap { opacity: 1; }
+
+/* The live view sits under the label, so the box reads as a camera that is
+   watching rather than an empty slot. The label stays legible over it. */
+.wbc__cam img + .wbc__cam-empty,
+.wbc__cam-live ~ .wbc__cam-empty { position: absolute; inset: auto 0 0 0; padding: 2px 0; background: rgb(0 0 0 / .55); color: #fff; opacity: 1; }
+.wbc__cam-live {
+  position: absolute; top: 3px; left: 3px;
+  display: inline-flex; align-items: center; gap: 3px;
+  padding: 1px 5px;
+  border-radius: 2px;
+  background: rgb(200 30 30 / .9);
+  color: #fff;
+  font-size: 9px;
+  font-weight: var(--font-weight-bold);
+  letter-spacing: .06em;
+}
+.wbc__cam-live::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: #fff; animation: wbcPulse 1.4s ease-in-out infinite; }
+@keyframes wbcPulse { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .wbc__cam-live::before { animation: none; } }
+
+/* a Weight box the operator can type into, when no weighbridge is connected */
+.wbc__big--edit { width: 100%; background: #fff; color: #1f7a2e; }
+.wbc__big--edit:focus { outline: 2px solid var(--color-primary); outline-offset: -1px; }
+.deskapp.deskapp .wbc__big--edit { background: #fff; }
+
+/* ---- Rate Adjust popup, laid out like the old desktop dialog ---- */
+.rateadj { display: grid; gap: var(--space-5); justify-items: center; padding: var(--space-2) 0; }
+.rateadj__field { display: grid; gap: var(--space-2); justify-items: center; }
+.rateadj__cap {
+  display: inline-block; padding: 4px 14px; border: 1px solid #b9b2a6; background: #fff;
+  font-size: 15px; font-weight: 700; color: #1f2a52;
+}
+.rateadj__row { display: flex; align-items: stretch; gap: var(--space-3); }
+.rateadj__btn {
+  width: 52px; border: 1px solid transparent; border-radius: 3px; color: #fff;
+  font-size: 22px; font-weight: 700; line-height: 1; cursor: pointer;
+}
+.rateadj__btn--minus { background: #9d1c1c; }
+.rateadj__btn--minus:hover { background: #7f1616; }
+.rateadj__btn--plus { background: #5f7a2a; }
+.rateadj__btn--plus:hover { background: #4d6422; }
+.rateadj__val {
+  width: 120px; padding: 6px 10px; border: 1px solid #8a8a8a; border-radius: 2px; background: #fff;
+  font-size: 18px; text-align: center; font-variant-numeric: tabular-nums; color: #1f2a52;
+}
+.rateadj__final { margin: 0; color: var(--color-text-muted); font-size: var(--font-size-md); }
+.wbc__num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* ---- Add Moisture/Rust popup ---- */
+.moist { display: grid; gap: var(--space-4); }
+.moist__form { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: var(--space-2) var(--space-3); align-items: center; }
+.moist__form label { font-size: var(--font-size-sm); color: var(--color-text-muted); white-space: nowrap; }
+.moist__form select, .moist__form input {
+  width: 100%; padding: 5px 8px; border: 1px solid #8a8a8a; border-radius: 2px; background: #fff; font-size: var(--font-size-md);
+}
+.moist__actions { display: flex; gap: var(--space-3); justify-content: center; }
+.moist__err { margin: 0; color: #9d1c1c; font-size: var(--font-size-sm); text-align: center; }
+.moist__table { width: 100%; }
+.moist__table tbody td, .moist__table thead th { padding: 5px 8px; }
+.wbc__icon--add { color: #1565c0; }
+
+/* Details: the Load and Empty rows are the lorry itself, not a material, so
+   they read as the band the material rows sit between, as in the old software */
+.wbc__table tr.wbc__leg > td { font-weight: 600; background: rgba(37, 99, 235, 0.06); }
+
+/* Details carries sixteen columns. At the table's normal size that is a long
+   sideways scroll, so this screen's grid is set tighter: smaller type, less
+   padding, and headings that wrap to two lines instead of widening a column. */
+.wbc__details .wbc__table { font-size: 12px; }
+.wbc__details .wbc__table th { padding: 2px 4px; white-space: normal; line-height: 1.15; }
+.wbc__details .wbc__table td { padding: 2px 4px; white-space: nowrap; }
+.wbc__details .wbc__table input { width: 100%; min-width: 54px; max-width: 72px; font-size: 12px; padding: 1px 3px; }
+.wbc__details .wbc__table .wbc__icon { padding: 1px; }
+
+/* The Weighbridge PC box, shown only when there is more than one to choose from. */
+.wbc__station { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); }
+.wbc__station select { min-height: 32px; }
+
+/* A bill made from a simulated weight must never pass for a real one, on screen or paper. */
+.wbc__testbill { margin: 0 0 var(--space-3); padding: 6px 10px; border: 2px solid #b00020; color: #b00020; font-weight: 800; text-align: center; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.wbc__testtag { margin-left: 6px; padding: 0 4px; border: 1px solid #b00020; border-radius: 3px; color: #b00020; font-size: 10px; }
+.wbc__typedbill { margin: 0 0 var(--space-3); padding: 4px 10px; border: 1px solid #000; font-weight: 700; text-align: center; font-size: 12px; }
+.wbc__bales { width: 70px; margin-left: 6px; }

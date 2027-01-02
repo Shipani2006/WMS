@@ -1,0 +1,45 @@
+/*
+ * The filter bar that opens every report page: the choices, then the button
+ * that runs them. Styled as a toolbar rather than a loose form, and ruled off
+ * from the table that appears underneath, so the two never read as one block.
+ *
+ * It matches .wsx__filters on the sheet screens (see modules/wms/wms.css), so
+ * a report looks the same whichever of the two it was built with.
+ */
+.rfilter {
+  display: grid;
+  gap: var(--space-4);
+  margin: calc(var(--space-1) * -1) 0 var(--space-5);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.rfilter__fields {
+  display: grid;
+  gap: var(--space-3) var(--space-4);
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+}
+
+/* Small, quiet labels: the values are what the eye should land on. */
+.rfilter .field__label {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+/* The button closes the row, away from the choices it acts on. */
+.rfilter__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+@media (max-width: 767px) {
+  .rfilter__actions { justify-content: stretch; }
+  .rfilter__actions > * { flex: 1; }
+}
+
+/* the multi-choice boxes label themselves differently; match the other filters */
+.rfilter .wsx__ms > label { font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); letter-spacing: 0.03em; text-transform: uppercase; color: var(--color-text-muted); }

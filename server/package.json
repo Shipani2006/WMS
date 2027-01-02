@@ -7,20 +7,50 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
+    "db:backup": "node scripts/backup.js",
+    "cert:make": "node scripts/make-cert.js",
     "db:migrate": "node database/migrate.js",
     "db:seed": "node database/seed.js",
-    "db:setup": "npm run db:migrate && npm run db:seed"
+    "db:seed:wms-trans": "node database/seed-wms-trans.js",
+    "db:seed:user-master": "node database/seed-user-master.js",
+    "db:seed:groups": "node database/seed-groups.js",
+    "db:seed:group-items": "node database/seed-group-items.js",
+    "db:seed:bale-users": "node database/seed-bale-users.js",
+    "db:seed:net-entry": "node database/seed-net-entry.js",
+    "db:import:parties": "node database/import-business-partners.js",
+    "db:setup": "npm run db:migrate && npm run db:seed && npm run db:seed:wms-trans && npm run db:seed:user-master && npm run db:seed:groups && npm run db:seed:group-items && npm run db:seed:bale-users && npm run db:seed:net-entry",
+    "test:api": "node --test tests/api.test.js",
+    "test:security": "node tests/security.test.mjs",
+    "test:perf": "node tests/perf.test.mjs",
+    "test:fixes": "node tests/fixes.test.mjs",
+    "test:v1": "node tests/v1.test.mjs",
+    "qa": "node tests/api.test.mjs && node tests/security.test.mjs && node tests/fixes.test.mjs",
+    "db:import:bills": "node database/import-bills.js",
+    "db:import:bales": "node database/import-bale-data.js",
+    "db:import:more": "node database/import-more-data.js",
+    "test": "node --test tests/unit.test.js",
+    "test:integration": "node --test tests/integration.test.js",
+    "test:all": "node --test tests/",
+    "test:suite": "node --test tests/suite/*.test.js",
+    "test:e2e": "node --test tests/unit.test.js tests/suite/*.test.js",
+    "api:key": "node scripts/api-key.js",
+    "agents": "node scripts/agents.js",
+    "photos:backup": "node scripts/backup-photos.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
-    "claritas-transport": "file:..",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
+    "exceljs": "^4.4.0",
     "express": "^4.21.2",
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
     "morgan": "^1.10.0",
-    "mysql2": "^3.11.5"
+    "mysql2": "^3.27.0"
+  },
+  "overrides": {
+    "unzipper": "^0.12.5",
+    "uuid": "^11.1.1"
   },
   "engines": {
     "node": ">=18.18"

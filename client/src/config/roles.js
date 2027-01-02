@@ -21,7 +21,7 @@ export const ROLE_HOME = Object.freeze({
   [ROLES.ADMIN]: '/dashboard',
   [ROLES.HEAD]: '/dashboard',
   [ROLES.SUPERVISOR]: '/dashboard',
-  [ROLES.GODOWN]: '/dashboard',
+  [ROLES.GODOWN]: '/wms',
 });
 
 export function getHomePath(role) {

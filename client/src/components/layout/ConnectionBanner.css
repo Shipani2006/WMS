@@ -1,0 +1,26 @@
+/* Across the top of everything, above the sidebar and the top bar, because it
+   is about the whole app and not the page under it. */
+.connbar {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: 7px var(--space-4);
+  background: #9a3412;
+  color: #fff;
+  font-size: var(--font-size-sm);
+  line-height: 1.35;
+  text-align: center;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.22);
+}
+.connbar b { font-weight: var(--font-weight-semibold); }
+.connbar svg { flex: none; }
+/* Green, and only for the few seconds after the network returns. */
+.connbar--back { background: #166534; }
+
+@media (max-width: 560px) {
+  .connbar { padding: 6px var(--space-3); font-size: 12.5px; text-align: left; }
+}
