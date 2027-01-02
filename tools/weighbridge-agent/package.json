@@ -8,6 +8,7 @@
   "scripts": {
     "start": "node agent.js",
     "check": "node check.js",
+    "sniff": "node sniff.js",
     "demo": "node agent.js --demo --port 9000",
     "simulate": "node simulate.js",
     "test": "node device-test.mjs"

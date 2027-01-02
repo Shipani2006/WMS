@@ -23,6 +23,31 @@ With no agent configured the API **invents** a weight and marks it
 until the entry is cleared. Nothing stops such a bill being saved, so connect
 the hardware before going live, or set `WEIGHBRIDGE_ALLOW_SIMULATED=false`.
 
+## First: what is the indicator saying?
+
+Every make of indicator sends its weight in its own format, so before the agent
+can read one you have to see what it actually sends. `sniff.js` does that and
+nothing else: it opens the port, prints the bytes as text and as hex, and says
+whether the agent's default `--pattern` can read them.
+
+```bash
+cd tools/weighbridge-agent
+npm install
+
+node sniff.js                          # list the serial ports and stop
+node sniff.js --serial COM3            # listen at 9600 8N1 for 15 seconds
+node sniff.js --serial COM3 --baud 4800 --databits 7 --parity even
+```
+
+Nothing printed means the baud rate is wrong, the indicator prints only when
+PRINT is pressed, or the cable is not carrying data. Unreadable characters
+almost always mean the baud rate is wrong; try 4800, then 19200, then 2400.
+
+Once it prints clean lines, compare the number it found with the indicator's
+own display. A number ten times too big wants `--scale 0.1`, ten times too
+small wants `--scale 10`, and anything else wants a `--pattern` written for
+that indicator.
+
 ## Running it
 
 ```bash

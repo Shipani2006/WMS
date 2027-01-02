@@ -7,12 +7,16 @@ connection out to the WMS server. Run **one** server process: the live connectio
 
 1. On the server: `npm run agents -- add ARCTRD172 BH one` (PC name, godown code, scale one or two). The key is shown once.
 2. On the PC: install Node.js 18 or newer, copy `tools/weighbridge-agent`, run `npm install`, save the key as `key.txt`.
-3. Write the options on one line in `agent-args.txt`:
+3. Find out what the indicator sends, before anything else: `node sniff.js` lists the COM ports,
+   `node sniff.js --serial COM3` prints what comes out of one. No output means the baud rate is wrong
+   or the indicator only prints on demand; unreadable characters mean the baud rate is wrong. The number
+   it reads must match the indicator's own display, otherwise the agent needs `--scale` or a `--pattern`.
+4. Write the options on one line in `agent-args.txt`:
 
        --serial COM3 --baud 9600 --server https://YOUR-WMS-ADDRESS --key-file key.txt --cameras "http://USER:PASS@CAM1/...,http://USER:PASS@CAM2/..."
 
-4. Test with `node agent.js ...` and, in a second window, `node check.js`.
-5. Start with Windows: `powershell -ExecutionPolicy Bypass -File install-autostart.ps1` (administrator).
+5. Test with `node agent.js ...` and, in a second window, `node check.js`.
+6. Start with Windows: `powershell -ExecutionPolicy Bypass -File install-autostart.ps1` (administrator).
 
 | Option | Default | Use |
 |---|---|---|
